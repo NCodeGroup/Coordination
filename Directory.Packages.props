@@ -17,7 +17,7 @@
     <PackageVersion Include="Nerdbank.GitVersioning" Version="3.10.94" />
   </ItemGroup>
 
-  <!-- Test projects: xunit.v3 without Microsoft.Testing.Platform, because the .NET 10 SDK's VSTest-mode dotnet test, which build/dod.ps1 runs, refuses it. Move to xunit.v3 once build/dod.ps1 runs Microsoft.Testing.Platform (#16). -->
+  <!-- Test projects: xunit.v3.mtp-off with xunit.runner.visualstudio and Microsoft.NET.Test.Sdk, the template's way to run xUnit v3 under the VSTest-mode dotnet test that build/dod.ps1 runs, which refuses a project on Microsoft.Testing.Platform (.github/instructions/csharp-tests.instructions.md). -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
