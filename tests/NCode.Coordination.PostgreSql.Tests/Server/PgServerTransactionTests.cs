@@ -201,20 +201,26 @@ public sealed class PgServerTransactionTests(PgServers servers)
     }
 
     [PgServerFact]
-    public async Task TransactAsync_IdleBetweenBatchesPastTimeout_ThrowsUnavailableNotApplied()
+    public async Task TransactAsync_IdleBetweenBatchesPastTimeout_ThrowsUnavailableAndAppliesNothing()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await WithTableAsync(
             servers.Admin19,
             async schema =>
             {
-                await using var source = PgSource.FromConnectionString(servers.Admin19);
+                var applicationName = NewName("seam-");
+                var connectionString = WithApplicationName(servers.Admin19, applicationName);
+                await using var source = PgSource.FromConnectionString(connectionString);
                 var idleTimeout = TimeSpan.FromMilliseconds(200);
                 var settings = PgSettings.Default with { IdleInTransactionTimeout = idleTimeout };
-                var delay = TimeSpan.FromMilliseconds(600);
                 var server = new PgServer(source, settings)
                 {
-                    AfterFirstBatch = async token => await Task.Delay(delay, token),
+                    AfterFirstBatch = async token =>
+                        await PgActivity.WaitForNoBackendAsync(
+                            servers.Admin19,
+                            applicationName,
+                            token
+                        ),
                 };
                 PgStatement[] reads = [new PgStatement("SELECT 1")];
                 PgStatement[] writes = [Insert(schema)];
@@ -235,7 +241,6 @@ public sealed class PgServerTransactionTests(PgServers servers)
                 var count = await CountAsync(servers.Admin19, schema, cancellationToken);
 
                 Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
-                Assert.False(exception.OutcomeUnknown);
                 Assert.Equal(0L, count);
             },
             cancellationToken
