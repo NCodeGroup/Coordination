@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using NCode.Coordination.Testing.Histories;
 using NCode.Coordination.Testing.Models;
@@ -42,6 +43,11 @@ internal sealed class RecordRunScript(
     /// Gets the request for the first page of a listing.
     /// </summary>
     private static RecordPageRequest ListPage { get; } = new(ListLimit);
+
+    /// <summary>
+    /// Gets how long a closing write pauses before it reads its key again after a call that did not return.
+    /// </summary>
+    private static TimeSpan ClosingPause { get; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// Gets the last revision each client saw for each key, 0 when it saw none, indexed by the client and then the key.
@@ -170,10 +176,41 @@ internal sealed class RecordRunScript(
 
         for (var k = 0; k < keys.Length; k++)
         {
-            var key = keys[k];
-            var partition = PartitionOf(key);
-            var value = string.Create(CultureInfo.InvariantCulture, $"closing-{k}");
-            var bytes = HistoryValues.Encode(value);
+            closing[keys[k]] = await WriteClosingValueAsync(k, cancellationToken);
+        }
+
+        return closing.ToImmutable();
+    }
+
+    /// <summary>
+    /// Writes the closing value of one key as the test itself, reading the key and writing again, after a pause, while a
+    /// call does not return, since a connection that dropped after the run's last call can fail the next one.
+    /// </summary>
+    /// <param name="k">The index of the key.</param>
+    /// <param name="cancellationToken">A token that cancels the write.</param>
+    /// <returns>The revision the closing value was written at.</returns>
+    private async ValueTask<Revision> WriteClosingValueAsync(
+        int k,
+        CancellationToken cancellationToken
+    )
+    {
+        var key = keys[k];
+        var partition = PartitionOf(key);
+        var value = string.Create(CultureInfo.InvariantCulture, $"closing-{k}");
+        var bytes = HistoryValues.Encode(value);
+        var elapsed = Stopwatch.StartNew();
+
+        for (var attempt = 0; ; attempt++)
+        {
+            Assert.True(
+                elapsed.Elapsed < ContractStreams.Timeout,
+                "The closing value of a key was not written within the suite's time limit."
+            );
+
+            if (attempt > 0)
+            {
+                await Task.Delay(ClosingPause, cancellationToken);
+            }
 
             var readCall = new RecordCall(RecordCall.Read, null, 0);
             var readInput = InputOf(k, readCall);
@@ -184,7 +221,10 @@ internal sealed class RecordRunScript(
                 token => records.ReadAsync(key, null, token),
                 cancellationToken
             );
-            Assert.Equal(HistoryOutcome.Returned, read.Outcome);
+            if (read.Outcome != HistoryOutcome.Returned)
+            {
+                continue;
+            }
 
             var stored = read.Output as StoredRecord;
             var createCall = new RecordCall(RecordCall.Create, value, 0);
@@ -219,13 +259,15 @@ internal sealed class RecordRunScript(
                         ),
                     cancellationToken
                 );
+            if (write.Outcome != HistoryOutcome.Returned)
+            {
+                continue;
+            }
 
             var result = Assert.IsType<RecordWriteResult>(write.Output);
             Assert.True(result.IsWritten);
-            closing[key] = result.Revision;
+            return result.Revision;
         }
-
-        return closing.ToImmutable();
     }
 
     /// <summary>
