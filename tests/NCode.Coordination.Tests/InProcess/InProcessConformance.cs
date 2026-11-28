@@ -13,6 +13,13 @@ namespace NCode.Coordination.InProcess.Tests;
 internal static class InProcessConformance
 {
     /// <summary>
+    /// The number of calls that fail after a drop: more than the 18 calls of a run's second half, 3 clients of 12
+    /// steps, so the outage outlasts the run and the test's closing calls meet it, as a server's provider can meet a
+    /// connection that dropped after the run's last call.
+    /// </summary>
+    private const int OutageCalls = 19;
+
+    /// <summary>
     /// Gets how far the ticking target's clock moves each time the provider reads it, so the 10,000 writes that fill a
     /// set take at least 50 seconds of the provider's time, as a slow server's fill can.
     /// </summary>
@@ -70,7 +77,7 @@ internal static class InProcessConformance
 
         var time = InProcessTesting.CreateTime();
         var inner = new InProcessProvider(time);
-        var provider = new DroppingProvider(inner);
+        var provider = new DroppingProvider(inner, OutageCalls);
         var target = new ConformanceTarget(provider)
         {
             AdvanceClock = CreateAdvance(time),
