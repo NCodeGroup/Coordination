@@ -8,14 +8,22 @@ namespace NCode.Coordination.InProcess.Tests;
 /// provider and serves the rest as they are.
 /// </summary>
 /// <param name="inner">The provider to decorate.</param>
-internal sealed class DroppingProvider(ICoordinationProvider inner)
+/// <param name="failedCalls">The number of calls that fail in one outage of the connection.</param>
+internal sealed class DroppingProvider(ICoordinationProvider inner, int failedCalls)
     : ICoordinationProvider,
         IDisposable
 {
     /// <summary>
+    /// Creates a provider whose connection fails <see cref="DroppingConnection.FailedCalls"/> calls in one outage.
+    /// </summary>
+    /// <param name="inner">The provider to decorate.</param>
+    public DroppingProvider(ICoordinationProvider inner)
+        : this(inner, DroppingConnection.FailedCalls) { }
+
+    /// <summary>
     /// Gets the connection that a test drops.
     /// </summary>
-    public DroppingConnection Connection { get; } = new();
+    public DroppingConnection Connection { get; } = new(failedCalls);
 
     /// <summary>
     /// Gets the provider that this one decorates.

@@ -17,6 +17,12 @@ namespace NCode.Coordination.Testing;
 public abstract class SetContractTests : ProviderContractTests
 {
     /// <summary>
+    /// Gets the time to live of the members that fill a set, one hour, which no fill outlasts however slowly the
+    /// provider writes.
+    /// </summary>
+    private static TimeToLive FillTimeToLive { get; } = new(TimeSpan.FromHours(1));
+
+    /// <summary>
     /// Gets the provider's set service, and skips the test when the provider does not support sets.
     /// </summary>
     private ISetService Sets => GetService<ISetService>(Primitives.Set);
@@ -166,7 +172,7 @@ public abstract class SetContractTests : ProviderContractTests
     public async Task AddAsync_WhenTheSetIsFull_ThrowsLimitExceeded()
     {
         var key = CreateKey("set");
-        await FillAsync(key, LongTimeToLive, TestCancellationToken);
+        await FillAsync(key, FillTimeToLive, TestCancellationToken);
         var extra = KeySegment.FromInt64(CoordinationLimits.MaxSetMembers);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
@@ -183,7 +189,7 @@ public abstract class SetContractTests : ProviderContractTests
     public async Task AddAsync_WhenTheSetIsFullAndMemberIsPresent_ReturnsFalse()
     {
         var key = CreateKey("set");
-        await FillAsync(key, LongTimeToLive, TestCancellationToken);
+        await FillAsync(key, FillTimeToLive, TestCancellationToken);
         var first = KeySegment.FromInt64(0);
 
         var added = await Sets.AddAsync(key, first, LongTimeToLive, null, TestCancellationToken);

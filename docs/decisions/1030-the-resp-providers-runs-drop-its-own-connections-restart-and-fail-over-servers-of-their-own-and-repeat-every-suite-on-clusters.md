@@ -41,6 +41,9 @@ these forces:
 - **F7. Closing checks.** A notification resync carries the last number delivered, not the number it resynced at, so a
   resync read while a run's closing publish is in flight may or may not cover it. A restored connection, or the gap the
   closing message itself reveals, can set one off there.
+- **F8. Late drops.** A drop that ends after a run's last call leaves the provider's idle connections dead until a call
+  finds them, often the run's closing call, which fails after it was sent, so its outcome is unknown
+  ([#59](https://github.com/NCodeGroup/Coordination/issues/59)).
 
 ## Decision
 
@@ -94,8 +97,10 @@ messages until no subscriber's resync is in doubt.**
 7. **Closing messages.** A notification run publishes a closing message and waits for each subscriber to read it, or a
    resync read after the publish returned. When a subscriber's first answer is a resync read while the publish was in
    flight (F7), the run publishes another closing message, 100 milliseconds later, until every subscriber settles, for
-   at most the suite's 10-second limit. A resync read before the publish began never answers it. This amends ADR-1019
-   rule 5.
+   at most the suite's 10-second limit. A closing publish that fails or whose outcome is unknown (F8) is followed by
+   another the same way, and a record watch run reads and writes each key's closing value again, 100 milliseconds
+   later, until its write returns, within the same limit. A resync read before the publish began never answers it.
+   This amends ADR-1019 rule 5.
 8. **Declarations stand.** Every run passes, on both profiles, on both clusters and across a failover, so the
    profiles' declared guarantees don't change: every primitive but notifications is linearizable until a failover,
    which can lose acknowledged writes, and the failover tests show such a loss. A run that fails is a finding for the

@@ -22,11 +22,6 @@ namespace NCode.Coordination.Testing;
 public abstract class NotificationContractTests : ProviderContractTests
 {
     /// <summary>
-    /// Gets how long a run pauses before it publishes another closing message, so the resyncs a fault set off can pass.
-    /// </summary>
-    private static TimeSpan ClosingPause { get; } = TimeSpan.FromMilliseconds(100);
-
-    /// <summary>
     /// Gets the provider's notification service, and skips the test when the provider does not support notifications.
     /// </summary>
     private INotificationService Notifications =>
@@ -319,6 +314,7 @@ public abstract class NotificationContractTests : ProviderContractTests
         var outcomes = new ClosingOutcome[subscribers.Count];
         Array.Fill(outcomes, ClosingOutcome.Unsettled);
         var settling = Stopwatch.StartNew();
+        var closingReturned = false;
         for (
             var round = 0;
             outcomes.Contains(ClosingOutcome.Unsettled)
@@ -328,11 +324,17 @@ public abstract class NotificationContractTests : ProviderContractTests
         {
             if (round > 0)
             {
-                await Task.Delay(ClosingPause, cancellationToken);
+                await Task.Delay(ContractStreams.ClosingPause, cancellationToken);
             }
 
             var closing = await PublishClosingAsync(recorder, topic, round, cancellationToken);
-            Assert.Equal(HistoryOutcome.Returned, closing.Outcome);
+            if (closing.Outcome != HistoryOutcome.Returned)
+            {
+                // A connection that dropped after the run can fail the closing publish; the next round publishes another.
+                continue;
+            }
+
+            closingReturned = true;
 
             for (var index = 0; index < subscribers.Count; index++)
             {
@@ -347,6 +349,11 @@ public abstract class NotificationContractTests : ProviderContractTests
                 }
             }
         }
+
+        Assert.True(
+            closingReturned,
+            "No closing message was published within the suite's time limit."
+        );
 
         var closed = outcomes.All(outcome => outcome == ClosingOutcome.Closed);
         Assert.True(

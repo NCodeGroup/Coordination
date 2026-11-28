@@ -124,6 +124,8 @@ public sealed class NotificationClosingTests
         );
         var resync = Notification.Resync(Topic, 0);
         await channel.Writer.WriteAsync(resync, Token);
+        var queued = await subscriber.Items.Reader.WaitToReadAsync(Token);
+        Assert.True(queued);
         var read = await subscriber.WaitForAsync(_ => true, Token);
         Assert.True(read);
         var invoked = recorder.Stamp();

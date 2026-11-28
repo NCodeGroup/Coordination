@@ -7,10 +7,11 @@ namespace NCode.Coordination.InProcess.Tests;
 /// The connection of a <c>DroppingProvider</c> to its server, which a test drops: a drop starts an outage in which
 /// the next calls fail as if they were in flight, and marks every live subscription.
 /// </summary>
-internal sealed class DroppingConnection
+/// <param name="failedCalls">The number of calls that fail in one outage.</param>
+internal sealed class DroppingConnection(int failedCalls)
 {
     /// <summary>
-    /// The number of calls that fail in one outage.
+    /// The number of calls that fail in one outage of a connection created without a count.
     /// </summary>
     public const int FailedCalls = 3;
 
@@ -29,6 +30,17 @@ internal sealed class DroppingConnection
             true,
             "The connection dropped while the call was in flight."
         );
+
+    /// <summary>
+    /// Creates a connection whose outage fails <see cref="FailedCalls"/> calls.
+    /// </summary>
+    public DroppingConnection()
+        : this(FailedCalls) { }
+
+    /// <summary>
+    /// Gets the number of calls that fail in one outage.
+    /// </summary>
+    private int OutageCalls { get; } = failedCalls;
 
     /// <summary>
     /// Gets the lock that guards the outage and the subscriptions.
@@ -62,7 +74,7 @@ internal sealed class DroppingConnection
 
         using var scope = Gate.EnterScope();
 
-        Remaining = FailedCalls;
+        Remaining = OutageCalls;
         Failed = 0;
 
         foreach (var subscription in Subscriptions)
