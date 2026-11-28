@@ -13,6 +13,12 @@ namespace NCode.Coordination.InProcess.Tests;
 internal static class InProcessConformance
 {
     /// <summary>
+    /// Gets how far the ticking target's clock moves each time the provider reads it, so the 10,000 writes that fill a
+    /// set take at least 50 seconds of the provider's time, as a slow server's fill can.
+    /// </summary>
+    private static TimeSpan Tick { get; } = TimeSpan.FromMilliseconds(5);
+
+    /// <summary>
     /// Creates an in-process provider on a fake clock, with a way to advance that clock.
     /// </summary>
     /// <param name="cancellationToken">A token that cancels the creation.</param>
@@ -24,6 +30,26 @@ internal static class InProcessConformance
         cancellationToken.ThrowIfCancellationRequested();
 
         var time = InProcessTesting.CreateTime();
+        var provider = new InProcessProvider(time);
+        var target = new ConformanceTarget(provider) { AdvanceClock = CreateAdvance(time) };
+
+        return ValueTask.FromResult(target);
+    }
+
+    /// <summary>
+    /// Creates an in-process provider on a fake clock that moves forward each time the provider reads it, with a way to
+    /// advance that clock.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the creation.</param>
+    /// <returns>The target of one contract test.</returns>
+    public static ValueTask<ConformanceTarget> CreateTickingTargetAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var time = InProcessTesting.CreateTime();
+        time.AutoAdvanceAmount = Tick;
         var provider = new InProcessProvider(time);
         var target = new ConformanceTarget(provider) { AdvanceClock = CreateAdvance(time) };
 
