@@ -18,6 +18,8 @@ offers. Every document in `docs/` has a line here.
   `decisions/` as its phases land.
 - [provenance.md](provenance.md): the sources consulted outside a decision record, as
   [ORIGINALITY.md](../ORIGINALITY.md) requires.
+- [replies.md](replies.md): the standard replies to people outside the project, for declining an issue, closing a pull
+  request and answering a claim, which the maintainers post word for word.
 - [metrics.md](metrics.md): the metrics and traces catalog, every meter, instrument, attribute, activity source and
   span the project defines, which dashboards and alerts are built against.
 - [api-compatibility.md](api-compatibility.md): how the public API of the published packages evolves and is checked, and how the package validation baseline is kept.
