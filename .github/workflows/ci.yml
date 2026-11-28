@@ -46,6 +46,10 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('Directory.Packages.props', 'global.json', '.config/dotnet-tools.json', '**/*.csproj') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
+      # The SDK and every target framework are LTS releases Microsoft supports (ADR-0155). A project that can't
+      # migrate yet adds -WarnOnly until it has.
+      - name: Check .NET support
+        run: ./build/Test-DotnetSupport.ps1
       - name: Check the decision index
         run: ./.template/Test-AdrIndex.ps1
       # The Definition of Done builds, tests and, for a library, packs, as build/dod.ps1 says.
