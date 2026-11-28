@@ -27,7 +27,7 @@ Run from the repository root in PowerShell 7.
 
 - Build: `dotnet build`
 - Test: `dotnet test`
-- Definition of Done: `./build/dod.ps1` (the full gate CI runs) or `./build/dod.ps1 -Fast` (Debug, no pack), and `dotnet csharpier format .` fixes its Format stage; it ends with `Definition of Done: PASSED`. Record a public API change with `./build/Update-PublicApi.ps1`
+- Definition of Done: `./build/dod.ps1` (the full gate CI runs) or `./build/dod.ps1 -Fast` (Debug, no pack), and `dotnet csharpier format .` fixes its Format stage; it ends with `Definition of Done: PASSED`. Dot-source `./build/env.ps1`, the Landing section's prelude, first, with Docker running: the Coverage stage needs the RESP and PostgreSQL suites to run against servers in Docker, as CI runs them. Record a public API change with `./build/Update-PublicApi.ps1`
 - License check, which CI runs in `.github/workflows/originality.yml` and `./build/dod.ps1` does not: `./build/Test-Licenses.ps1` after adding or changing a package
 
 ## Landing
@@ -46,7 +46,7 @@ How `/ship-plan` lands a reviewed plan. `integrate`: `pull-request` pushes the p
 - pr-format: none
 - review-bots: ncode-review
 - max-review-rounds: 3
-- prelude: none
+- prelude: ./build/env.ps1
 
 ## Conventions
 
