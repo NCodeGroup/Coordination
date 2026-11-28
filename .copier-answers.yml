@@ -1,13 +1,13 @@
 # Written by Copier; never edit by hand. Change an answer with .template\Update-Project.ps1 -Data.
-_commit: v0.113.1
+_commit: v0.141.0
 _src_path: https://github.com/NCodeGroup/project-template.git
 author_name: NCode Group
 build_command: dotnet build
 code_review: true
 conduct_contact: ''
+contributions: curated
 coverage_gate: true
 csharp_format: true
-git_host: github
 license: Apache-2.0
 nuget_package: true
 package_icon: NCodeGroup.png
