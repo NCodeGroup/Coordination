@@ -12,7 +12,7 @@ maintainers say whether it fits.
 
 ## Next Twelve Months
 
-[//]: # "Maintainers: list what the project plans to do in the next twelve months, one bullet each."
+[//]: # "Maintainers: list what the project plans to do in the next twelve months, one bullet each, linking its epic rather than listing its stories."
 
 - **Model.** The abstractions, the in-process provider and the conformance kit with its history checker
   ([design](docs/designs/coordination.md#rollout-and-phases)).
