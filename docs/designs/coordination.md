@@ -383,7 +383,8 @@ subscription and watch resyncs when its numbers go back; and every suite runs ag
 Garnet cluster of three nodes, with tests that each keyspace keeps its keys in its slot, its Valkey sharded channel on
 that slot's node, and its Garnet plain channel delivering from any node. The record watch suite has a
 dropped-connection run too, which the in-process provider's test decorator runs, and a notification run publishes
-further closing messages while a resync might have covered the last one.
+further closing messages while a resync might have covered the last one or the last one failed, and the record watch run
+writes each closing value again until its write returns.
 [ADR-1030](../decisions/1030-the-resp-providers-runs-drop-its-own-connections-restart-and-fail-over-servers-of-their-own-and-repeat-every-suite-on-clusters.md)
 
 ### D31. PostgreSQL client
