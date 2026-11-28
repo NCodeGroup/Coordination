@@ -71,13 +71,35 @@ internal static class InProcessConformance
     /// <returns>The target of one contract test.</returns>
     public static ValueTask<ConformanceTarget> CreateDroppingTargetAsync(
         CancellationToken cancellationToken
+    ) => CreateDroppingTargetAsync(OutageCalls, cancellationToken);
+
+    /// <summary>
+    /// Creates an in-process provider behind a <c>DroppingProvider</c> whose outage never ends once its connections
+    /// drop, so no call after the drop returns.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the creation.</param>
+    /// <returns>The target of one contract test.</returns>
+    public static ValueTask<ConformanceTarget> CreateEndlessDroppingTargetAsync(
+        CancellationToken cancellationToken
+    ) => CreateDroppingTargetAsync(int.MaxValue, cancellationToken);
+
+    /// <summary>
+    /// Creates an in-process provider on a fake clock behind a <c>DroppingProvider</c>, with a way to advance the
+    /// clock and a way to drop the provider's connections.
+    /// </summary>
+    /// <param name="outageCalls">The number of calls that fail in one outage.</param>
+    /// <param name="cancellationToken">A token that cancels the creation.</param>
+    /// <returns>The target of one contract test.</returns>
+    private static ValueTask<ConformanceTarget> CreateDroppingTargetAsync(
+        int outageCalls,
+        CancellationToken cancellationToken
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         var time = InProcessTesting.CreateTime();
         var inner = new InProcessProvider(time);
-        var provider = new DroppingProvider(inner, OutageCalls);
+        var provider = new DroppingProvider(inner, outageCalls);
         var target = new ConformanceTarget(provider)
         {
             AdvanceClock = CreateAdvance(time),
