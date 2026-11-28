@@ -24,6 +24,8 @@ the nodes of one deployment must agree on, and leaves durable data to a database
 The design is in [docs/designs/coordination.md](docs/designs/coordination.md). NCode.Coordination is an original
 work, derived from no other project; [ORIGINALITY.md](ORIGINALITY.md) says how it stays one.
 
+Issues and discussion are welcome, and code is by invitation while the design settles, as [CONTRIBUTING.md](CONTRIBUTING.md) says.
+
 [//]: # "Badges: to show the CI status, add this line below, with the repository's owner and name:"
 [//]: # "[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)"
 [//]: # "Badges: to show the OpenSSF Scorecard, add this line below, with the repository's owner and name:"
@@ -64,6 +66,7 @@ The workflow files come from a Copier template, which owns them: never edit `.te
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [GOVERNANCE.md](GOVERNANCE.md) and [ROADMAP.md](ROADMAP.md): how we work together, who decides, and where the project is going.
 - [docs/architecture.md](docs/architecture.md) and [docs/assurance-case.md](docs/assurance-case.md): how the project is built, and why it meets its security requirements.
 - [docs/decisions/](docs/decisions/README.md): the decisions behind the design, the project's and the template's.
+- [docs/replies.md](docs/replies.md): the replies the maintainers post to people outside the project.
 - `CHANGELOG.md`: in the Keep a Changelog format, what the product does until its first stable release, while `AGENTS.md`'s Landing section says `pre-release: untracked`, and what changed in each release from then on. The first plan creates it.
 - [LICENSE.txt](LICENSE.txt): the license.
 
