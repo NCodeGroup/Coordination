@@ -23,6 +23,12 @@ internal static class ContractStreams
     public static TimeSpan Timeout { get; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
+    /// Gets how long a run pauses before it sends its closing call again, after one that did not settle or did not
+    /// return.
+    /// </summary>
+    public static TimeSpan ClosingPause { get; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
     /// Starts reading a stream.
     /// </summary>
     /// <typeparam name="T">The type of the stream's items.</typeparam>

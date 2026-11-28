@@ -45,11 +45,6 @@ internal sealed class RecordRunScript(
     private static RecordPageRequest ListPage { get; } = new(ListLimit);
 
     /// <summary>
-    /// Gets how long a closing write pauses before it reads its key again after a call that did not return.
-    /// </summary>
-    private static TimeSpan ClosingPause { get; } = TimeSpan.FromMilliseconds(100);
-
-    /// <summary>
     /// Gets the last revision each client saw for each key, 0 when it saw none, indexed by the client and then the key.
     /// </summary>
     private long[] Seen { get; } = new long[ConcurrentRun.Clients * keys.Length];
@@ -209,7 +204,7 @@ internal sealed class RecordRunScript(
 
             if (attempt > 0)
             {
-                await Task.Delay(ClosingPause, cancellationToken);
+                await Task.Delay(ContractStreams.ClosingPause, cancellationToken);
             }
 
             var readCall = new RecordCall(RecordCall.Read, null, 0);
