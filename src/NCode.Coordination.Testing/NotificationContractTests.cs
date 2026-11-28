@@ -319,6 +319,7 @@ public abstract class NotificationContractTests : ProviderContractTests
         var outcomes = new ClosingOutcome[subscribers.Count];
         Array.Fill(outcomes, ClosingOutcome.Unsettled);
         var settling = Stopwatch.StartNew();
+        var closingReturned = false;
         for (
             var round = 0;
             outcomes.Contains(ClosingOutcome.Unsettled)
@@ -338,6 +339,8 @@ public abstract class NotificationContractTests : ProviderContractTests
                 continue;
             }
 
+            closingReturned = true;
+
             for (var index = 0; index < subscribers.Count; index++)
             {
                 if (outcomes[index] == ClosingOutcome.Unsettled)
@@ -351,6 +354,11 @@ public abstract class NotificationContractTests : ProviderContractTests
                 }
             }
         }
+
+        Assert.True(
+            closingReturned,
+            "No closing message was published within the suite's time limit."
+        );
 
         var closed = outcomes.All(outcome => outcome == ClosingOutcome.Closed);
         Assert.True(
