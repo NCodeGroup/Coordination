@@ -75,11 +75,12 @@ per write: the more events queue behind the watch, the more each call covers.
 
 ## Consequences
 
-- A watch makes one call per batch of up to 64 records, instead of one per write it reads.
+- A watch makes one call for each batch of up to 64 records it reads.
 - A call's reply holds up to 64 values of up to 65,536 bytes, at most 4 MiB.
 - The first change of a batch waits for the reads of the whole batch.
 - You chose wrong if resyncs from a full queue stay common at the benchmark's load, or a batch's call costs the
-  server more than the reads it replaces; then a record that supersedes this one weighs values in events again.
+  server more than one read for each of its records would; then a record that supersedes this one weighs values in
+  events again.
 
 ## References
 
