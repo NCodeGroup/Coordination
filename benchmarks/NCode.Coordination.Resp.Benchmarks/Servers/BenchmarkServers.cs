@@ -26,30 +26,6 @@ internal sealed class BenchmarkServers : IAsyncDisposable
     private const ushort Port = 6379;
 
     /// <summary>
-    /// Initializes the servers a run uses and the containers that were started for them.
-    /// </summary>
-    /// <param name="servers">The servers to run against, Valkey before Garnet.</param>
-    /// <param name="containers">The containers that were started, which <see cref="DisposeAsync"/> disposes.</param>
-    private BenchmarkServers(
-        ImmutableArray<BenchmarkServer> servers,
-        ImmutableArray<IContainer> containers
-    )
-    {
-        Servers = servers;
-        Containers = containers;
-    }
-
-    /// <summary>
-    /// Gets the servers to run against, Valkey before Garnet.
-    /// </summary>
-    public ImmutableArray<BenchmarkServer> Servers { get; }
-
-    /// <summary>
-    /// Gets the containers that this instance started, which it disposes.
-    /// </summary>
-    private ImmutableArray<IContainer> Containers { get; }
-
-    /// <summary>
     /// Resolves the servers the options select, starting a container in Docker for each one that has no endpoint.
     /// </summary>
     /// <param name="options">The options that select the servers and their endpoints.</param>
@@ -155,8 +131,35 @@ internal sealed class BenchmarkServers : IAsyncDisposable
     /// </summary>
     /// <param name="container">The started container.</param>
     /// <returns>The host name and the mapped port of the container, as <c>host:port</c>.</returns>
-    private static string GetEndpoint(IContainer container) =>
-        $"{container.Hostname}:{container.GetMappedPublicPort(Port)}";
+    private static string GetEndpoint(IContainer container)
+    {
+        var port = container.GetMappedPublicPort(Port);
+        return $"{container.Hostname}:{port}";
+    }
+
+    /// <summary>
+    /// Initializes the servers a run uses and the containers that were started for them.
+    /// </summary>
+    /// <param name="servers">The servers to run against, Valkey before Garnet.</param>
+    /// <param name="containers">The containers that were started, which <see cref="DisposeAsync"/> disposes.</param>
+    private BenchmarkServers(
+        ImmutableArray<BenchmarkServer> servers,
+        ImmutableArray<IContainer> containers
+    )
+    {
+        Servers = servers;
+        Containers = containers;
+    }
+
+    /// <summary>
+    /// Gets the servers to run against, Valkey before Garnet.
+    /// </summary>
+    public ImmutableArray<BenchmarkServer> Servers { get; }
+
+    /// <summary>
+    /// Gets the containers that this instance started, which it disposes.
+    /// </summary>
+    private ImmutableArray<IContainer> Containers { get; }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()

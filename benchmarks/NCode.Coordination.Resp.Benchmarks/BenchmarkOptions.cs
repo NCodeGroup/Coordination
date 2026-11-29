@@ -57,19 +57,313 @@ internal sealed class BenchmarkOptions
     private const double MaxDurationSeconds = 3600;
 
     /// <summary>
+    /// The smallest number of callers a run accepts.
+    /// </summary>
+    private const int MinConcurrency = 1;
+
+    /// <summary>
+    /// The number of callers a run uses when the command line gives none.
+    /// </summary>
+    private const int DefaultConcurrency = 32;
+
+    /// <summary>
+    /// The length of the warm-up, in seconds, when the command line gives none.
+    /// </summary>
+    private const double DefaultWarmupSeconds = 2;
+
+    /// <summary>
+    /// The length of the measured window, in seconds, when the command line gives none.
+    /// </summary>
+    private const double DefaultDurationSeconds = 10;
+
+    /// <summary>
+    /// The flag that sets the number of callers.
+    /// </summary>
+    private const string ConcurrencyFlag = "--concurrency";
+
+    /// <summary>
+    /// The flag that sets the length of the warm-up.
+    /// </summary>
+    private const string WarmupFlag = "--warmup";
+
+    /// <summary>
+    /// The flag that sets the length of the measured window.
+    /// </summary>
+    private const string DurationFlag = "--duration";
+
+    /// <summary>
+    /// The flag that selects a workload.
+    /// </summary>
+    private const string WorkloadFlag = "--workload";
+
+    /// <summary>
+    /// The flag that selects a server.
+    /// </summary>
+    private const string ServerFlag = "--server";
+
+    /// <summary>
+    /// The flag that gives the endpoint of a running Valkey.
+    /// </summary>
+    private const string ValkeyFlag = "--valkey";
+
+    /// <summary>
+    /// The flag that gives the endpoint of a running Garnet.
+    /// </summary>
+    private const string GarnetFlag = "--garnet";
+
+    /// <summary>
+    /// The flag that gives the file that receives the report.
+    /// </summary>
+    private const string OutputFlag = "--output";
+
+    /// <summary>
+    /// The flag that prints the help text.
+    /// </summary>
+    private const string HelpFlag = "--help";
+
+    /// <summary>
+    /// Reads the options from the command line.
+    /// </summary>
+    /// <param name="arguments">The command-line arguments.</param>
+    /// <param name="options">The options, when every argument is valid.</param>
+    /// <param name="error">The message that names the first invalid argument, otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when every argument is valid; otherwise, <see langword="false"/>.</returns>
+    /// <remarks>
+    /// The names of the workloads are not checked here; the command checks them against the workloads it has.
+    /// </remarks>
+    public static bool TryParse(
+        IReadOnlyList<string> arguments,
+        [NotNullWhen(true)] out BenchmarkOptions? options,
+        [NotNullWhen(false)] out string? error
+    )
+    {
+        var concurrency = DefaultConcurrency;
+        var warmup = TimeSpan.FromSeconds(DefaultWarmupSeconds);
+        var duration = TimeSpan.FromSeconds(DefaultDurationSeconds);
+        var workloads = ImmutableArray.CreateBuilder<string>();
+        var servers = ImmutableArray.CreateBuilder<string>();
+        string? valkeyEndpoint = null;
+        string? garnetEndpoint = null;
+        string? output = null;
+        var showHelp = false;
+
+        options = null;
+        error = null;
+
+        for (var index = 0; index < arguments.Count; index++)
+        {
+            var flag = arguments[index];
+
+            if (flag == HelpFlag)
+            {
+                showHelp = true;
+                continue;
+            }
+
+            if (
+                flag
+                is not (
+                    ConcurrencyFlag
+                    or WarmupFlag
+                    or DurationFlag
+                    or WorkloadFlag
+                    or ServerFlag
+                    or ValkeyFlag
+                    or GarnetFlag
+                    or OutputFlag
+                )
+            )
+            {
+                error = string.Create(CultureInfo.InvariantCulture, $"Unknown argument '{flag}'.");
+                return false;
+            }
+
+            if (index + 1 >= arguments.Count || string.IsNullOrWhiteSpace(arguments[index + 1]))
+            {
+                error = string.Create(CultureInfo.InvariantCulture, $"{flag} needs a value.");
+                return false;
+            }
+
+            var value = arguments[++index];
+
+            switch (flag)
+            {
+                case ConcurrencyFlag:
+                    if (!TryParseCount(flag, value, MaxConcurrency, out concurrency, out error))
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                case WarmupFlag:
+                    if (
+                        !TryParseSeconds(
+                            flag,
+                            value,
+                            0,
+                            true,
+                            MaxWarmupSeconds,
+                            out warmup,
+                            out error
+                        )
+                    )
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                case DurationFlag:
+                    if (
+                        !TryParseSeconds(
+                            flag,
+                            value,
+                            0,
+                            false,
+                            MaxDurationSeconds,
+                            out duration,
+                            out error
+                        )
+                    )
+                    {
+                        return false;
+                    }
+
+                    break;
+
+                case WorkloadFlag:
+                    workloads.Add(value);
+                    break;
+
+                case ServerFlag:
+                    if (value is not (ValkeyServer or GarnetServer))
+                    {
+                        error = "--server takes valkey or garnet.";
+                        return false;
+                    }
+
+                    servers.Add(value);
+                    break;
+
+                case ValkeyFlag:
+                    valkeyEndpoint = value;
+                    break;
+
+                case GarnetFlag:
+                    garnetEndpoint = value;
+                    break;
+
+                default:
+                    output = value;
+                    break;
+            }
+        }
+
+        options = new BenchmarkOptions
+        {
+            Concurrency = concurrency,
+            Warmup = warmup,
+            Duration = duration,
+            Workloads = workloads.ToImmutable(),
+            Servers = servers.ToImmutable(),
+            ValkeyEndpoint = valkeyEndpoint,
+            GarnetEndpoint = garnetEndpoint,
+            Output = output,
+            ShowHelp = showHelp,
+        };
+        return true;
+    }
+
+    /// <summary>
+    /// Reads a whole number of callers that lies from the smallest accepted number up to a maximum.
+    /// </summary>
+    /// <param name="flag">The flag the value belongs to, which the error names.</param>
+    /// <param name="value">The text of the value.</param>
+    /// <param name="max">The largest number accepted.</param>
+    /// <param name="count">The number, when the value is valid.</param>
+    /// <param name="error">The message that names the flag, when the value is not valid; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the value is valid; otherwise, <see langword="false"/>.</returns>
+    private static bool TryParseCount(
+        string flag,
+        string value,
+        int max,
+        out int count,
+        [NotNullWhen(false)] out string? error
+    )
+    {
+        if (
+            int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count)
+            && count >= MinConcurrency
+            && count <= max
+        )
+        {
+            error = null;
+            return true;
+        }
+
+        error = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{flag} takes a whole number from {MinConcurrency} to {max}."
+        );
+        return false;
+    }
+
+    /// <summary>
+    /// Reads a number of seconds that lies within a range.
+    /// </summary>
+    /// <param name="flag">The flag the value belongs to, which the error names.</param>
+    /// <param name="value">The text of the value.</param>
+    /// <param name="min">The lower bound of the range.</param>
+    /// <param name="minIncluded">Whether the lower bound itself is accepted.</param>
+    /// <param name="max">The largest number of seconds accepted.</param>
+    /// <param name="seconds">The length of time, when the value is valid.</param>
+    /// <param name="error">The message that names the flag, when the value is not valid; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the value is valid; otherwise, <see langword="false"/>.</returns>
+    private static bool TryParseSeconds(
+        string flag,
+        string value,
+        double min,
+        bool minIncluded,
+        double max,
+        out TimeSpan seconds,
+        [NotNullWhen(false)] out string? error
+    )
+    {
+        seconds = TimeSpan.Zero;
+
+        if (
+            double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            && (minIncluded ? parsed >= min : parsed > min)
+            && parsed <= max
+        )
+        {
+            seconds = TimeSpan.FromSeconds(parsed);
+            error = null;
+            return true;
+        }
+
+        var bounds = minIncluded
+            ? string.Create(CultureInfo.InvariantCulture, $"from {min} to {max}")
+            : string.Create(CultureInfo.InvariantCulture, $"above {min} up to {max}");
+        error = $"{flag} takes seconds {bounds}.";
+        return false;
+    }
+
+    /// <summary>
     /// Gets the number of concurrent callers.
     /// </summary>
-    public int Concurrency { get; init; } = 32;
+    public int Concurrency { get; init; } = DefaultConcurrency;
 
     /// <summary>
     /// Gets the length of the unmeasured warm-up.
     /// </summary>
-    public TimeSpan Warmup { get; init; } = TimeSpan.FromSeconds(2);
+    public TimeSpan Warmup { get; init; } = TimeSpan.FromSeconds(DefaultWarmupSeconds);
 
     /// <summary>
     /// Gets the length of the measured window.
     /// </summary>
-    public TimeSpan Duration { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan Duration { get; init; } = TimeSpan.FromSeconds(DefaultDurationSeconds);
 
     /// <summary>
     /// Gets the names of the workloads to run, or none for all of them.
@@ -106,162 +400,4 @@ internal sealed class BenchmarkOptions
     /// </summary>
     /// <returns>The callers, the warm-up and the measured window.</returns>
     public LoadSettings ToLoadSettings() => new(Concurrency, Warmup, Duration);
-
-    /// <summary>
-    /// Reads the options from the command line.
-    /// </summary>
-    /// <param name="arguments">The command-line arguments.</param>
-    /// <param name="options">The options, when every argument is valid.</param>
-    /// <param name="error">The message that names the first invalid argument, otherwise <see langword="null"/>.</param>
-    /// <returns><see langword="true"/> when every argument is valid; otherwise, <see langword="false"/>.</returns>
-    /// <remarks>
-    /// The names of the workloads are not checked here; the command checks them against the workloads it has.
-    /// </remarks>
-    public static bool TryParse(
-        IReadOnlyList<string> arguments,
-        [NotNullWhen(true)] out BenchmarkOptions? options,
-        [NotNullWhen(false)] out string? error
-    )
-    {
-        var concurrency = 32;
-        var warmup = 2.0;
-        var duration = 10.0;
-        var workloads = ImmutableArray.CreateBuilder<string>();
-        var servers = ImmutableArray.CreateBuilder<string>();
-        string? valkeyEndpoint = null;
-        string? garnetEndpoint = null;
-        string? output = null;
-        var showHelp = false;
-
-        options = null;
-        error = null;
-
-        for (var index = 0; index < arguments.Count; index++)
-        {
-            var flag = arguments[index];
-
-            if (flag == "--help")
-            {
-                showHelp = true;
-                continue;
-            }
-
-            if (
-                flag
-                is not (
-                    "--concurrency"
-                    or "--warmup"
-                    or "--duration"
-                    or "--workload"
-                    or "--server"
-                    or "--valkey"
-                    or "--garnet"
-                    or "--output"
-                )
-            )
-            {
-                error = string.Create(CultureInfo.InvariantCulture, $"Unknown argument '{flag}'.");
-                return false;
-            }
-
-            if (index + 1 >= arguments.Count || string.IsNullOrWhiteSpace(arguments[index + 1]))
-            {
-                error = string.Create(CultureInfo.InvariantCulture, $"{flag} needs a value.");
-                return false;
-            }
-
-            var value = arguments[++index];
-
-            switch (flag)
-            {
-                case "--concurrency":
-                    if (
-                        !int.TryParse(
-                            value,
-                            NumberStyles.Integer,
-                            CultureInfo.InvariantCulture,
-                            out concurrency
-                        ) || !(concurrency >= 1 && concurrency <= MaxConcurrency)
-                    )
-                    {
-                        error = "--concurrency takes a whole number from 1 to 1024.";
-                        return false;
-                    }
-
-                    break;
-
-                case "--warmup":
-                    if (
-                        !double.TryParse(
-                            value,
-                            NumberStyles.Float,
-                            CultureInfo.InvariantCulture,
-                            out warmup
-                        ) || !(warmup >= 0 && warmup <= MaxWarmupSeconds)
-                    )
-                    {
-                        error = "--warmup takes seconds from 0 to 600.";
-                        return false;
-                    }
-
-                    break;
-
-                case "--duration":
-                    if (
-                        !double.TryParse(
-                            value,
-                            NumberStyles.Float,
-                            CultureInfo.InvariantCulture,
-                            out duration
-                        ) || !(duration > 0 && duration <= MaxDurationSeconds)
-                    )
-                    {
-                        error = "--duration takes seconds above 0 up to 3600.";
-                        return false;
-                    }
-
-                    break;
-
-                case "--workload":
-                    workloads.Add(value);
-                    break;
-
-                case "--server":
-                    if (value is not (ValkeyServer or GarnetServer))
-                    {
-                        error = "--server takes valkey or garnet.";
-                        return false;
-                    }
-
-                    servers.Add(value);
-                    break;
-
-                case "--valkey":
-                    valkeyEndpoint = value;
-                    break;
-
-                case "--garnet":
-                    garnetEndpoint = value;
-                    break;
-
-                default:
-                    output = value;
-                    break;
-            }
-        }
-
-        options = new BenchmarkOptions
-        {
-            Concurrency = concurrency,
-            Warmup = TimeSpan.FromSeconds(warmup),
-            Duration = TimeSpan.FromSeconds(duration),
-            Workloads = workloads.ToImmutable(),
-            Servers = servers.ToImmutable(),
-            ValkeyEndpoint = valkeyEndpoint,
-            GarnetEndpoint = garnetEndpoint,
-            Output = output,
-            ShowHelp = showHelp,
-        };
-        return true;
-    }
 }

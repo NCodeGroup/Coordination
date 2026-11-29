@@ -20,6 +20,21 @@ internal sealed record LatencyStatistics(TimeSpan P50, TimeSpan P90, TimeSpan P9
     private const int PerMilleScale = 1000;
 
     /// <summary>
+    /// The median's rank, in thousandths.
+    /// </summary>
+    private const int P50PerMille = 500;
+
+    /// <summary>
+    /// The 90th percentile's rank, in thousandths.
+    /// </summary>
+    private const int P90PerMille = 900;
+
+    /// <summary>
+    /// The 99th percentile's rank, in thousandths.
+    /// </summary>
+    private const int P99PerMille = 990;
+
+    /// <summary>
     /// Gets the statistics of no operations, every latency zero.
     /// </summary>
     public static LatencyStatistics Empty { get; } =
@@ -40,9 +55,9 @@ internal sealed record LatencyStatistics(TimeSpan P50, TimeSpan P90, TimeSpan P9
         long[] sorted = [.. elapsedTicks];
         Array.Sort(sorted);
 
-        var p50Ticks = Percentile(sorted, 500);
-        var p90Ticks = Percentile(sorted, 900);
-        var p99Ticks = Percentile(sorted, 990);
+        var p50Ticks = Percentile(sorted, P50PerMille);
+        var p90Ticks = Percentile(sorted, P90PerMille);
+        var p99Ticks = Percentile(sorted, P99PerMille);
         var maxTicks = sorted[^1];
 
         var p50 = Stopwatch.GetElapsedTime(0, p50Ticks);

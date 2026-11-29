@@ -91,19 +91,28 @@ internal static class BenchmarkCommand
             using var host = builder.Build();
             await host.StartAsync(cancellationToken);
 
-            foreach (var workload in selected)
+            try
             {
-                var result = await workload.RunAsync(host.Services, settings, cancellationToken);
-                rows.Add(new BenchmarkRow(server.Name, workload.Name, result));
+                foreach (var workload in selected)
+                {
+                    var result = await workload.RunAsync(
+                        host.Services,
+                        settings,
+                        cancellationToken
+                    );
+                    rows.Add(new BenchmarkRow(server.Name, workload.Name, result));
 
-                var progress = string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{server.Name} {workload.Name}: {result.Load.Throughput:N0} ops/s"
-                );
-                await output.WriteLineAsync(progress);
+                    var progress = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{server.Name} {workload.Name}: {result.Load.Throughput:N0} ops/s"
+                    );
+                    await output.WriteLineAsync(progress);
+                }
             }
-
-            await host.StopAsync(cancellationToken);
+            finally
+            {
+                await host.StopAsync(cancellationToken);
+            }
         }
 
         var report = MarkdownReport.Format(rows, settings);
