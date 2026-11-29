@@ -249,10 +249,7 @@ internal class InProcessElectionService : IElectionService
     {
         using var scope = Sessions.Enter();
 
-        if (!Watchers.TryGetValue(role, out var queues))
-        {
-            return;
-        }
+        var queues = Watchers[role];
 
         queues.Remove(queue);
 
