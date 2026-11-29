@@ -93,6 +93,5 @@ Constraints found:
 - [Developer Certificate of Origin 1.1](https://developercertificate.org)
 - [OpenSSF Best Practices criteria](https://www.bestpractices.dev/en/criteria)
 - [Kernel guidelines for tool-generated content](https://docs.kernel.org/process/generated-content.html)
-- [NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560),
-  [#568](https://github.com/NCodeGroup/project-template/issues/568),
+- [NCodeGroup/project-template#568](https://github.com/NCodeGroup/project-template/issues/568),
   [#587](https://github.com/NCodeGroup/project-template/issues/587)

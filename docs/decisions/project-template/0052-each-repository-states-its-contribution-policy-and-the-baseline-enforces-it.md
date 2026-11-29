@@ -1,6 +1,6 @@
 # 0052. Each repository states its contribution policy, and the baseline enforces it
 
-- **Status:** Accepted
+- **Status:** Accepted (amended by 0058)
 - **Date:** 2026-11-28
 - **Amends:** 0039
 
@@ -13,8 +13,8 @@ unrelated repositories, and pull-request-sweeping agents search for `good first 
 after [NCodeGroup/NCode.Disposables#93](https://github.com/NCodeGroup/NCode.Disposables/issues/93) was labelled. Some
 repositories are public only for transparency, such as this template; others are libraries that may want outside work
 once their design settles. GitHub offers controls for each case, and several of them have no REST API
-([NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560), whose design this record
-settles, and [#562](https://github.com/NCodeGroup/project-template/issues/562), which lists the decisions).
+([NCodeGroup/project-template#562](https://github.com/NCodeGroup/project-template/issues/562) lists the decisions this
+record settles).
 
 Constraints found:
 
@@ -38,8 +38,11 @@ Constraints found:
 1. **Three answers.** The Copier question `contributions` takes:
    - `open`: outside issues and pull requests are welcome;
    - `curated`: issues and discussion are welcome, and code is by invitation while the design settles;
-   - `maintainers`: the repository is public for transparency, and only collaborators file issues or open pull
-     requests.
+   - `maintainers`: only collaborators file issues or open pull requests. A public repository says it is public for
+     transparency, and a private one says it is private: `README.md`, `CONTRIBUTING.md` and `docs/replies.md` follow
+     the `private_repository` answer, which the template's `New-Project.ps1` takes from `-Visibility`,
+     `.template/Update-Project.ps1` and the template's `Adopt-Project.ps1` read from GitHub
+     ([#625](https://github.com/NCodeGroup/project-template/issues/625)).
 
    `maintainers` means "never", and `curated` means "not yet". When a `curated` repository's first release of 1.0.0 or
    later lands, `/ship-plan` notes that it may move to `open`, and never changes the answer itself.
@@ -58,8 +61,8 @@ Constraints found:
    | Control | `maintainers` | `curated` |
    |---|---|---|
    | Interaction limit `collaborators_only` for `six_months`, applied on every baseline run | yes | no: issues and comments are welcome |
-   | "Restrict issue creation to collaborators only", printed as a step | yes | no |
-   | "Restrict pull requests to collaborators", printed as a step | yes | yes |
+   | "Issue permissions" with "Creation allowed by" set to "Collaborators only", printed as a step | yes | no |
+   | "Pull request permissions" with "Creation allowed by" set to "Collaborators only", printed as a step | yes | yes |
    | Fork pull request workflow approval | `all_external_contributors` | `all_external_contributors` |
 
    The approval row amends ADR-0039's first decision for these repositories: neither takes outside pull requests, so no
@@ -83,11 +86,15 @@ Constraints found:
    to the community, and the agents skip an issue with either label unless the maintainer names it
    ([#563](https://github.com/NCodeGroup/project-template/issues/563)). Elsewhere neither label is used, and
    `CONTRIBUTING.md` promises `good first issue` tasks only where the answer is `open`.
-10.  **Organization hardening.** The baseline's `-OrganizationPolicy` run reports each control in
-    [#560](https://github.com/NCodeGroup/project-template/issues/560)'s design section 4 as on, off or not readable, and
-    changes none of them beyond what [ADR-0039](0039-fork-pull-request-workflows-run-for-established-contributors.md)'s
-    second decision already sets. The visibility gate is a report: the run lists every public repository without a
-    contribution policy, a `SECURITY.md` or the baseline.
+10.  **Organization hardening.** The baseline's `-OrganizationPolicy` run reports each of these organization controls as
+    on, off or not readable: two-factor authentication required; members' base permission read or none; only owners
+    create public repositories, change a repository's visibility, delete or transfer repositories and invite outside
+    collaborators; owner approval of GitHub App and OAuth app installs; the installed apps and the outside
+    collaborators, listed for a quarterly review; Actions limited to GitHub-owned, verified or listed actions; actions
+    pinned to a full-length commit SHA required; and the organization's blocked users. It changes none of them beyond
+    what [ADR-0039](0039-fork-pull-request-workflows-run-for-established-contributors.md)'s second decision already
+    sets. The visibility gate is a report: the run lists every public repository without a contribution policy, a
+    `SECURITY.md` or the baseline.
 11. **Left out.** No contributor license agreement, and no heuristic hiding or closing of outside comments.
 
 ## Options considered
@@ -98,11 +105,10 @@ Constraints found:
   [#562](https://github.com/NCodeGroup/project-template/issues/562) first suggested (rejected): the interaction limit
   also stops issues and comments, so a repository that says issues are welcome would refuse them. `curated` restricts
   pull requests alone.
--  **Defaults:** `open` for a library, as [#560](https://github.com/NCodeGroup/project-template/issues/560)'s design
-  proposed (rejected): it opens a repository nobody chose to open, which
-  [#564](https://github.com/NCodeGroup/project-template/issues/564) rules out; `curated` below 1.0.0 and `open` from
-  1.0.0 (rejected): a version doesn't measure whether a design is steered. `curated` for a library and `maintainers`
-  otherwise (chosen).
+-  **Defaults:** `open` for a library, as the first design proposed (rejected): it opens a repository nobody chose to
+  open, which [#564](https://github.com/NCodeGroup/project-template/issues/564) rules out; `curated` below 1.0.0 and
+  `open` from 1.0.0 (rejected): a version doesn't measure whether a design is steered. `curated` for a library and
+  `maintainers` otherwise (chosen).
 - **Source of truth:** the custom property alone (rejected): it isn't in the repository, so a pull request can't review
   it and the template can't render from it; the answer alone (rejected): a repository with no answers file has
   nowhere to state a policy, and the organization's list can't filter by it. The answer, mirrored into the property
@@ -136,8 +142,7 @@ Constraints found:
 
 - [ADR-0036](0036-a-required-approval-is-met-by-ncode-reviews-approver-app.md)
 - [ADR-0039](0039-fork-pull-request-workflows-run-for-established-contributors.md)
-- [NCodeGroup/project-template#560](https://github.com/NCodeGroup/project-template/issues/560),
-  [#562](https://github.com/NCodeGroup/project-template/issues/562),
+- [NCodeGroup/project-template#562](https://github.com/NCodeGroup/project-template/issues/562),
   [#563](https://github.com/NCodeGroup/project-template/issues/563),
   [#564](https://github.com/NCodeGroup/project-template/issues/564),
   [#566](https://github.com/NCodeGroup/project-template/issues/566),
