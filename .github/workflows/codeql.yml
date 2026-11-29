@@ -8,6 +8,8 @@ name: CodeQL
 # where it needs a build (Go, Swift, Kotlin).
 # Go and Swift need a build, and so does Kotlin: java-kotlin with build-mode none analyzes only Java, so a project
 # with Kotlin code adds an Analyze job for it, with build-mode autobuild, or manual and its own build steps.
+# In a private repository the Analyze jobs are skipped, since GitHub Free offers code scanning only in a public one (the
+# template's ADR-0056).
 on:
   push:
     branches: [main]
@@ -36,7 +38,23 @@ jobs:
     timeout-minutes: 5
     outputs:
       languages: ${{ steps.detect.outputs.languages }}
+      public: ${{ steps.visibility.outputs.public }}
     steps:
+      # Code scanning on a private repository needs GitHub Code Security, which GitHub Free doesn't offer, so the upload
+      # fails there. The visibility is read from the REST API because a scheduled run's event payload may carry no
+      # repository; a failed read fails the job, so a public repository never loses CodeQL silently (the template's
+      # ADR-0056).
+      # The same step is in scorecard.yml; keep the two the same (tests/Test-Template.ps1 checks it).
+      - name: Read whether the repository is public
+        id: visibility
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $private = gh api "repos/$env:GITHUB_REPOSITORY" --jq .private
+          if ($LASTEXITCODE -or $private -notin 'true', 'false') { throw "Couldn't read whether $env:GITHUB_REPOSITORY is private." }
+          "public=$($private -eq 'false')".ToLowerInvariant() | Add-Content -LiteralPath $env:GITHUB_OUTPUT
+          "Public: $($private -eq 'false')"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -64,6 +82,9 @@ jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
     needs: languages
+    # In a private repository the job is skipped, and a skipped job passes, so the check stays green (the template's
+    # ADR-0056).
+    if: needs.languages.outputs.public == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
