@@ -125,6 +125,34 @@ public sealed class InProcessRecordWatchServiceTests
     #region WatchPrefixAsync Tests
 
     [Fact]
+    public async Task WatchPrefixAsync_WhenTheLogCoversTheRevision_ReplaysOnlyTheChangesUnderThePrefix()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = InProcessTesting.CreateTime();
+        using var provider = new InProcessProvider(time);
+        var records = InProcessTesting.GetService<IRecordService>(provider);
+        var watches = InProcessTesting.GetService<IRecordWatchService>(provider);
+        var prefix = InProcessTesting.Keyspace.CreateKey("cfg");
+        var before = InProcessTesting.Keyspace.CreateKey("other", "a");
+        var outside = InProcessTesting.Keyspace.CreateKey("other", "b");
+        var inside = InProcessTesting.Keyspace.CreateKey("cfg", "a");
+        var first = await CreateAsync(records, before, cancellationToken);
+        await CreateAsync(records, outside, cancellationToken);
+        var written = await CreateAsync(records, inside, cancellationToken);
+
+        await using var stream = watches
+            .WatchPrefixAsync(prefix, first, null, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        var moved = await stream.MoveNextAsync();
+
+        Assert.True(moved);
+        Assert.False(stream.Current.IsResync);
+        Assert.Equal(RecordChangeKind.Written, stream.Current.Kind);
+        Assert.Equal(inside, stream.Current.Key);
+        Assert.Equal(written, stream.Current.Revision);
+    }
+
+    [Fact]
     public async Task WatchPrefixAsync_WhenTheSubscriberFallsBehind_YieldsAResync()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
