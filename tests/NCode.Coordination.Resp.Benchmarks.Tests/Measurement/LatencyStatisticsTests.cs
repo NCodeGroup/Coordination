@@ -29,10 +29,15 @@ public sealed class LatencyStatisticsTests
 
         var statistics = LatencyStatistics.FromTicks(ticks);
 
-        Assert.Equal(Stopwatch.GetElapsedTime(0, 50), statistics.P50);
-        Assert.Equal(Stopwatch.GetElapsedTime(0, 90), statistics.P90);
-        Assert.Equal(Stopwatch.GetElapsedTime(0, 99), statistics.P99);
-        Assert.Equal(Stopwatch.GetElapsedTime(0, 100), statistics.Max);
+        var expectedP50 = Stopwatch.GetElapsedTime(0, 50);
+        var expectedP90 = Stopwatch.GetElapsedTime(0, 90);
+        var expectedP99 = Stopwatch.GetElapsedTime(0, 99);
+        var expectedMax = Stopwatch.GetElapsedTime(0, 100);
+
+        Assert.Equal(expectedP50, statistics.P50);
+        Assert.Equal(expectedP90, statistics.P90);
+        Assert.Equal(expectedP99, statistics.P99);
+        Assert.Equal(expectedMax, statistics.Max);
     }
 
     [Fact]

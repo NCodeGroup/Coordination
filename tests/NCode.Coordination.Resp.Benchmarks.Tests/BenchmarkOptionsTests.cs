@@ -66,8 +66,8 @@ public sealed class BenchmarkOptionsTests
         Assert.Equal(8, options.Concurrency);
         Assert.Equal(TimeSpan.FromSeconds(0.5), options.Warmup);
         Assert.Equal(TimeSpan.FromSeconds(3), options.Duration);
-        Assert.Equal(["counter", "lease"], options.Workloads);
-        Assert.Equal(["garnet", "valkey"], options.Servers);
+        Assert.Equal<string>(["counter", "lease"], options.Workloads);
+        Assert.Equal<string>(["garnet", "valkey"], options.Servers);
         Assert.Equal("localhost:6379", options.ValkeyEndpoint);
         Assert.Equal("localhost:3278", options.GarnetEndpoint);
         Assert.Equal("report.md", options.Output);

@@ -19,9 +19,10 @@ public sealed class LoadRunnerTests
     public async Task RunAsync_Operations_CountsOnlyTheMeasuredWindow()
     {
         var calls = 0L;
+        var settings = CreateSettings(concurrency: 2, warmup: TimeSpan.FromMilliseconds(50));
 
         var result = await LoadRunner.RunAsync(
-            CreateSettings(concurrency: 2, warmup: TimeSpan.FromMilliseconds(50)),
+            settings,
             async (_, _, cancellationToken) =>
             {
                 Interlocked.Increment(ref calls);
@@ -30,8 +31,10 @@ public sealed class LoadRunnerTests
             TestContext.Current.CancellationToken
         );
 
+        var total = Interlocked.Read(ref calls);
+
         Assert.True(result.Operations > 0);
-        Assert.True(result.Operations < Interlocked.Read(ref calls));
+        Assert.True(result.Operations < total);
         Assert.Equal(0, result.Errors);
         Assert.Equal(Window, result.Elapsed);
         Assert.True(result.Latency.P50 > TimeSpan.Zero);
@@ -40,8 +43,10 @@ public sealed class LoadRunnerTests
     [Fact]
     public async Task RunAsync_CoordinationFailure_CountsAnError()
     {
+        var settings = CreateSettings(concurrency: 2, warmup: TimeSpan.Zero);
+
         var result = await LoadRunner.RunAsync(
-            CreateSettings(concurrency: 2, warmup: TimeSpan.Zero),
+            settings,
             async (_, _, _) =>
             {
                 await Task.Yield();
@@ -61,9 +66,11 @@ public sealed class LoadRunnerTests
     [Fact]
     public async Task RunAsync_OtherException_Throws()
     {
+        var settings = CreateSettings(concurrency: 2, warmup: TimeSpan.Zero);
+
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await LoadRunner.RunAsync(
-                CreateSettings(concurrency: 2, warmup: TimeSpan.Zero),
+                settings,
                 async (_, _, _) =>
                 {
                     await Task.Yield();
@@ -78,9 +85,10 @@ public sealed class LoadRunnerTests
     public async Task RunAsync_Workers_GetTheirIndex()
     {
         var seen = new ConcurrentDictionary<int, byte>();
+        var settings = CreateSettings(concurrency: 3, warmup: TimeSpan.Zero);
 
         await LoadRunner.RunAsync(
-            CreateSettings(concurrency: 3, warmup: TimeSpan.Zero),
+            settings,
             async (worker, _, cancellationToken) =>
             {
                 seen[worker] = 0;
@@ -89,7 +97,9 @@ public sealed class LoadRunnerTests
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal([0, 1, 2], seen.Keys.Order().ToArray());
+        var workers = seen.Keys.Order().ToArray();
+
+        Assert.Equal([0, 1, 2], workers);
     }
 
     #endregion

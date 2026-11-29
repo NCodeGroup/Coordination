@@ -22,8 +22,10 @@ public sealed class BenchmarkCommandTests
             TestContext.Current.CancellationToken
         );
 
+        var text = output.ToString();
+
         Assert.Equal(0, exitCode);
-        Assert.Equal(BenchmarkOptions.Usage, output.ToString());
+        Assert.Equal(BenchmarkOptions.Usage, text);
     }
 
     [Fact]
@@ -37,9 +39,11 @@ public sealed class BenchmarkCommandTests
             TestContext.Current.CancellationToken
         );
 
+        var text = output.ToString();
+
         Assert.Equal(2, exitCode);
-        Assert.Contains("--fast", output.ToString());
-        Assert.Contains(BenchmarkOptions.Usage, output.ToString());
+        Assert.Contains("--fast", text);
+        Assert.Contains(BenchmarkOptions.Usage, text);
     }
 
     [Fact]
@@ -53,16 +57,19 @@ public sealed class BenchmarkCommandTests
             TestContext.Current.CancellationToken
         );
 
+        var text = output.ToString();
+
         Assert.Equal(2, exitCode);
-        Assert.Contains("Unknown workload 'nope'.", output.ToString());
-        Assert.Contains(BenchmarkOptions.Usage, output.ToString());
+        Assert.Contains("Unknown workload 'nope'.", text);
+        Assert.Contains(BenchmarkOptions.Usage, text);
     }
 
     [Fact]
     public async Task RunAsync_AgainstDocker_ReportsEveryWorkloadOnEachServer()
     {
+        var mode = Environment.GetEnvironmentVariable(ServersVariable);
         Assert.SkipUnless(
-            Environment.GetEnvironmentVariable(ServersVariable) == "docker",
+            mode == "docker",
             $"Set {ServersVariable}=docker to run the benchmark against Valkey and Garnet in Docker."
         );
 
@@ -78,7 +85,9 @@ public sealed class BenchmarkCommandTests
             "record-watch",
         ];
 
-        var path = Path.Combine(Path.GetTempPath(), $"resp-benchmark-{Guid.NewGuid():N}.md");
+        var folder = Path.GetTempPath();
+        var id = Guid.NewGuid();
+        var path = Path.Combine(folder, $"resp-benchmark-{id:N}.md");
         try
         {
             using var output = new StringWriter(CultureInfo.InvariantCulture);
@@ -103,13 +112,11 @@ public sealed class BenchmarkCommandTests
                 }
             }
 
-            var rows = report
-                .Split('\n')
-                .Where(line => line.StartsWith("| valkey", StringComparison.Ordinal))
-                .Concat(
-                    report
-                        .Split('\n')
-                        .Where(line => line.StartsWith("| garnet", StringComparison.Ordinal))
+            var lines = report.Split('\n');
+            var rows = lines
+                .Where(line =>
+                    line.StartsWith("| valkey", StringComparison.Ordinal)
+                    || line.StartsWith("| garnet", StringComparison.Ordinal)
                 )
                 .ToList();
             Assert.Equal(servers.Length * workloads.Length, rows.Count);

@@ -19,15 +19,13 @@ public sealed class SubscriberTallyTests
         tally.CountDelivery();
         tally.CountDelivery();
 
-        var started = Stopwatch.GetTimestamp();
+        var canceled = new CancellationToken(canceled: true);
 
         await tally.WaitForDeliveriesAsync(
             TimeSpan.FromSeconds(2),
             TimeSpan.FromSeconds(10),
-            TestContext.Current.CancellationToken
+            canceled
         );
-
-        Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(1));
     }
 
     [Fact]
