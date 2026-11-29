@@ -270,7 +270,8 @@ public sealed class RespServers : IAsyncLifetime
         Valkey = GetEndpoint(valkey);
         Garnet = GetEndpoint(garnet);
         GarnetWithoutLua = GetEndpoint(garnetWithoutLua);
-        ValkeyCluster = string.Join(",", GetClusterAddresses(valkeyCluster.Ports));
+        var addresses = GetClusterAddresses(valkeyCluster.Ports);
+        ValkeyCluster = string.Join(",", addresses);
         GarnetCluster = RespGarnetCluster.GetEndpoint(garnetCluster.Ports);
     }
 
