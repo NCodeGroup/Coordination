@@ -50,10 +50,12 @@ script, and every time to live is measured on the server's clock, in whole milli
 - **Transactions**: up to 64 conditions and two branches of up to 64 writes, run as one script on one keyspace's
   records. A put that binds a record to a session that has ended ends the transaction as session ended, with nothing
   written.
-- **Record watches**: a watch on a key or a prefix subscribes to its keyspace's watch channel, starts with a resync
-  at the keyspace's revision, and reads each written record from the keyspace, delivering it when the record still
-  holds that write's revision; a later write of the key arrives with its own event. A delete arrives at its own
-  revision. The provider keeps no history, so a watch that names a revision to resume after starts with a resync too.
+- **Record watches**: a watch on a key or a prefix subscribes to its keyspace's watch channel and starts with a resync
+  at the keyspace's revision. With each event it waits for, it takes the events already queued behind it and reads the
+  records they wrote in one script call of up to 64 records, delivering each record when it holds that write's
+  revision; a record it reads at a later revision is kept and delivered at that revision's event. A delete arrives at
+  its own revision. The provider keeps no history, so a watch that names a revision to resume after starts with a
+  resync too.
 - **Occurrences**: `SET` with `NX` and a time to live. A call the server doesn't answer throws, so a replay guard
   refuses rather than accepts.
 - **Sets**: one sorted set per key, each member scored with its own deadline; at most 10,000 live members.
