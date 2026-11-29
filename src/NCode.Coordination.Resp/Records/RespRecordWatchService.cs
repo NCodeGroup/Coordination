@@ -12,8 +12,8 @@ namespace NCode.Coordination.Resp.Records;
 /// <summary>
 /// The record watches of the RESP provider: each subscribes to its keyspace's watch channel, whose events carry the
 /// keyspace's revision and the records each change wrote or deleted, and reads a written record's value from the
-/// table. A record it reads at a later revision than its event's is kept until the watch reaches that revision's event
-/// (ADR-1045). It keeps no history, so every watch starts with a resync.
+/// table. A record it reads at a later revision than its event's is kept until the watch reaches that revision's event. It
+/// keeps no history, so every watch starts with a resync.
 /// </summary>
 /// <param name="table">The record table that reads the keyspace's revision.</param>
 /// <param name="records">The record service that reads a written record.</param>
@@ -150,15 +150,15 @@ internal class RespRecordWatchService(
 
         await using var disposal = reader.ConfigureAwait(false);
 
-        // Records read at a later revision than their event's, delivered when the watch reaches that revision (ADR-1045).
-        Dictionary<CoordinationKey, StoredRecord> ahead = [];
+        // Records read at a later revision than their event's, delivered when the watch reaches that revision.
+        var held = new RespHeldRecords();
 
         await foreach (var item in reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var revision = new Revision(item.Number);
             if (item.IsResync)
             {
-                ahead.Clear();
+                held.Clear();
                 yield return RecordChange.Resync(revision);
                 continue;
             }
@@ -188,33 +188,21 @@ internal class RespRecordWatchService(
                     continue;
                 }
 
-                var held = ahead.GetValueOrDefault(key);
                 if (line.Kind == 'd')
                 {
-                    if (held is not null && held.Revision <= revision)
-                    {
-                        ahead.Remove(key);
-                    }
-
+                    held.Drop(key, revision);
                     yield return RecordChange.Deleted(key, revision);
                     continue;
                 }
 
-                if (held is not null)
+                if (held.TryTake(key, revision, out var taken))
                 {
-                    if (held.Revision == revision)
+                    if (taken is not null)
                     {
-                        ahead.Remove(key);
-                        yield return RecordChange.Written(held);
-                        continue;
+                        yield return RecordChange.Written(taken);
                     }
 
-                    if (held.Revision > revision)
-                    {
-                        continue;
-                    }
-
-                    ahead.Remove(key);
+                    continue;
                 }
 
                 var (read, record) = await TryReadAsync(key, cancellationToken)
@@ -229,7 +217,7 @@ internal class RespRecordWatchService(
                 }
                 else if (record is not null && record.Revision > revision)
                 {
-                    ahead[key] = record;
+                    held.Hold(record);
                 }
             }
         }
