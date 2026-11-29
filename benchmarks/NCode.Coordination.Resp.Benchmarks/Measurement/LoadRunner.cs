@@ -32,7 +32,8 @@ internal static class LoadRunner
     )
     {
         var measureFrom = Stopwatch.GetTimestamp() + ToTimestamp(settings.Warmup);
-        var window = new MeasuredWindow(measureFrom, measureFrom + ToTimestamp(settings.Duration));
+        var measureUntil = measureFrom + ToTimestamp(settings.Duration);
+        var window = new MeasuredWindow(measureFrom, measureUntil);
 
         var workers = new Task<(List<long> Latencies, long Errors)>[settings.Concurrency];
         for (var index = 0; index < workers.Length; index++)

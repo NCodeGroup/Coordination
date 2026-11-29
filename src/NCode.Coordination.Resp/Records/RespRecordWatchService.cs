@@ -12,8 +12,8 @@ namespace NCode.Coordination.Resp.Records;
 /// <summary>
 /// The record watches of the RESP provider: each subscribes to its keyspace's watch channel, whose events carry the
 /// keyspace's revision and the records each change wrote or deleted, and reads a written record's value from the
-/// table. A record it reads at a later revision than its event's is kept until the watch reaches that revision's event. It
-/// keeps no history, so every watch starts with a resync.
+/// table. A record it reads at a later revision than its event's is kept until the watch reaches that revision's event.
+/// It keeps no history, so every watch starts with a resync.
 /// </summary>
 /// <param name="table">The record table that reads the keyspace's revision.</param>
 /// <param name="records">The record service that reads a written record.</param>

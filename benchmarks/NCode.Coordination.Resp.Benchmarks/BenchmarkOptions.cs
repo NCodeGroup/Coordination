@@ -189,7 +189,7 @@ internal sealed class BenchmarkOptions
             switch (flag)
             {
                 case ConcurrencyFlag:
-                    if (!TryParseCount(flag, value, MaxConcurrency, out concurrency, out error))
+                    if (!TryParseConcurrency(value, out concurrency, out error))
                     {
                         return false;
                     }
@@ -197,17 +197,7 @@ internal sealed class BenchmarkOptions
                     break;
 
                 case WarmupFlag:
-                    if (
-                        !TryParseSeconds(
-                            flag,
-                            value,
-                            0,
-                            true,
-                            MaxWarmupSeconds,
-                            out warmup,
-                            out error
-                        )
-                    )
+                    if (!TryParseWarmup(value, out warmup, out error))
                     {
                         return false;
                     }
@@ -215,17 +205,7 @@ internal sealed class BenchmarkOptions
                     break;
 
                 case DurationFlag:
-                    if (
-                        !TryParseSeconds(
-                            flag,
-                            value,
-                            0,
-                            false,
-                            MaxDurationSeconds,
-                            out duration,
-                            out error
-                        )
-                    )
+                    if (!TryParseDuration(value, out duration, out error))
                     {
                         return false;
                     }
@@ -276,79 +256,101 @@ internal sealed class BenchmarkOptions
     }
 
     /// <summary>
-    /// Reads a whole number of callers that lies from the smallest accepted number up to a maximum.
+    /// Reads the number of callers, a whole number from the smallest accepted number up to the largest.
     /// </summary>
-    /// <param name="flag">The flag the value belongs to, which the error names.</param>
     /// <param name="value">The text of the value.</param>
-    /// <param name="max">The largest number accepted.</param>
-    /// <param name="count">The number, when the value is valid.</param>
+    /// <param name="concurrency">The number of callers, when the value is valid.</param>
     /// <param name="error">The message that names the flag, when the value is not valid; otherwise <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when the value is valid; otherwise, <see langword="false"/>.</returns>
-    private static bool TryParseCount(
-        string flag,
+    private static bool TryParseConcurrency(
         string value,
-        int max,
-        out int count,
+        out int concurrency,
         [NotNullWhen(false)] out string? error
     )
     {
         if (
-            int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out count)
-            && count >= MinConcurrency
-            && count <= max
+            int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            && parsed >= MinConcurrency
+            && parsed <= MaxConcurrency
         )
         {
+            concurrency = parsed;
             error = null;
             return true;
         }
 
+        concurrency = 0;
         error = string.Create(
             CultureInfo.InvariantCulture,
-            $"{flag} takes a whole number from {MinConcurrency} to {max}."
+            $"{ConcurrencyFlag} takes a whole number from {MinConcurrency} to {MaxConcurrency}."
         );
         return false;
     }
 
     /// <summary>
-    /// Reads a number of seconds that lies within a range.
+    /// Reads the length of the warm-up, from 0 seconds up to the longest accepted.
     /// </summary>
-    /// <param name="flag">The flag the value belongs to, which the error names.</param>
     /// <param name="value">The text of the value.</param>
-    /// <param name="min">The lower bound of the range.</param>
-    /// <param name="minIncluded">Whether the lower bound itself is accepted.</param>
-    /// <param name="max">The largest number of seconds accepted.</param>
-    /// <param name="seconds">The length of time, when the value is valid.</param>
+    /// <param name="warmup">The length of the warm-up, when the value is valid.</param>
     /// <param name="error">The message that names the flag, when the value is not valid; otherwise <see langword="null"/>.</param>
     /// <returns><see langword="true"/> when the value is valid; otherwise, <see langword="false"/>.</returns>
-    private static bool TryParseSeconds(
-        string flag,
+    private static bool TryParseWarmup(
         string value,
-        double min,
-        bool minIncluded,
-        double max,
-        out TimeSpan seconds,
+        out TimeSpan warmup,
         [NotNullWhen(false)] out string? error
     )
     {
-        seconds = TimeSpan.Zero;
-
-        if (
-            double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
-            && (minIncluded ? parsed >= min : parsed > min)
-            && parsed <= max
-        )
+        if (TryParseSeconds(value, out var seconds) && seconds >= 0 && seconds <= MaxWarmupSeconds)
         {
-            seconds = TimeSpan.FromSeconds(parsed);
+            warmup = TimeSpan.FromSeconds(seconds);
             error = null;
             return true;
         }
 
-        var bounds = minIncluded
-            ? string.Create(CultureInfo.InvariantCulture, $"from {min} to {max}")
-            : string.Create(CultureInfo.InvariantCulture, $"above {min} up to {max}");
-        error = $"{flag} takes seconds {bounds}.";
+        warmup = TimeSpan.Zero;
+        error = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{WarmupFlag} takes seconds from 0 to {MaxWarmupSeconds}."
+        );
         return false;
     }
+
+    /// <summary>
+    /// Reads the length of the measured window, above 0 seconds up to the longest accepted.
+    /// </summary>
+    /// <param name="value">The text of the value.</param>
+    /// <param name="duration">The length of the measured window, when the value is valid.</param>
+    /// <param name="error">The message that names the flag, when the value is not valid; otherwise <see langword="null"/>.</param>
+    /// <returns><see langword="true"/> when the value is valid; otherwise, <see langword="false"/>.</returns>
+    private static bool TryParseDuration(
+        string value,
+        out TimeSpan duration,
+        [NotNullWhen(false)] out string? error
+    )
+    {
+        if (TryParseSeconds(value, out var seconds) && seconds > 0 && seconds <= MaxDurationSeconds)
+        {
+            duration = TimeSpan.FromSeconds(seconds);
+            error = null;
+            return true;
+        }
+
+        duration = TimeSpan.Zero;
+        error = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{DurationFlag} takes seconds above 0 up to {MaxDurationSeconds}."
+        );
+        return false;
+    }
+
+    /// <summary>
+    /// Reads a number of seconds.
+    /// </summary>
+    /// <param name="value">The text of the value.</param>
+    /// <param name="seconds">The number of seconds, when the value is a number.</param>
+    /// <returns><see langword="true"/> when the value is a number; otherwise, <see langword="false"/>.</returns>
+    private static bool TryParseSeconds(string value, out double seconds) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds);
 
     /// <summary>
     /// Gets the number of concurrent callers.
