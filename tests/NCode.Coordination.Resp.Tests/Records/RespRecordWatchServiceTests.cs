@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
@@ -13,6 +15,111 @@ namespace NCode.Coordination.Resp.Records.Tests;
 
 public sealed class RespRecordWatchServiceTests(RespServers servers)
 {
+    /// <summary>
+    /// A record service that writes a record again before each of its first reads, so that a watch which reads the record
+    /// finds it at a later revision than the one that woke the watch.
+    /// </summary>
+    /// <param name="inner">The record service that every member delegates to.</param>
+    /// <param name="lifetime">The lifetime that each rewrite gives the record.</param>
+    /// <param name="rewrites">How many reads write the record again first.</param>
+    private sealed class RewritingRecordService(
+        IRecordService inner,
+        RecordLifetime lifetime,
+        int rewrites
+    ) : IRecordService
+    {
+        /// <summary>
+        /// The number of reads that have begun.
+        /// </summary>
+        private int _reads;
+
+        /// <summary>
+        /// Gets the record service that every member delegates to.
+        /// </summary>
+        private IRecordService Inner { get; } = inner;
+
+        /// <summary>
+        /// Gets the lifetime that each rewrite gives the record.
+        /// </summary>
+        private RecordLifetime Lifetime { get; } = lifetime;
+
+        /// <summary>
+        /// Gets how many reads write the record again first.
+        /// </summary>
+        private int Rewrites { get; } = rewrites;
+
+        /// <inheritdoc />
+        public ValueTask<RecordWriteResult> CreateAsync(
+            CoordinationKey key,
+            ReadOnlyMemory<byte> value,
+            RecordLifetime lifetime,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => Inner.CreateAsync(key, value, lifetime, options, cancellationToken);
+
+        /// <inheritdoc />
+        public async ValueTask<StoredRecord?> ReadAsync(
+            CoordinationKey key,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        )
+        {
+            var number = Interlocked.Increment(ref _reads);
+            if (number <= Rewrites)
+            {
+                var current = await Inner.ReadAsync(key, options, cancellationToken);
+                if (current is not null)
+                {
+                    var text = string.Create(CultureInfo.InvariantCulture, $"rewrite-{number}");
+                    var value = Encoding.UTF8.GetBytes(text);
+                    await Inner.CompareAndSwapAsync(
+                        key,
+                        current.Revision,
+                        value,
+                        Lifetime,
+                        options,
+                        cancellationToken
+                    );
+                }
+            }
+
+            return await Inner.ReadAsync(key, options, cancellationToken);
+        }
+
+        /// <inheritdoc />
+        public ValueTask<RecordWriteResult> CompareAndSwapAsync(
+            CoordinationKey key,
+            Revision expected,
+            ReadOnlyMemory<byte> value,
+            RecordLifetime lifetime,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => Inner.CompareAndSwapAsync(key, expected, value, lifetime, options, cancellationToken);
+
+        /// <inheritdoc />
+        public ValueTask<RecordDeleteStatus> CompareAndDeleteAsync(
+            CoordinationKey key,
+            Revision expected,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => Inner.CompareAndDeleteAsync(key, expected, options, cancellationToken);
+
+        /// <inheritdoc />
+        public ValueTask<StoredRecord?> TakeAsync(
+            CoordinationKey key,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => Inner.TakeAsync(key, options, cancellationToken);
+
+        /// <inheritdoc />
+        public ValueTask<RecordPage> ListAsync(
+            CoordinationKey prefix,
+            RecordPageRequest page,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => Inner.ListAsync(prefix, page, options, cancellationToken);
+    }
+
     private static Keyspace CreateKeyspace()
     {
         var id = Guid.NewGuid();
@@ -120,13 +227,8 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
             inner => new RewritingRecordService(inner, lifetime, rewrites)
         );
         var key = CreateKeyspace().CreateKey("a");
-        var created = await records.CreateAsync(
-            key,
-            "v0"u8.ToArray(),
-            lifetime,
-            null,
-            cancellationToken
-        );
+        var initial = "v0"u8.ToArray();
+        var created = await records.CreateAsync(key, initial, lifetime, null, cancellationToken);
         Assert.True(created.IsWritten);
         Assert.NotNull(created.Revision);
         var stream = watches.WatchKeyAsync(key, null, null, cancellationToken);
@@ -134,10 +236,11 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         var start = await NextAsync(enumerator, cancellationToken);
         Assert.Equal(RecordChangeKind.Resync, start.Kind);
 
+        var replacement = "v1"u8.ToArray();
         var swapped = await records.CompareAndSwapAsync(
             key,
             created.Revision,
-            "v1"u8.ToArray(),
+            replacement,
             lifetime,
             null,
             cancellationToken
@@ -147,7 +250,9 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
 
         Assert.Equal(RecordChangeKind.Written, change.Kind);
         Assert.NotNull(change.Record);
-        Assert.Equal("rewrite-1"u8.ToArray(), change.Record.Value.ToArray());
+        var expected = "rewrite-1"u8.ToArray();
+        var actual = change.Record.Value.ToArray();
+        Assert.Equal(expected, actual);
     }
 
     #region WatchKeyAsync Tests
