@@ -7,7 +7,8 @@ using System.Net.Sockets;
 namespace NCode.Coordination.Resp.Tests.Servers;
 
 /// <summary>
-/// Reserves free host ports for the test servers that publish a port as itself.
+/// Reserves free host ports for the test servers that publish a port as itself. The PostgreSQL tests keep a copy of
+/// this class, <c>PgPorts</c>; a change to one belongs in both.
 /// </summary>
 internal static class RespPorts
 {
@@ -54,7 +55,9 @@ internal static class RespPorts
     /// <param name="start">The start that takes the reserved ports and disposes what it built when it fails.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started server.</returns>
-    /// <exception cref="AggregateException">Thrown when no try succeeded within the start limit; it holds each failure.</exception>
+    /// <exception cref="AggregateException">
+    /// Thrown when no try succeeded within the start limit; it holds each failure.
+    /// </exception>
     public static async ValueTask<T> StartOnFreePortsAsync<T>(
         int count,
         Func<IReadOnlyList<int>, CancellationToken, ValueTask<T>> start,
@@ -75,7 +78,9 @@ internal static class RespPorts
     /// <param name="timeProvider">The clock that measures the start limit.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started server.</returns>
-    /// <exception cref="AggregateException">Thrown when no try succeeded within the start limit; it holds each failure.</exception>
+    /// <exception cref="AggregateException">
+    /// Thrown when no try succeeded within the start limit; it holds each failure.
+    /// </exception>
     public static async ValueTask<T> StartOnFreePortsAsync<T>(
         int count,
         Func<IReadOnlyList<int>, CancellationToken, ValueTask<T>> start,
@@ -93,7 +98,7 @@ internal static class RespPorts
             {
                 return await start(ports, cancellationToken);
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 failures.Add(exception);
             }
@@ -113,7 +118,9 @@ internal static class RespPorts
     /// <param name="start">The start of the stopped server.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>A task that completes when the server has started again.</returns>
-    /// <exception cref="AggregateException">Thrown when no try succeeded within the start limit; it holds each failure.</exception>
+    /// <exception cref="AggregateException">
+    /// Thrown when no try succeeded within the start limit; it holds each failure.
+    /// </exception>
     public static async ValueTask StartAgainAsync(
         Func<CancellationToken, ValueTask> start,
         CancellationToken cancellationToken
@@ -131,7 +138,9 @@ internal static class RespPorts
     /// <param name="timeProvider">The clock that measures the start limit.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>A task that completes when the server has started again.</returns>
-    /// <exception cref="AggregateException">Thrown when no try succeeded within the start limit; it holds each failure.</exception>
+    /// <exception cref="AggregateException">
+    /// Thrown when no try succeeded within the start limit; it holds each failure.
+    /// </exception>
     public static async ValueTask StartAgainAsync(
         Func<CancellationToken, ValueTask> start,
         TimeProvider timeProvider,
@@ -148,7 +157,7 @@ internal static class RespPorts
                 await start(cancellationToken);
                 return;
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 failures.Add(exception);
             }

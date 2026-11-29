@@ -88,12 +88,16 @@ public sealed class RespPortsTests
     [Fact]
     public async Task StartOnFreePortsAsync_WhenTheStartIsCancelled_DoesNotStartAgain()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        var cancellationToken = cancellation.Token;
         var attempts = 0;
         Func<IReadOnlyList<int>, CancellationToken, ValueTask<string>> start = (_, _) =>
         {
             attempts++;
-            var failure = new OperationCanceledException();
+            cancellation.Cancel();
+            var failure = new OperationCanceledException(cancellationToken);
             return ValueTask.FromException<string>(failure);
         };
 
@@ -102,6 +106,27 @@ public sealed class RespPortsTests
         );
 
         Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task StartOnFreePortsAsync_WhenAStartTimesOutWithoutCancellation_StartsAgain()
+    {
+        const string started = "started";
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var attempts = 0;
+        Func<IReadOnlyList<int>, CancellationToken, ValueTask<string>> start = (_, _) =>
+        {
+            attempts++;
+            var failure = new TaskCanceledException("The Docker request timed out.");
+            return attempts == 1
+                ? ValueTask.FromException<string>(failure)
+                : ValueTask.FromResult(started);
+        };
+
+        var result = await RespPorts.StartOnFreePortsAsync(1, start, cancellationToken);
+
+        Assert.Equal(started, result);
+        Assert.Equal(2, attempts);
     }
 
     #endregion
@@ -154,12 +179,16 @@ public sealed class RespPortsTests
     [Fact]
     public async Task StartAgainAsync_WhenTheStartIsCancelled_DoesNotStartAgain()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        var cancellationToken = cancellation.Token;
         var attempts = 0;
         Func<CancellationToken, ValueTask> start = _ =>
         {
             attempts++;
-            var failure = new OperationCanceledException();
+            cancellation.Cancel();
+            var failure = new OperationCanceledException(cancellationToken);
             return ValueTask.FromException(failure);
         };
 
