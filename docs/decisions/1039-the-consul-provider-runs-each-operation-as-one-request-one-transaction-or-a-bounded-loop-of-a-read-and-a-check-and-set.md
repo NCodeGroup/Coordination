@@ -15,7 +15,7 @@ Most of the contracts' operations are several steps that must apply as one:
   ([ADR-1014](1014-records-carry-a-keyspace-wide-revision-and-watches-and-transactions-are-written-in-it.md)).
 - A lease, semaphore slot, election or claim grant checks the holder and writes the grant, and a release or renewal
   checks that the caller still holds it
-  ([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)).
+  ([ADR-1013](1013-ownership-is-granted-with-a-fencing-token-and-an-owner-token-and-bound-to-a-session-or-a-time-to-live.md)).
 - A counter batch of 1 to 16 increments stops after the first that exceeds its limit, a sequence hands out the next
   numbers or reserves a range, and a set refuses a member past its limit of 10,000
   ([ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)).
@@ -84,10 +84,10 @@ Transactions are declared unsupported.**
 4. **Read, then check-and-set.** Creating over an expired key, a compare-and-swap, a compare-and-delete, a take, a
    counter increment or batch, a sequence's next or reservation, a set's add or remove, acquiring, renewing or
    releasing a lease, slot or leadership, a membership join and publishing a notification read what they change, then
-   send a transaction whose `check-index` or `check-not-exists` names what the read found. A 409 on those checks, or
-   `false` from a `cas`, repeats the read and the transaction, at most `MaxConflictAttempts` times, 8 by default and
-   set in the options. After the last, the operation throws `unavailable` with `OutcomeUnknown` false, since no attempt
-   applied. An expected refusal is returned, never repeated, and a write whose outcome is unknown is never repeated.
+   send a transaction whose `check-index` or `check-not-exists` names what the read found. A 409 on those checks
+   repeats the read and the transaction, at most `MaxConflictAttempts` times, 8 by default and set in the options.
+   After the last, the operation throws `unavailable` with `OutcomeUnknown` false, since no attempt applied. An
+   expected refusal is returned, never repeated, and a write whose outcome is unknown is never repeated.
 5. **One keyspace.** An operation reads and writes the keys of one keyspace only.
 6. **The caller's clock once.** Each attempt reads the provider's `TimeProvider` once, before it sends, and uses that
    instant for every deadline and expiry check in it (ADR-1040 rule 6).
@@ -142,6 +142,7 @@ Transactions are declared unsupported.**
 
 - [ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md),
   [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md),
+  [ADR-1013](1013-ownership-is-granted-with-a-fencing-token-and-an-owner-token-and-bound-to-a-session-or-a-time-to-live.md),
   [ADR-1014](1014-records-carry-a-keyspace-wide-revision-and-watches-and-transactions-are-written-in-it.md),
   [ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md),
   [ADR-1016](1016-a-host-binds-providers-by-primitive-and-keyspace-and-its-start-fails-on-every-requirement-a-binding-cannot-keep.md),
