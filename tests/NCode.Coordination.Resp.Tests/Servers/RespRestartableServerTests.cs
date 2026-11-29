@@ -15,6 +15,7 @@ public sealed class RespRestartableServerTests
     public async Task StartAgainAsync_WhenAnotherContainerHoldsThePort_StartsOnceItIsReleased()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
+        var holdDuration = TimeSpan.FromSeconds(2);
         await using var server = await RespRestartableServer.StartAsync(
             RespServers.ValkeyImage,
             [],
@@ -33,7 +34,7 @@ public sealed class RespRestartableServerTests
         {
             await blocker.StartAsync(cancellationToken);
             restarting = server.StartAgainAsync(cancellationToken).AsTask();
-            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            await Task.Delay(holdDuration, cancellationToken);
             Assert.False(restarting.IsCompleted);
         }
         finally
