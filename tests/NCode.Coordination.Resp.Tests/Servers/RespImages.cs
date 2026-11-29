@@ -3,7 +3,8 @@
 
 namespace NCode.Coordination.Resp.Tests.Servers;
 
-// The benchmark compiles this file too (benchmarks/NCode.Coordination.Resp.Benchmarks), so both run against the same servers.
+// The benchmark compiles this file too (benchmarks/NCode.Coordination.Resp.Benchmarks), so both run against the same
+// servers.
 /// <summary>
 /// The images the RESP provider's tests and benchmark run against.
 /// </summary>

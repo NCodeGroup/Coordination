@@ -71,7 +71,14 @@ internal sealed class LeaseWorkload : IWorkload
             {
                 if (session is not null)
                 {
-                    await sessionService.CloseAsync(session.Id, null, CancellationToken.None);
+                    try
+                    {
+                        await sessionService.CloseAsync(session.Id, null, CancellationToken.None);
+                    }
+                    catch (CoordinationException)
+                    {
+                        // The session's time to live ends it; closing the rest matters more than this failure.
+                    }
                 }
             }
         }

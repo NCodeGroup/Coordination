@@ -4,10 +4,18 @@
 using NCode.Coordination.Resp.Benchmarks;
 
 using var cancellation = new CancellationTokenSource();
-Console.CancelKeyPress += (_, e) =>
+ConsoleCancelEventHandler onCancel = (_, e) =>
 {
     e.Cancel = true;
     cancellation.Cancel();
 };
+Console.CancelKeyPress += onCancel;
 
-return await BenchmarkCommand.RunAsync(args, Console.Out, cancellation.Token);
+try
+{
+    return await BenchmarkCommand.RunAsync(args, Console.Out, cancellation.Token);
+}
+finally
+{
+    Console.CancelKeyPress -= onCancel;
+}

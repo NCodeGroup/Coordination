@@ -32,7 +32,7 @@ CI fails when the tests cover less than 90% of the statements or 80% of the bran
 
 Every pull request also runs `.github/workflows/originality.yml`, which checks each dependency's license, transitive ones included, against the licenses [ORIGINALITY.md](ORIGINALITY.md) permits.
 
-The benchmarks run on demand, never in the gate, and [docs/benchmarks/](docs/benchmarks/resp.md) records their results ([ADR-1044](docs/decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
+The benchmarks run on demand, never in the gate, and [docs/benchmarks/resp.md](docs/benchmarks/resp.md) records their results ([ADR-1044](docs/decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
 
 ## Make a Change
 
