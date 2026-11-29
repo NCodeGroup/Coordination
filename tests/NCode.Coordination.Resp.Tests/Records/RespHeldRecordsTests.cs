@@ -89,6 +89,79 @@ public sealed class RespHeldRecordsTests
 
     #endregion
 
+    #region Covers Tests
+
+    [Fact]
+    public void Covers_WhenNothingIsHeld_ReturnsFalse()
+    {
+        var held = new RespHeldRecords();
+        var key = CreateKey("a");
+        var revision = new Revision(5);
+
+        var covers = held.Covers(key, revision);
+
+        Assert.False(covers);
+    }
+
+    [Fact]
+    public void Covers_WhenHeldAtTheRevision_ReturnsTrue()
+    {
+        var held = new RespHeldRecords();
+        var key = CreateKey("a");
+        var stored = CreateRecord(key, 5);
+        held.Hold(stored);
+        var revision = new Revision(5);
+
+        var covers = held.Covers(key, revision);
+
+        Assert.True(covers);
+    }
+
+    [Fact]
+    public void Covers_WhenHeldAboveTheRevision_ReturnsTrue()
+    {
+        var held = new RespHeldRecords();
+        var key = CreateKey("a");
+        var stored = CreateRecord(key, 7);
+        held.Hold(stored);
+        var revision = new Revision(5);
+
+        var covers = held.Covers(key, revision);
+
+        Assert.True(covers);
+    }
+
+    [Fact]
+    public void Covers_WhenHeldBelowTheRevision_ReturnsFalse()
+    {
+        var held = new RespHeldRecords();
+        var key = CreateKey("a");
+        var stored = CreateRecord(key, 5);
+        held.Hold(stored);
+        var revision = new Revision(7);
+
+        var covers = held.Covers(key, revision);
+
+        Assert.False(covers);
+    }
+
+    [Fact]
+    public void Covers_WhenAnotherKeyIsHeld_ReturnsFalse()
+    {
+        var held = new RespHeldRecords();
+        var heldKey = CreateKey("a");
+        var askedKey = CreateKey("b");
+        var stored = CreateRecord(heldKey, 7);
+        held.Hold(stored);
+        var revision = new Revision(5);
+
+        var covers = held.Covers(askedKey, revision);
+
+        Assert.False(covers);
+    }
+
+    #endregion
+
     #region Hold Tests
 
     [Fact]
