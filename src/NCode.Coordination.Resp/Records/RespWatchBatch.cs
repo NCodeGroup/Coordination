@@ -130,12 +130,14 @@ internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bo
 
             if (line.Kind == 'w')
             {
-                if (!LastWrites.ContainsKey(key))
+                if (LastWrites.TryAdd(key, revision))
                 {
                     WrittenKeys.Add(key);
                 }
-
-                LastWrites[key] = revision;
+                else
+                {
+                    LastWrites[key] = revision;
+                }
             }
         }
     }
@@ -153,6 +155,15 @@ internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bo
     {
         ArgumentNullException.ThrowIfNull(held);
 
-        return [.. WrittenKeys.Where(key => !held.Covers(key, LastWrites[key]))];
+        var keys = new List<CoordinationKey>(WrittenKeys.Count);
+        foreach (var key in WrittenKeys)
+        {
+            if (!held.Covers(key, LastWrites[key]))
+            {
+                keys.Add(key);
+            }
+        }
+
+        return keys;
     }
 }

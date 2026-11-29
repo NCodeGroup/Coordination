@@ -16,7 +16,9 @@ internal interface IRespRecordReader
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>For each key in order, its record, or null when it is absent.</returns>
     /// <exception cref="ArgumentNullException">The keyspace or the keys are null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">There are more than <see cref="RespRecordService.MaxReadKeys" /> keys.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// There are more than <see cref="RespRecordService.MaxReadKeys" /> keys.
+    /// </exception>
     /// <exception cref="ArgumentException">A key is null or not in the keyspace.</exception>
     /// <exception cref="CoordinationException">The call failed or the reply is not one the script returns.</exception>
     ValueTask<IReadOnlyList<StoredRecord?>> ReadManyAsync(
