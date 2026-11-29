@@ -233,7 +233,7 @@ public sealed class RespChannelReaderTests
     }
 
     [Fact]
-    public async Task ReadAsync_WhenAConnectionIsRestored_Resyncs()
+    public async Task ReadAsync_WhenAConnectionIsRestoredAfterAFailure_Resyncs()
     {
         var seven = Number(7);
         var eight = Number(8);
@@ -241,10 +241,46 @@ public sealed class RespChannelReaderTests
         await using var items = Open(reader);
         await NextAsync(items);
 
+        await signals.Writer.WriteAsync(RespSignal.Failed, TestContext.Current.CancellationToken);
         await signals.Writer.WriteAsync(RespSignal.Restored, TestContext.Current.CancellationToken);
         var item = await NextAsync(items);
 
         AssertResync(item, 8);
+    }
+
+    [Fact]
+    public async Task ReadAsync_WhenAConnectionIsRestoredWithoutAFailure_DeliversTheNextMessage()
+    {
+        // Reads: the start, then the check the restore runs.
+        var seven = Number(7);
+        var (reader, signals, _) = Create(seven, seven);
+        await using var items = Open(reader);
+        await NextAsync(items);
+
+        await signals.Writer.WriteAsync(RespSignal.Restored, TestContext.Current.CancellationToken);
+        await WriteAsync(signals, "8\npayload");
+        var item = await NextAsync(items);
+
+        AssertMessage(item, 8);
+    }
+
+    [Fact]
+    public async Task ReadAsync_WhenAConnectionIsRestoredWithoutAFailureAndTheChannelIsAheadPastTheGrace_Resyncs()
+    {
+        // Reads: the start, the check the restore runs, then the resync.
+        var seven = Number(7);
+        var nine = Number(9);
+        var (reader, signals, time) = Create(seven, nine, nine);
+        await using var items = Open(reader);
+        await NextAsync(items);
+
+        await signals.Writer.WriteAsync(RespSignal.Restored, TestContext.Current.CancellationToken);
+        var moving = items.MoveNextAsync().AsTask();
+        Assert.False(moving.IsCompleted);
+        time.Advance(RespChannelReader.Grace);
+        var item = await FinishAsync(moving, items);
+
+        AssertResync(item, 9);
     }
 
     [Fact]
@@ -398,6 +434,7 @@ public sealed class RespChannelReaderTests
         await using var items = Open(reader);
         await NextAsync(items);
 
+        await signals.Writer.WriteAsync(RespSignal.Failed, TestContext.Current.CancellationToken);
         await signals.Writer.WriteAsync(RespSignal.Restored, TestContext.Current.CancellationToken);
         await signals.Writer.WriteAsync(RespSignal.Check, TestContext.Current.CancellationToken);
         var item = await NextAsync(items);
