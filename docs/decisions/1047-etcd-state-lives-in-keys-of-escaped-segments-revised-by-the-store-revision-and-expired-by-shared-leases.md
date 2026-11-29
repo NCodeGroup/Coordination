@@ -102,8 +102,8 @@ to live is an etcd lease measured on etcd's clock, shared by writes whose deadli
    [ADR-1018](1018-a-holders-local-deadline-starts-before-its-request-and-ends-an-allowance-for-drift-before-the-time-to-live.md)'s
    holder deadline covers the rest.
 8. **What each lifetime takes.** A persistent key has no lease. A key with a time to live takes a pooled lease, and a
-   write that slides it takes one for the time to live it sets (ADR-1008 rule 7). A counter's time to live applies when the
-   increment creates it; later increments put with `ignore_lease`
+   write that slides it takes one for the time to live it sets (ADR-1008 rule 7). A counter's time to live applies when
+   the increment creates it; later increments put with `ignore_lease`
    ([ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)
    rule 4). A session-bound key takes its session's lease
    ([ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)).
