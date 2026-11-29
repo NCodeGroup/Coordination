@@ -37,6 +37,31 @@ public sealed class RespPortsTests
     }
 
     [Fact]
+    public async Task StartOnFreePortsAsync_WhenDockerRefusesThePortsMoreThanThreeTimes_StartsAgainUntilItBindsThem()
+    {
+        const int refusals = 4;
+        const string started = "started";
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var attempts = 0;
+        Func<IReadOnlyList<int>, CancellationToken, ValueTask<string>> start = (ports, _) =>
+        {
+            attempts++;
+            if (attempts > refusals)
+                return ValueTask.FromResult(started);
+
+            var failure = new InvalidOperationException(
+                $"failed to bind host port 0.0.0.0:{ports[0]}/tcp: address already in use"
+            );
+            return ValueTask.FromException<string>(failure);
+        };
+
+        var result = await RespPorts.StartOnFreePortsAsync(1, start, cancellationToken);
+
+        Assert.Equal(started, result);
+        Assert.Equal(refusals + 1, attempts);
+    }
+
+    [Fact]
     public async Task StartOnFreePortsAsync_WhenEveryStartFails_ThrowsAnAggregateOfEveryFailure()
     {
         const int tries = 3;
