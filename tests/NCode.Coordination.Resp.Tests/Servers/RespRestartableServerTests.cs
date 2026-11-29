@@ -15,31 +15,31 @@ public sealed class RespRestartableServerTests
     public async Task StartAgainAsync_WhenAnotherContainerHoldsThePort_StartsOnceItIsReleased()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var holdDuration = TimeSpan.FromSeconds(2);
+        const string ping = "PING";
+        const string pong = "PONG";
         await using var server = await RespRestartableServer.StartAsync(
             RespServers.ValkeyImage,
             [],
             cancellationToken
         );
         var endpoint = server.Endpoint;
-        var portText = endpoint[(endpoint.LastIndexOf(':') + 1)..];
+        var separator = endpoint.LastIndexOf(':');
+        var portText = endpoint[(separator + 1)..];
         var hostPort = int.Parse(portText, CultureInfo.InvariantCulture);
 
         await server.StopAsync(cancellationToken);
-        var blocker = new ContainerBuilder(RespServers.ValkeyImage)
-            .WithPortBinding(hostPort, 6379)
-            .Build();
         Task restarting;
-        try
+        await using (
+            var blocker = new ContainerBuilder(RespServers.ValkeyImage)
+                .WithPortBinding(hostPort, RespRestartableServer.Port)
+                .Build()
+        )
         {
             await blocker.StartAsync(cancellationToken);
             restarting = server.StartAgainAsync(cancellationToken).AsTask();
-            await Task.Delay(holdDuration, cancellationToken);
+            var replaced = server.ContainerReplaced;
+            await replaced.WaitAsync(RespPorts.StartLimit, cancellationToken);
             Assert.False(restarting.IsCompleted);
-        }
-        finally
-        {
-            await blocker.DisposeAsync();
         }
 
         await restarting;
@@ -47,8 +47,9 @@ public sealed class RespRestartableServerTests
         Assert.Equal(endpoint, server.Endpoint);
         await using var connection = await ConnectionMultiplexer.ConnectAsync(server.Endpoint);
         var database = connection.GetDatabase();
-        var latency = await database.PingAsync();
-        Assert.True(latency >= TimeSpan.Zero);
+        var reply = await database.ExecuteAsync(ping);
+        var text = reply.ToString();
+        Assert.Equal(pong, text);
     }
 
     #endregion

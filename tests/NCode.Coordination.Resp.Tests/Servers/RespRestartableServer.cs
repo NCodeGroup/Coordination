@@ -11,20 +11,18 @@ namespace NCode.Coordination.Resp.Tests.Servers;
 /// keep its endpoint.
 /// </summary>
 /// <param name="container">The container that runs the server.</param>
-/// <param name="image">The image to run.</param>
-/// <param name="command">The arguments of the server's command, empty to run the image's default.</param>
+/// <param name="createContainer">The factory of a container that replaces one whose start failed.</param>
 /// <param name="hostPort">The host port on which the container publishes the server's port.</param>
 internal sealed class RespRestartableServer(
     IContainer container,
-    string image,
-    IReadOnlyList<string> command,
+    Func<IContainer> createContainer,
     int hostPort
 ) : IAsyncDisposable
 {
     /// <summary>
     /// The port on which a RESP server listens inside its container, to which the host port is published.
     /// </summary>
-    private const ushort Port = 6379;
+    internal const ushort Port = 6379;
 
     /// <summary>
     /// Starts a server from an image.
@@ -61,7 +59,9 @@ internal sealed class RespRestartableServer(
         CancellationToken cancellationToken
     )
     {
-        var container = CreateContainer(image, command, hostPort);
+        IContainer Create() => CreateContainer(image, command, hostPort);
+
+        var container = Create();
         try
         {
             await container.StartAsync(cancellationToken);
@@ -72,7 +72,7 @@ internal sealed class RespRestartableServer(
             throw;
         }
 
-        return new RespRestartableServer(container, image, command, hostPort);
+        return new RespRestartableServer(container, Create, hostPort);
     }
 
     /// <summary>
@@ -102,20 +102,26 @@ internal sealed class RespRestartableServer(
     }
 
     /// <summary>
-    /// Gets the container that runs the server, which a stop and a start keep, and which a failed start again
+    /// Gets or sets the container that runs the server, which a stop and a start keep, and which a failed start again
     /// replaces.
     /// </summary>
     private IContainer Container { get; set; } = container;
 
     /// <summary>
-    /// Gets the image that runs the server, from which a replacing container is created.
+    /// Gets the factory of a container that replaces one whose start failed.
     /// </summary>
-    private string Image { get; } = image;
+    private Func<IContainer> CreateReplacement { get; } = createContainer;
 
     /// <summary>
-    /// Gets the arguments of the server's command, empty to run the image's default.
+    /// Gets the source of <see cref="ContainerReplaced"/>.
     /// </summary>
-    private IReadOnlyList<string> Command { get; } = command;
+    private TaskCompletionSource Replaced { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Gets a task that completes when a start again first replaces the server's container, after a start that failed.
+    /// </summary>
+    public Task ContainerReplaced => Replaced.Task;
 
     /// <summary>
     /// Gets or sets a value indicating whether the container's last start failed, so the next start replaces it.
@@ -151,8 +157,9 @@ internal sealed class RespRestartableServer(
     {
         if (LastStartFailed)
         {
+            Replaced.TrySetResult();
             await Container.DisposeAsync();
-            Container = CreateContainer(Image, Command, HostPort);
+            Container = CreateReplacement();
         }
 
         LastStartFailed = true;

@@ -250,12 +250,14 @@ public sealed class RespServers : IAsyncLifetime
         {
             if (startValkeyCluster.IsCompletedSuccessfully)
             {
-                ValkeyClusterContainer = (await startValkeyCluster).Container;
+                var startedValkeyCluster = await startValkeyCluster;
+                ValkeyClusterContainer = startedValkeyCluster.Container;
             }
 
             if (startGarnetCluster.IsCompletedSuccessfully)
             {
-                GarnetClusterContainer = (await startGarnetCluster).Container;
+                var startedGarnetCluster = await startGarnetCluster;
+                GarnetClusterContainer = startedGarnetCluster.Container;
             }
 
             await DisposeAsync();
