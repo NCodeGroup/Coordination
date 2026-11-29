@@ -51,6 +51,7 @@ NCode.Coordination.Testing.ElectionContractTests.RenewAsync_WhenLeadershipHolds_
 NCode.Coordination.Testing.ElectionContractTests.RenewAsync_WhenLeadershipIsBoundToASession_ThrowsArgumentException() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.ResignAsync_WhenLeading_ReturnsTrueAndVacatesTheRole() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.ResignAsync_WhenNoLongerLeading_ReturnsFalse() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.ElectionContractTests.ResignAsync_WhenTheRoleIsVacant_ReturnsFalse() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.TryLeadAsync_AfterResign_GivesAGreaterTerm() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.TryLeadAsync_WhenAnotherLeads_ReturnsLed() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.TryLeadAsync_WhenOptionsCarryAnUnknownExtension_ThrowsUnsupported() -> System.Threading.Tasks.Task!

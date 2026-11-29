@@ -562,6 +562,25 @@ public abstract class ElectionContractTests : ProviderContractTests
         Assert.Equal(second.Leader.Term, leader.Term);
     }
 
+    /// <summary>
+    /// Checks that resigning a leadership that was already resigned, while nobody leads the role, returns false and leaves the role vacant.
+    /// </summary>
+    [Fact]
+    public async Task ResignAsync_WhenTheRoleIsVacant_ReturnsFalse()
+    {
+        var role = CreateKey("role");
+        var value = "node-a"u8.ToArray();
+        var leadership = await LeadAsync(role, value, LongTimeToLive, TestCancellationToken);
+        await Elections.ResignAsync(leadership, null, TestCancellationToken);
+
+        var resigned = await Elections.ResignAsync(leadership, null, TestCancellationToken);
+
+        Assert.False(resigned);
+
+        var view = await Elections.ReadAsync(role, null, TestCancellationToken);
+        Assert.Null(view.Leader);
+    }
+
     #endregion
 
     #region WatchAsync Tests
