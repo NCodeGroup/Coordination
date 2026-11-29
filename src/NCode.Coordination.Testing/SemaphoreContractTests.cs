@@ -618,6 +618,19 @@ public abstract class SemaphoreContractTests : ProviderContractTests
     }
 
     /// <summary>
+    /// Checks that waiting for a semaphore that nobody has acquired completes at once.
+    /// </summary>
+    [Fact]
+    public async Task WaitForReleaseAsync_WhenNothingWasAcquired_CompletesAtOnce()
+    {
+        var resource = CreateKey("resource");
+
+        var wait = Semaphores.WaitForReleaseAsync(resource, null, TestCancellationToken).AsTask();
+
+        await ContractStreams.CompletesAsync(wait, TestCancellationToken);
+    }
+
+    /// <summary>
     /// Checks that waiting for a semaphore whose slots are all held completes when a holder releases its grant.
     /// </summary>
     [Fact]

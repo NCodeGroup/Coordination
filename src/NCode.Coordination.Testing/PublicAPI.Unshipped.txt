@@ -218,6 +218,7 @@ NCode.Coordination.Testing.SemaphoreContractTests.TryAcquireAsync_WhenTheSameSes
 NCode.Coordination.Testing.SemaphoreContractTests.TryAcquireAsync_WhenTheSessionCloses_FreesItsSlot() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenAHolderReleases_Completes() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenASlotIsFree_CompletesAtOnce() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenNothingWasAcquired_CompletesAtOnce() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenTheSlotExpires_Completes() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenTokenIsCanceled_ThrowsOperationCanceledException() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SequenceContractTests
