@@ -36,9 +36,8 @@ subscription's check at once.**
 
 1. **In doubt.** A subscription that handled a failed connection, a failed read of its number or a failed read of what
    a message names since its last resync resyncs on a restored connection.
-2. **Not in doubt.** Any other restored connection runs the check of ADR-1029 rule 3 at once: a number below the last
-   delivered resyncs, a number above it waits the grace and resyncs unless the messages reach the subscription, and
-   the same number changes nothing. A check already waiting its grace covers it.
+2. **Not in doubt.** Any other restored connection runs the check of ADR-1029 rule 3 at once, without waiting for
+   its interval.
 3. This amends ADR-1025 rule 5 and the restored connection of ADR-1029 rule 2; the rest of both rules stands.
 
 ## Options considered
