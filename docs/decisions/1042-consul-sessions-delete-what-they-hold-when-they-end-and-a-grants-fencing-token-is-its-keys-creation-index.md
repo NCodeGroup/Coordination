@@ -95,7 +95,7 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    (ADR-1041 rule 6), so leases, semaphores and elections declare `expiry.caller-clock`, and sessions and membership
    declare `expiry.server-clock`. The token is not `LockIndex`: that counts one key's acquisitions, restarts when the
    delete behavior deletes the key, showed 0 after a write without `acquire`, and needs a Consul session for each
-   grant. This replaces "Consul: the key's `LockIndex`" in ADR-1013 rule 3.
+   grant. This amends ADR-1013 rule 3.
 5. **Leases.** The key `_l/<resource>/`. A consistent read that finds a live holder answers held, and the same session
    acquiring again gets its grant back. Wait-for-release reads the key in blocking reads until it is absent, or until
    its deadline passes on the waiter's clock.

@@ -56,7 +56,7 @@ its stories.**
    operation arrives as an additional interface
    ([ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)'s
    consequences).
-5. **Scope.** This record replaces ADR-1007 rule 5 for the Consul provider only. The etcd provider's landing is its own
+5. **Scope.** This record amends ADR-1007 rule 5 for the Consul provider only. The etcd provider's landing is its own
    record's ([#70](https://github.com/NCodeGroup/Coordination/issues/70)); vendor profiles beyond the RESP provider's
    two, primitives and recipes the design doesn't list, and the native server follow ADR-1007 rule 5.
 
