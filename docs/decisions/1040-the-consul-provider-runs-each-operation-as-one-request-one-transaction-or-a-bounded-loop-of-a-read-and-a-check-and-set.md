@@ -87,8 +87,11 @@ Transactions are declared unsupported.**
    releasing a lease, slot or leadership, a membership join and publishing a notification read what they change, then
    send a transaction whose `check-index` or `check-not-exists` names what the read found. A 409 on those checks
    repeats the read and the transaction, at most `MaxConflictAttempts` times, 8 by default and set in the options.
-   After the last, the operation throws `unavailable` with `OutcomeUnknown` false, since no attempt applied. An
-   expected refusal is returned, never repeated, and a write whose outcome is unknown is never repeated.
+   Before each repeat it waits a random delay of up to 10 ms doubled for each attempt so far, at most 200 ms, so
+   contending writers drift apart. After the last, the operation throws `unavailable` with `OutcomeUnknown` false,
+   since no attempt applied. An expected refusal is returned, never repeated, and a write whose outcome is unknown is
+   never repeated. A 429 from the rate limiter is never repeated either: the operation throws `unavailable`, known not
+   applied, and the caller paces its retry against a limit it shares with other clients (ADR-1039 rule 4).
 5. **One keyspace.** An operation reads and writes the keys of one keyspace only.
 6. **The caller's clock once.** Each attempt reads the provider's `TimeProvider` once, before it sends, and uses that
    instant for every deadline and expiry check in it (ADR-1041 rule 6).
