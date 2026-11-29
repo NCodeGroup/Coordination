@@ -111,7 +111,9 @@ public sealed class RespWatchBatchTests
     {
         var batch = CreateBatch();
 
-        batch.Add(CreateTextItem(5, "5\nw"));
+        var item = CreateTextItem(5, "5\nw");
+
+        batch.Add(item);
 
         Assert.True(batch.InDoubt);
         Assert.Equal(1, batch.MessageCount);

@@ -282,7 +282,8 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         var profile = RespProfiles.Valkey;
         var server = new RespServer(connection);
         var table = new RespRecordTable(server, profile);
-        var schedule = new RespCheckSchedule(TimeSpan.FromMinutes(1), TimeProvider.System);
+        var interval = TimeSpan.FromMinutes(1);
+        var schedule = new RespCheckSchedule(interval, TimeProvider.System);
         var subscriptions = new RespSubscriptions(
             connection,
             profile,
@@ -428,10 +429,12 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         var c = keyspace.CreateKey("watched", "c");
         var d = keyspace.CreateKey("watched", "d");
         var hour = TimeSpan.FromHours(1);
-        var lifetime = RecordLifetime.ForTimeToLive(new TimeToLive(hour));
+        var timeToLive = new TimeToLive(hour);
+        var lifetime = RecordLifetime.ForTimeToLive(timeToLive);
         var value = "v"u8.ToArray();
         var subscriber = multiplexer.GetSubscriber();
-        var observer = await subscriber.SubscribeAsync(WatchChannel(keyspace, profile));
+        var channel = WatchChannel(keyspace, profile);
+        var observer = await subscriber.SubscribeAsync(channel);
         var stream = watches.WatchPrefixAsync(prefix, null, null, cancellationToken);
         await using var enumerator = stream.GetAsyncEnumerator(cancellationToken);
         var start = await NextAsync(enumerator, cancellationToken);
