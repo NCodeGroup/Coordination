@@ -32,8 +32,8 @@ updates:
     cooldown:
       default-days: 3
     ignore:
-      # Npgsql 11 needs .NET 11 and EF Core 11 in a host that shares its data source with the PostgreSQL provider;
-      # #47 tracks moving to it (ADR-1031 rule 1).
+      # The PostgreSQL provider follows the Npgsql major version its hosts' EF Core provider depends on, on an LTS
+      # release, so a host can share its data source with it (ADR-1031 rule 1). Issue #47 tracks the next LTS's line.
       - dependency-name: "Npgsql"
         update-types: ["version-update:semver-major"]
     groups:
