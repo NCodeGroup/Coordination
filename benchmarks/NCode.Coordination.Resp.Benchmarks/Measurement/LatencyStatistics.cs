@@ -14,6 +14,9 @@ namespace NCode.Coordination.Resp.Benchmarks.Measurement;
 /// <param name="Max">The longest latency.</param>
 internal sealed record LatencyStatistics(TimeSpan P50, TimeSpan P90, TimeSpan P99, TimeSpan Max)
 {
+    /// <summary>
+    /// The number of per-mille steps in the whole range, which turns a percentile in thousandths into a rank.
+    /// </summary>
     private const int PerMilleScale = 1000;
 
     /// <summary>
@@ -37,12 +40,17 @@ internal sealed record LatencyStatistics(TimeSpan P50, TimeSpan P90, TimeSpan P9
         long[] sorted = [.. elapsedTicks];
         Array.Sort(sorted);
 
-        return new LatencyStatistics(
-            Stopwatch.GetElapsedTime(0, Percentile(sorted, 500)),
-            Stopwatch.GetElapsedTime(0, Percentile(sorted, 900)),
-            Stopwatch.GetElapsedTime(0, Percentile(sorted, 990)),
-            Stopwatch.GetElapsedTime(0, sorted[^1])
-        );
+        var p50Ticks = Percentile(sorted, 500);
+        var p90Ticks = Percentile(sorted, 900);
+        var p99Ticks = Percentile(sorted, 990);
+        var maxTicks = sorted[^1];
+
+        var p50 = Stopwatch.GetElapsedTime(0, p50Ticks);
+        var p90 = Stopwatch.GetElapsedTime(0, p90Ticks);
+        var p99 = Stopwatch.GetElapsedTime(0, p99Ticks);
+        var max = Stopwatch.GetElapsedTime(0, maxTicks);
+
+        return new LatencyStatistics(p50, p90, p99, max);
     }
 
     /// <summary>

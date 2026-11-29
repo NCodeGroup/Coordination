@@ -12,7 +12,14 @@ namespace NCode.Coordination.Resp.Benchmarks.Reporting;
 /// </summary>
 internal static class MarkdownReport
 {
+    /// <summary>
+    /// The format of a length of time in seconds: up to three decimals, none when they are zero.
+    /// </summary>
     private const string SecondsFormat = "0.###";
+
+    /// <summary>
+    /// The format of a length of time in milliseconds: two decimals.
+    /// </summary>
     private const string MillisecondsFormat = "F2";
 
     /// <summary>
@@ -33,13 +40,11 @@ internal static class MarkdownReport
             SecondsFormat,
             CultureInfo.InvariantCulture
         );
-        AppendLine(
-            builder,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"Concurrency {settings.Concurrency}, warm-up {warmup} s and {duration} s measured per workload."
-            )
+        var settingsLine = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Concurrency {settings.Concurrency}, warm-up {warmup} s and {duration} s measured per workload."
         );
+        AppendLine(builder, settingsLine);
         AppendLine(builder, string.Empty);
         AppendLine(
             builder,
@@ -52,12 +57,18 @@ internal static class MarkdownReport
 
         foreach (var row in rows)
         {
-            AppendLine(builder, FormatRow(row));
+            var line = FormatRow(row);
+            AppendLine(builder, line);
         }
 
         return builder.ToString();
     }
 
+    /// <summary>
+    /// Formats one result as a row of the table.
+    /// </summary>
+    /// <param name="row">The result of one workload on one server.</param>
+    /// <returns>The row, without its line ending; a dash stands for a count a workload without a subscriber lacks.</returns>
     private static string FormatRow(BenchmarkRow row)
     {
         var load = row.Result.Load;
@@ -74,15 +85,30 @@ internal static class MarkdownReport
             ? "-"
             : string.Create(CultureInfo.InvariantCulture, $"{subscriber.Resyncs:N0}");
 
+        var p50 = Milliseconds(latency.P50);
+        var p90 = Milliseconds(latency.P90);
+        var p99 = Milliseconds(latency.P99);
+        var max = Milliseconds(latency.Max);
+
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"| {row.Server} | {row.Workload} | {load.Throughput:N0} | {Milliseconds(latency.P50)} | {Milliseconds(latency.P90)} | {Milliseconds(latency.P99)} | {Milliseconds(latency.Max)} | {load.Errors:N0} | {delivered} | {resyncs} |"
+            $"| {row.Server} | {row.Workload} | {load.Throughput:N0} | {p50} | {p90} | {p99} | {max} | {load.Errors:N0} | {delivered} | {resyncs} |"
         );
     }
 
+    /// <summary>
+    /// Formats a length of time as milliseconds.
+    /// </summary>
+    /// <param name="value">The length of time.</param>
+    /// <returns>The milliseconds with two decimals, in the invariant culture.</returns>
     private static string Milliseconds(TimeSpan value) =>
         value.TotalMilliseconds.ToString(MillisecondsFormat, CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Appends a line that ends in a line feed, whatever the platform.
+    /// </summary>
+    /// <param name="builder">The builder that receives the line.</param>
+    /// <param name="line">The line, without its line ending.</param>
     private static void AppendLine(StringBuilder builder, string line) =>
         builder.Append(line).Append('\n');
 }

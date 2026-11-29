@@ -48,7 +48,8 @@ internal static class LoadRunner
 
         var outcomes = await Task.WhenAll(workers);
 
-        var latencies = new List<long>(outcomes.Sum(outcome => outcome.Latencies.Count));
+        var count = outcomes.Sum(outcome => outcome.Latencies.Count);
+        var latencies = new List<long>(count);
         var errors = 0L;
         foreach (var outcome in outcomes)
         {
@@ -56,12 +57,8 @@ internal static class LoadRunner
             errors += outcome.Errors;
         }
 
-        return new LoadResult(
-            latencies.Count,
-            errors,
-            settings.Duration,
-            LatencyStatistics.FromTicks(latencies)
-        );
+        var latency = LatencyStatistics.FromTicks(latencies);
+        return new LoadResult(latencies.Count, errors, settings.Duration, latency);
     }
 
     /// <summary>

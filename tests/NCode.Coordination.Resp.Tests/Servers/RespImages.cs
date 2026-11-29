@@ -9,11 +9,15 @@ namespace NCode.Coordination.Resp.Tests.Servers;
 /// </summary>
 internal static class RespImages
 {
-    /// <summary>The Valkey image, pinned by its tag and the digest of its multi-architecture index.</summary>
+    /// <summary>
+    /// The Valkey image, pinned by its tag and the digest of its multi-architecture index.
+    /// </summary>
     public const string Valkey =
         "valkey/valkey:9.2.0@sha256:1c2b25b09f354c66fe994733acdf12fcfd4bdf6f3bd92b88a93a70378d884056";
 
-    /// <summary>The Garnet image, pinned by its tag and the digest of its multi-architecture index.</summary>
+    /// <summary>
+    /// The Garnet image, pinned by its tag and the digest of its multi-architecture index.
+    /// </summary>
     public const string Garnet =
         "ghcr.io/microsoft/garnet:2.2.13@sha256:a5b11ca8292400a6239437c34c96aaa515a55ab3613ef2e41a33914405f89442";
 

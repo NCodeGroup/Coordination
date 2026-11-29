@@ -10,10 +10,26 @@ namespace NCode.Coordination.Resp.Benchmarks.Measurement;
 /// </summary>
 internal sealed class SubscriberTally
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(10);
+    /// <summary>
+    /// Gets how long the wait sleeps between looks at the counts.
+    /// </summary>
+    private static TimeSpan PollInterval { get; } = TimeSpan.FromMilliseconds(10);
 
+    /// <summary>
+    /// The number of messages or writes the run has sent; only <see cref="Interlocked"/> reads and writes it.
+    /// </summary>
     private long _sent;
+
+    /// <summary>
+    /// The number of messages or changes the subscriber has delivered; only <see cref="Interlocked"/> reads and
+    /// writes it.
+    /// </summary>
     private long _delivered;
+
+    /// <summary>
+    /// The number of resyncs the subscriber has received after its first item; only <see cref="Interlocked"/> reads
+    /// and writes it.
+    /// </summary>
     private long _resyncs;
 
     /// <summary>

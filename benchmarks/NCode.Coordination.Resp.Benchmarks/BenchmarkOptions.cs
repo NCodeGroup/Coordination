@@ -41,8 +41,19 @@ internal sealed class BenchmarkOptions
         + "  --output <file>          writes the Markdown report to the file\n"
         + "  --help                   prints this text\n";
 
+    /// <summary>
+    /// The most callers a run accepts.
+    /// </summary>
     private const int MaxConcurrency = 1024;
+
+    /// <summary>
+    /// The longest warm-up, in seconds, a run accepts.
+    /// </summary>
     private const double MaxWarmupSeconds = 600;
+
+    /// <summary>
+    /// The longest measured window, in seconds, a run accepts.
+    /// </summary>
     private const double MaxDurationSeconds = 3600;
 
     /// <summary>

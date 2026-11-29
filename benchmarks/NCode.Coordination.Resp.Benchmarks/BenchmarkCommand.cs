@@ -16,6 +16,9 @@ namespace NCode.Coordination.Resp.Benchmarks;
 /// </summary>
 internal static class BenchmarkCommand
 {
+    /// <summary>
+    /// Gets the workloads the benchmark can run, each of which a <c>--workload</c> argument selects by name.
+    /// </summary>
     private static ImmutableArray<IWorkload> Workloads { get; } =
     [
         new OccurrenceWorkload(),
@@ -93,12 +96,11 @@ internal static class BenchmarkCommand
                 var result = await workload.RunAsync(host.Services, settings, cancellationToken);
                 rows.Add(new BenchmarkRow(server.Name, workload.Name, result));
 
-                await output.WriteLineAsync(
-                    string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"{server.Name} {workload.Name}: {result.Load.Throughput:N0} ops/s"
-                    )
+                var progress = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"{server.Name} {workload.Name}: {result.Load.Throughput:N0} ops/s"
                 );
+                await output.WriteLineAsync(progress);
             }
 
             await host.StopAsync(cancellationToken);
