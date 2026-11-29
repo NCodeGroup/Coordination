@@ -11,8 +11,15 @@ namespace NCode.Coordination.Resp.Tests.Servers;
 /// keep its endpoint.
 /// </summary>
 /// <param name="container">The container that runs the server.</param>
+/// <param name="image">The image to run.</param>
+/// <param name="command">The arguments of the server's command, empty to run the image's default.</param>
 /// <param name="hostPort">The host port on which the container publishes the server's port.</param>
-internal sealed class RespRestartableServer(IContainer container, int hostPort) : IAsyncDisposable
+internal sealed class RespRestartableServer(
+    IContainer container,
+    string image,
+    IReadOnlyList<string> command,
+    int hostPort
+) : IAsyncDisposable
 {
     /// <summary>
     /// The port on which a RESP server listens inside its container, to which the host port is published.
@@ -54,17 +61,7 @@ internal sealed class RespRestartableServer(IContainer container, int hostPort) 
         CancellationToken cancellationToken
     )
     {
-        var waitStrategy = Wait.ForUnixContainer().UntilMessageIsLogged(RespServers.ReadyMessage);
-        var builder = new ContainerBuilder(image)
-            .WithPortBinding(hostPort, Port)
-            .WithWaitStrategy(waitStrategy);
-
-        if (command.Count > 0)
-        {
-            builder = builder.WithCommand([.. command]);
-        }
-
-        var container = builder.Build();
+        var container = CreateContainer(image, command, hostPort);
         try
         {
             await container.StartAsync(cancellationToken);
@@ -75,13 +72,55 @@ internal sealed class RespRestartableServer(IContainer container, int hostPort) 
             throw;
         }
 
-        return new RespRestartableServer(container, hostPort);
+        return new RespRestartableServer(container, image, command, hostPort);
     }
 
     /// <summary>
-    /// Gets the container that runs the server, which a stop and a start keep.
+    /// Creates a server's container from an image on a host port.
     /// </summary>
-    private IContainer Container { get; } = container;
+    /// <param name="image">The image to run.</param>
+    /// <param name="command">The arguments of the server's command, empty to run the image's default.</param>
+    /// <param name="hostPort">The host port on which the container publishes the server's port.</param>
+    /// <returns>The container, not yet started.</returns>
+    private static IContainer CreateContainer(
+        string image,
+        IReadOnlyList<string> command,
+        int hostPort
+    )
+    {
+        var waitStrategy = Wait.ForUnixContainer().UntilMessageIsLogged(RespServers.ReadyMessage);
+        var builder = new ContainerBuilder(image)
+            .WithPortBinding(hostPort, Port)
+            .WithWaitStrategy(waitStrategy);
+
+        if (command.Count > 0)
+        {
+            builder = builder.WithCommand([.. command]);
+        }
+
+        return builder.Build();
+    }
+
+    /// <summary>
+    /// Gets the container that runs the server, which a stop and a start keep, and which a failed start again
+    /// replaces.
+    /// </summary>
+    private IContainer Container { get; set; } = container;
+
+    /// <summary>
+    /// Gets the image that runs the server, from which a replacing container is created.
+    /// </summary>
+    private string Image { get; } = image;
+
+    /// <summary>
+    /// Gets the arguments of the server's command, empty to run the image's default.
+    /// </summary>
+    private IReadOnlyList<string> Command { get; } = command;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the container's last start failed, so the next start replaces it.
+    /// </summary>
+    private bool LastStartFailed { get; set; }
 
     /// <summary>
     /// Gets the host port on which the container publishes the server, reserved before the first start so that every
@@ -103,16 +142,33 @@ internal sealed class RespRestartableServer(IContainer container, int hostPort) 
         await Container.StopAsync(cancellationToken);
 
     /// <summary>
+    /// Starts the server's container, replacing it first when its last start failed: Docker never publishes the port
+    /// of a container whose start it refused, on any later start.
+    /// </summary>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>A task that completes when the server accepts connections.</returns>
+    private async ValueTask StartOnceAsync(CancellationToken cancellationToken)
+    {
+        if (LastStartFailed)
+        {
+            await Container.DisposeAsync();
+            Container = CreateContainer(Image, Command, HostPort);
+        }
+
+        LastStartFailed = true;
+        await Container.StartAsync(cancellationToken);
+        LastStartFailed = false;
+    }
+
+    /// <summary>
     /// Starts the stopped server again on the same endpoint, trying again while another process holds its host
-    /// port, until <see cref="RespPorts.StartLimit"/> has passed.
+    /// port, until <see cref="RespPorts.StartLimit"/> has passed; a container that replaces one whose start failed
+    /// starts without the stopped server's data.
     /// </summary>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>A task that completes when the server accepts connections.</returns>
     public async ValueTask StartAgainAsync(CancellationToken cancellationToken) =>
-        await RespPorts.StartAgainAsync(
-            async token => await Container.StartAsync(token),
-            cancellationToken
-        );
+        await RespPorts.StartAgainAsync(StartOnceAsync, cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync() => await Container.DisposeAsync();
