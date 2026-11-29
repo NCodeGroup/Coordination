@@ -12,8 +12,8 @@ namespace NCode.Coordination.Resp.Server;
 
 /// <summary>
 /// Reads a numbered channel: it yields each message numbered one above the last, and a resync at the channel's current
-/// number when it starts, after a gap, a number that went backwards, a restored connection, or a periodic check that
-/// found the channel ahead past the grace.
+/// number when it starts, after a gap, a number that went backwards, a connection restored while the reader is in
+/// doubt, or a check that found the channel ahead past the grace; any other restored connection runs a check.
 /// </summary>
 /// <param name="signals">The queue of the signals that the channel's subscription and timer write.</param>
 /// <param name="readNumber">Reads the channel's current number from the server.</param>
@@ -199,7 +199,11 @@ internal sealed class RespChannelReader(
                     .ConfigureAwait(false);
 
             case RespSignalKind.Restored:
-                return await ResyncAsync(cancellationToken).ConfigureAwait(false);
+                // The client also reports a connection it finishes opening after the connect returned as restored, with
+                // no failure before it, so a restore outside doubt only checks the channel (ADR-1037).
+                return InDoubt
+                    ? await ResyncAsync(cancellationToken).ConfigureAwait(false)
+                    : await HandleCheckAsync(cancellationToken).ConfigureAwait(false);
 
             case RespSignalKind.Check:
                 return await HandleCheckAsync(cancellationToken).ConfigureAwait(false);
