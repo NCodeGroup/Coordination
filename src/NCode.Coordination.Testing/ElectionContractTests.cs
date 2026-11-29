@@ -563,7 +563,8 @@ public abstract class ElectionContractTests : ProviderContractTests
     }
 
     /// <summary>
-    /// Checks that resigning a leadership that was already resigned, while nobody leads the role, returns false and leaves the role vacant.
+    /// Checks that resigning a leadership that was already resigned, while nobody leads the role, returns false and
+    /// leaves the role vacant.
     /// </summary>
     [Fact]
     public async Task ResignAsync_WhenTheRoleIsVacant_ReturnsFalse()
