@@ -111,13 +111,13 @@ internal class RespRecordWatchService(
                     slice.Add(keys[index]);
                 }
 
-                var records = await Records
+                var found = await Records
                     .ReadManyAsync(keyspace, slice, cancellationToken)
                     .ConfigureAwait(false);
 
                 for (var index = 0; index < slice.Count; index++)
                 {
-                    results[slice[index]] = records[index];
+                    results[slice[index]] = found[index];
                 }
             }
         }
@@ -158,6 +158,31 @@ internal class RespRecordWatchService(
 
         await using var disposal = reader.ConfigureAwait(false);
 
+        await foreach (
+            var change in ReadChangesAsync(reader, keyspace, matches, cancellationToken)
+                .ConfigureAwait(false)
+        )
+        {
+            yield return change;
+        }
+    }
+
+    /// <summary>
+    /// Streams the changes a watch's channel reader yields: a resync at the start and after each gap, then each
+    /// covered change in order, reading the records of each batch of events in one call.
+    /// </summary>
+    /// <param name="reader">The reader of the keyspace's watch channel.</param>
+    /// <param name="keyspace">The keyspace to watch.</param>
+    /// <param name="matches">Tells whether the watch covers a record's key.</param>
+    /// <param name="cancellationToken">The token that cancels the stream.</param>
+    /// <returns>A stream of changes.</returns>
+    internal async IAsyncEnumerable<RecordChange> ReadChangesAsync(
+        RespChannelReader reader,
+        Keyspace keyspace,
+        Func<CoordinationKey, bool> matches,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
         // Records read at a later revision than their event's, delivered when the watch reaches that revision.
         var held = new RespHeldRecords();
 

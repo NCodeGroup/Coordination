@@ -3,9 +3,11 @@
 
 using System.Globalization;
 using System.Text;
+using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Resp.Keys;
 using NCode.Coordination.Resp.Logging;
 using NCode.Coordination.Resp.Server;
@@ -183,6 +185,156 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
 
             return ValueTask.FromResult(records);
         }
+    }
+
+    /// <summary>
+    /// A record reader that finds the records it is given, by key, and records the keys of each call.
+    /// </summary>
+    /// <param name="records">The record of each key the reader finds.</param>
+    private sealed class CannedRecordReader(
+        IReadOnlyDictionary<CoordinationKey, StoredRecord> records
+    ) : IRespRecordReader
+    {
+        /// <summary>
+        /// Gets the record of each key the reader finds.
+        /// </summary>
+        private IReadOnlyDictionary<CoordinationKey, StoredRecord> Records { get; } = records;
+
+        /// <summary>
+        /// Gets the keys of each call, in order.
+        /// </summary>
+        public List<IReadOnlyList<CoordinationKey>> Calls { get; } = [];
+
+        /// <inheritdoc />
+        public ValueTask<IReadOnlyList<StoredRecord?>> ReadManyAsync(
+            Keyspace keyspace,
+            IReadOnlyList<CoordinationKey> keys,
+            CancellationToken cancellationToken
+        )
+        {
+            Calls.Add([.. keys]);
+            IReadOnlyList<StoredRecord?> found =
+            [
+                .. keys.Select(key => Records.GetValueOrDefault(key)),
+            ];
+
+            return ValueTask.FromResult(found);
+        }
+    }
+
+    /// <summary>
+    /// A record reader whose first call finds no record and whose later calls fail.
+    /// </summary>
+    private sealed class FailingRecordReader : IRespRecordReader
+    {
+        /// <summary>
+        /// The number of calls that have begun.
+        /// </summary>
+        private int _calls;
+
+        /// <inheritdoc />
+        public ValueTask<IReadOnlyList<StoredRecord?>> ReadManyAsync(
+            Keyspace keyspace,
+            IReadOnlyList<CoordinationKey> keys,
+            CancellationToken cancellationToken
+        )
+        {
+            var call = Interlocked.Increment(ref _calls);
+            if (call > 1)
+            {
+                var failure = new CoordinationException(
+                    CoordinationErrorCodes.Unavailable,
+                    false,
+                    "The test's server is unavailable."
+                );
+
+                return ValueTask.FromException<IReadOnlyList<StoredRecord?>>(failure);
+            }
+
+            IReadOnlyList<StoredRecord?> found = [.. keys.Select(_ => (StoredRecord?)null)];
+
+            return ValueTask.FromResult(found);
+        }
+    }
+
+    /// <summary>
+    /// Creates a watch service over a connection that never connects, reading its records through a reader made from
+    /// the service's record table.
+    /// </summary>
+    /// <param name="createReader">Creates the reader from the record table.</param>
+    /// <param name="logger">The logger of the watch service.</param>
+    private static RespRecordWatchService CreateWatches(
+        Func<RespRecordTable, IRespRecordReader> createReader,
+        ILogger<RespRecordWatchService> logger
+    )
+    {
+        var failure = new RedisConnectionException(
+            ConnectionFailureType.UnableToConnect,
+            CommandFlags.None,
+            "unreachable",
+            null,
+            CommandStatus.Unknown
+        );
+        var connection = new RespConnection(
+            _ => ValueTask.FromException<IConnectionMultiplexer>(failure),
+            owned: false
+        );
+        var profile = RespProfiles.Valkey;
+        var server = new RespServer(connection);
+        var table = new RespRecordTable(server, profile);
+        var schedule = new RespCheckSchedule(TimeSpan.FromMinutes(1), TimeProvider.System);
+        var subscriptions = new RespSubscriptions(
+            connection,
+            profile,
+            schedule,
+            NullLoggerFactory.Instance
+        );
+        var reader = createReader(table);
+
+        return new RespRecordWatchService(table, reader, subscriptions, logger);
+    }
+
+    /// <summary>
+    /// Creates a watch service over a connection that never connects, reading its records through the given reader.
+    /// </summary>
+    /// <param name="reader">The reader that reads the records.</param>
+    /// <param name="logger">The logger of the watch service.</param>
+    private static RespRecordWatchService CreateWatches(
+        IRespRecordReader reader,
+        ILogger<RespRecordWatchService> logger
+    ) => CreateWatches(_ => reader, logger);
+
+    private static (RespChannelReader Reader, Channel<RespSignal> Signals) CreateChannelReader(
+        params long[] numbers
+    )
+    {
+        var signals = Channel.CreateUnbounded<RespSignal>();
+        var time = new FakeTimeProvider();
+        var pending = new Queue<long>(numbers);
+        var reader = new RespChannelReader(
+            signals.Reader,
+            _ =>
+            {
+                var number = pending.Dequeue();
+
+                return ValueTask.FromResult(number);
+            },
+            time,
+            null,
+            NullLogger<RespChannelReader>.Instance
+        );
+
+        return (reader, signals);
+    }
+
+    private static async Task WriteAsync(
+        Channel<RespSignal> signals,
+        string text,
+        CancellationToken cancellationToken
+    )
+    {
+        var signal = RespSignal.ForMessage((RedisValue)text);
+        await signals.Writer.WriteAsync(signal, cancellationToken);
     }
 
     private static Keyspace CreateKeyspace()
@@ -467,35 +619,9 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
     [Fact]
     public async Task TryReadManyAsync_WhenThereAreMoreKeysThanOneCallReads_ReadsThemInCallsOf64()
     {
-        var connection = new RespConnection(
-            _ =>
-                ValueTask.FromException<IConnectionMultiplexer>(
-                    new RedisConnectionException(
-                        ConnectionFailureType.UnableToConnect,
-                        CommandFlags.None,
-                        "unreachable",
-                        null,
-                        CommandStatus.Unknown
-                    )
-                ),
-            owned: false
-        );
-        var profile = RespProfiles.Valkey;
-        var table = new RespRecordTable(new RespServer(connection), profile);
-        var schedule = new RespCheckSchedule(TimeSpan.FromMinutes(1), TimeProvider.System);
-        var subscriptions = new RespSubscriptions(
-            connection,
-            profile,
-            schedule,
-            NullLoggerFactory.Instance
-        );
         var reader = new RecordingRecordReader();
-        var watches = new RespRecordWatchService(
-            table,
-            reader,
-            subscriptions,
-            NullLogger<RespRecordWatchService>.Instance
-        );
+        var logger = NullLogger<RespRecordWatchService>.Instance;
+        var watches = CreateWatches(reader, logger);
         var keyspace = CreateKeyspace();
         const int count = 65;
         var keys = new List<CoordinationKey>(count);
@@ -518,31 +644,8 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
     [Fact]
     public async Task TryReadManyAsync_WhenTheServerIsUnreachable_LogsTheReadFailureOnce()
     {
-        var connection = new RespConnection(
-            _ =>
-                ValueTask.FromException<IConnectionMultiplexer>(
-                    new RedisConnectionException(
-                        ConnectionFailureType.UnableToConnect,
-                        CommandFlags.None,
-                        "unreachable",
-                        null,
-                        CommandStatus.Unknown
-                    )
-                ),
-            owned: false
-        );
-        var profile = RespProfiles.Valkey;
-        var table = new RespRecordTable(new RespServer(connection), profile);
-        var schedule = new RespCheckSchedule(TimeSpan.FromMinutes(1), TimeProvider.System);
-        var subscriptions = new RespSubscriptions(
-            connection,
-            profile,
-            schedule,
-            NullLoggerFactory.Instance
-        );
-        var records = new RespRecordService(table);
         var logger = new FakeLogger<RespRecordWatchService>();
-        var watches = new RespRecordWatchService(table, records, subscriptions, logger);
+        var watches = CreateWatches(table => new RespRecordService(table), logger);
         var keyspace = CreateKeyspace();
         var key = keyspace.CreateKey("a");
         CoordinationKey[] keys = [key];
@@ -559,6 +662,131 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         var entry = Assert.Single(entries);
         Assert.Equal(EventIds.WatchRecordReadFailed, entry.Id.Id);
         Assert.Equal(LogLevel.Warning, entry.Level);
+    }
+
+    [Fact]
+    public async Task TryReadManyAsync_WhenALaterCallFails_KeepsTheEarlierCallsResults()
+    {
+        var reader = new FailingRecordReader();
+        var logger = new FakeLogger<RespRecordWatchService>();
+        var watches = CreateWatches(reader, logger);
+        var keyspace = CreateKeyspace();
+        const int count = 65;
+        var keys = new List<CoordinationKey>(count);
+        for (var index = 0; index < count; index++)
+        {
+            keys.Add(keyspace.CreateKey("k", index));
+        }
+
+        var (read, results) = await watches.TryReadManyAsync(
+            keyspace,
+            keys,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(read);
+        Assert.Equal(RespRecordService.MaxReadKeys, results.Count);
+        var entries = logger.Collector.GetSnapshot();
+        var entry = Assert.Single(entries);
+        Assert.Equal(EventIds.WatchRecordReadFailed, entry.Id.Id);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+    }
+
+    #endregion
+
+    #region ReadChangesAsync Tests
+
+    [Fact]
+    public async Task ReadChangesAsync_WhenAResyncEndsABatch_DeliversItAfterTheBatchsChanges()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = CreateKeyspace();
+        var a = keyspace.CreateKey("a");
+        var b = keyspace.CreateKey("b");
+        var c = keyspace.CreateKey("c");
+        var nameA = RespKeys.Name(a);
+        var nameB = RespKeys.Name(b);
+        var nameC = RespKeys.Name(c);
+        var value = "v"u8.ToArray();
+        var revision8 = new Revision(8);
+        var revision9 = new Revision(9);
+        var revision12 = new Revision(12);
+        var recordA = new StoredRecord(a, value, revision8);
+        var recordB = new StoredRecord(b, value, revision9);
+        var found = new Dictionary<CoordinationKey, StoredRecord> { [a] = recordA, [b] = recordB };
+        var reader = new CannedRecordReader(found);
+        var logger = NullLogger<RespRecordWatchService>.Instance;
+        var watches = CreateWatches(reader, logger);
+        var (channelReader, signals) = CreateChannelReader(7, 12);
+        var stream = watches.ReadChangesAsync(
+            channelReader,
+            keyspace,
+            _ => true,
+            cancellationToken
+        );
+        await using var enumerator = stream.GetAsyncEnumerator(cancellationToken);
+        var start = await NextAsync(enumerator, cancellationToken);
+        Assert.Equal(RecordChangeKind.Resync, start.Kind);
+        await WriteAsync(signals, $"8\nw{nameA}", cancellationToken);
+        await WriteAsync(signals, $"9\nw{nameB}", cancellationToken);
+        await WriteAsync(signals, $"12\nw{nameC}", cancellationToken);
+
+        var first = await NextAsync(enumerator, cancellationToken);
+        var second = await NextAsync(enumerator, cancellationToken);
+        var third = await NextAsync(enumerator, cancellationToken);
+
+        Assert.Equal(RecordChangeKind.Written, first.Kind);
+        Assert.Equal(a, first.Key);
+        Assert.Equal(revision8, first.Revision);
+        Assert.Equal(RecordChangeKind.Written, second.Kind);
+        Assert.Equal(b, second.Key);
+        Assert.Equal(revision9, second.Revision);
+        Assert.Equal(RecordChangeKind.Resync, third.Kind);
+        Assert.Equal(revision12, third.Revision);
+        var call = Assert.Single(reader.Calls);
+        Assert.Equal<CoordinationKey>([a, b], call);
+    }
+
+    [Fact]
+    public async Task ReadChangesAsync_WhenAKeyIsDeletedBetweenTwoWrites_DeliversTheDeleteAndTheLastWrite()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = CreateKeyspace();
+        var a = keyspace.CreateKey("a");
+        var nameA = RespKeys.Name(a);
+        var value = "v"u8.ToArray();
+        var revision9 = new Revision(9);
+        var revision10 = new Revision(10);
+        var recordA = new StoredRecord(a, value, revision10);
+        var found = new Dictionary<CoordinationKey, StoredRecord> { [a] = recordA };
+        var reader = new CannedRecordReader(found);
+        var logger = NullLogger<RespRecordWatchService>.Instance;
+        var watches = CreateWatches(reader, logger);
+        var (channelReader, signals) = CreateChannelReader(7);
+        var stream = watches.ReadChangesAsync(
+            channelReader,
+            keyspace,
+            _ => true,
+            cancellationToken
+        );
+        await using var enumerator = stream.GetAsyncEnumerator(cancellationToken);
+        var start = await NextAsync(enumerator, cancellationToken);
+        Assert.Equal(RecordChangeKind.Resync, start.Kind);
+        await WriteAsync(signals, $"8\nw{nameA}", cancellationToken);
+        await WriteAsync(signals, $"9\nd{nameA}", cancellationToken);
+        await WriteAsync(signals, $"10\nw{nameA}", cancellationToken);
+
+        var first = await NextAsync(enumerator, cancellationToken);
+        var second = await NextAsync(enumerator, cancellationToken);
+
+        Assert.Equal(RecordChangeKind.Deleted, first.Kind);
+        Assert.Equal(a, first.Key);
+        Assert.Equal(revision9, first.Revision);
+        Assert.Equal(RecordChangeKind.Written, second.Kind);
+        Assert.Equal(a, second.Key);
+        Assert.Equal(revision10, second.Revision);
+        var call = Assert.Single(reader.Calls);
+        Assert.Equal<CoordinationKey>([a], call);
     }
 
     #endregion
