@@ -131,7 +131,8 @@ public sealed class InProcessDeadlinesTests : IDisposable
 
         Assert.Equal(0, runs);
 
-        Time.Advance(TimeSpan.FromTicks(1));
+        var oneTick = TimeSpan.FromTicks(1);
+        Time.Advance(oneTick);
 
         Assert.Equal(1, runs);
     }

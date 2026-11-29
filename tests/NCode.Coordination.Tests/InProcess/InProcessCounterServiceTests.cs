@@ -78,12 +78,8 @@ public sealed class InProcessCounterServiceTests
         var time = InProcessTesting.CreateTime();
         var service = new InProcessCounterService(time);
 
-        var increment = new CounterIncrement(
-            InProcessTesting.Keyspace.CreateKey("first"),
-            1,
-            long.MaxValue,
-            ThirtySeconds
-        );
+        var first = InProcessTesting.Keyspace.CreateKey("first");
+        var increment = new CounterIncrement(first, 1, long.MaxValue, ThirtySeconds);
         CounterIncrement[] increments = [increment, null!];
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>

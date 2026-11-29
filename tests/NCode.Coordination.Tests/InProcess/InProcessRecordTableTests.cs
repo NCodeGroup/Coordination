@@ -12,9 +12,11 @@ public sealed class InProcessRecordTableTests
     {
         var time = InProcessTesting.CreateTime();
         using var table = new InProcessRecordTable(time);
-        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(1));
+        var oneSecond = TimeSpan.FromSeconds(1);
+        var timeToLive = new TimeToLive(oneSecond);
         var expiry = InProcessExpiry.Begin(time, timeToLive);
-        time.Advance(TimeSpan.FromSeconds(2));
+        var twoSeconds = TimeSpan.FromSeconds(2);
+        time.Advance(twoSeconds);
         using (table.Gate.EnterScope())
         {
             _ = table.Deadlines.Add(expiry, () =>
