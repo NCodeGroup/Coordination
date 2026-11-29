@@ -268,7 +268,12 @@ public sealed class InProcessDeadlinesTests : IDisposable
             object? state,
             TimeSpan dueTime,
             TimeSpan period
-        ) => new StrictTimer(inner.CreateTimer(callback, state, dueTime, period));
+        )
+        {
+            var timer = inner.CreateTimer(callback, state, dueTime, period);
+
+            return new StrictTimer(timer);
+        }
     }
 
     private sealed class StrictTimer(ITimer inner) : ITimer
