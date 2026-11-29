@@ -573,6 +573,22 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
         Assert.Equal("keys", exception.ParamName);
     }
 
+    [Fact]
+    public async Task ReadManyAsync_WhenAKeyIsNull_ThrowsArgumentException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+        CoordinationKey?[] keys = [keyspace.CreateKey("a"), null];
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await service.ReadManyAsync(keyspace, keys!, cancellationToken)
+        );
+
+        Assert.Equal("keys", exception.ParamName);
+    }
+
     #endregion
 
     #region CompareAndSwapAsync Tests

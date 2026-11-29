@@ -280,6 +280,11 @@ internal class RespRecordService(RespRecordTable table) : IRecordService, IRespR
         ArgumentOutOfRangeException.ThrowIfGreaterThan(keys.Count, MaxReadKeys, nameof(keys));
         foreach (var key in keys)
         {
+            if (key is null)
+            {
+                throw new ArgumentException("A key is null.", nameof(keys));
+            }
+
             if (key.Keyspace != keyspace)
             {
                 throw new ArgumentException("Every key is in the keyspace.", nameof(keys));
