@@ -276,6 +276,7 @@ public sealed class RespChannelReaderTests
 
         await signals.Writer.WriteAsync(RespSignal.Restored, TestContext.Current.CancellationToken);
         var moving = items.MoveNextAsync().AsTask();
+        Assert.False(moving.IsCompleted);
         time.Advance(RespChannelReader.Grace);
         var item = await FinishAsync(moving, items);
 
