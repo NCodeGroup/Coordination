@@ -103,3 +103,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1035](1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md) | The providers log every failure their background work catches, with event ids of their own | Proposed |
 | [1036](1036-the-local-gate-runs-the-server-suites-in-docker-as-ci-does.md) | The local gate runs the server suites in Docker, as CI does | Proposed |
 | [1037](1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md) | The Consul provider may ship in a prerelease, and the first stable release never waits for it (amends 1007) | Proposed |
+| [1038](1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md) | The Consul provider speaks Consul's HTTP API through requests of its own, and can share the host's HttpClient | Proposed |
