@@ -12,8 +12,7 @@ It has to decide where its state lives in Consul's key-value store, how a key be
 from, and how a time to live is kept:
 
 - **A keyspace and a key.** A keyspace is a cluster name and up to 8 typed segments, and a key is up to 16 segments of
-  text (up to 256 UTF-16 code units), numbers or UUIDs
-  (`src/NCode.Coordination.Abstractions/Keys/`).
+  text (up to 256 UTF-16 code units), numbers or UUIDs (`src/NCode.Coordination.Abstractions/Keys/`).
 - **A listing and a revision.** A listing includes the prefix's own record, and a revision is greater for every later
   write in its keyspace
   ([ADR-1014](1014-records-carry-a-keyspace-wide-revision-and-watches-and-transactions-are-written-in-it.md) rules 1
@@ -40,8 +39,8 @@ The forces:
 What Consul offers (read 2026-11-29; sources under References):
 
 - **Keys and values.** A value is at most 512 KB, and a read of an absent key answers 404. A read with `recurse`
-  answers every key under a prefix, `keys` lists only names, and `separator`
-  groups names at a delimiter. A recursive read answers `X-Consul-Index`, the latest `ModifyIndex` in the prefix.
+  answers every key under a prefix, `keys` lists only names, and `separator` groups names at a delimiter. A recursive
+  read answers `X-Consul-Index`, the latest `ModifyIndex` in the prefix.
 - **An entry** carries `CreateIndex`, `ModifyIndex`, `LockIndex`, `Flags`, `Session` and `Value`. `Flags` is a 64-bit
   number that the client owns and Consul never reads.
 - **Writes.** `cas=0` writes only an absent key, and `cas=N` only a key whose `ModifyIndex` is N.
@@ -127,7 +126,7 @@ removed by a sweep.**
 | F4 no shorter than asked, at 2 seconds | A deadline to the millisecond | A 10-second minimum, an end up to twice late | The same minimum, and the bucket's session starts first | A deadline to the millisecond |
 | F5 cost per write | One transaction with its index entry | A session request before each write | One session per bucket, shared | One write |
 | F6 bounded storage | A sweep deletes what is past | Consul deletes at the session's end | Consul deletes at the session's end | Expired keys pile up |
-| F7 readable paths | Same | Same | Same | Same |
+| F7 readable paths | Kind letters and escaped text, a digest only past 64 escaped characters | Same | Same | Same |
 
 - **A deadline on the caller's clock, with an index and a sweep.** Chosen: it gives the kit's 2-second times to live,
   to the millisecond, needs one transaction per write, and reclaims storage within a sweep interval and a bucket. Its
