@@ -5,6 +5,7 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using NCode.Coordination.Benchmarks.Measurement;
 
 namespace NCode.Coordination.Benchmarks;
@@ -48,6 +49,11 @@ internal sealed class BenchmarkOptions
     /// The length of the measured window, in seconds, when the command line gives none.
     /// </summary>
     private const double DefaultDurationSeconds = 10;
+
+    /// <summary>
+    /// The width of the column that holds each flag in the help text.
+    /// </summary>
+    private const int OptionColumnWidth = 24;
 
     /// <summary>
     /// The text every flag starts with.
@@ -112,6 +118,86 @@ internal sealed class BenchmarkOptions
     /// <param name="flag">The flag, with its leading dashes.</param>
     /// <returns><see langword="true"/> when the options read the flag themselves; otherwise, <see langword="false"/>.</returns>
     public static bool IsOwnFlag(string flag) => OwnFlags.Contains(flag);
+
+    /// <summary>
+    /// Formats the help text of the provider's benchmark.
+    /// </summary>
+    /// <param name="provider">The provider's benchmark, which gives the project, the description, the workloads and the servers.</param>
+    /// <returns>The help text, each line ending with a line feed.</returns>
+    public static string FormatUsage(BenchmarkProvider provider)
+    {
+        var builder = new StringBuilder();
+        builder
+            .Append("Usage: dotnet run -c Release --project ")
+            .Append(provider.Project)
+            .Append(" -- [options]\n")
+            .Append('\n')
+            .Append(provider.Description)
+            .Append('\n')
+            .Append('\n');
+
+        AppendOption(
+            builder,
+            ConcurrencyFlag + " <n>",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"callers, {MinConcurrency} to {MaxConcurrency}, default {DefaultConcurrency}"
+            )
+        );
+        AppendOption(
+            builder,
+            WarmupFlag + " <seconds>",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"0 to {MaxWarmupSeconds}, default {DefaultWarmupSeconds}"
+            )
+        );
+        AppendOption(
+            builder,
+            DurationFlag + " <seconds>",
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"above 0 up to {MaxDurationSeconds}, default {DefaultDurationSeconds}"
+            )
+        );
+        AppendOption(
+            builder,
+            WorkloadFlag + " <name>",
+            "repeatable: " + string.Join(", ", provider.Workloads)
+        );
+        AppendOption(
+            builder,
+            ServerFlag + " <name>",
+            "repeatable: " + string.Join(", ", provider.Servers.Select(server => server.Name))
+        );
+
+        foreach (var server in provider.Servers)
+        {
+            AppendOption(
+                builder,
+                FlagPrefix + server.Name + " <" + server.EndpointValue + ">",
+                server.EndpointHelp
+            );
+        }
+
+        AppendOption(builder, OutputFlag + " <file>", "writes the Markdown report to the file");
+        AppendOption(builder, HelpFlag, "prints this text");
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Appends one line of the help text, the flag padded to a column and then its description.
+    /// </summary>
+    /// <param name="builder">The builder that receives the line.</param>
+    /// <param name="left">The flag and its value, as the help shows them.</param>
+    /// <param name="help">The description of the flag.</param>
+    private static void AppendOption(StringBuilder builder, string left, string help) =>
+        builder
+            .Append("  ")
+            .Append(left.PadRight(OptionColumnWidth))
+            .Append(' ')
+            .Append(help)
+            .Append('\n');
 
     /// <summary>
     /// Reads the options from the command line.
