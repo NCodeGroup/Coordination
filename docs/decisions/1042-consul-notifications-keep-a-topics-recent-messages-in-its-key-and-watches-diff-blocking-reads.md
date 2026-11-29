@@ -80,12 +80,15 @@ backwards, and when a gap outruns what the topic keeps.**
 4. **Record watches.** The first answer emits a resync at its `X-Consul-Index`, since Consul keeps no history, and the
    watch holds each key's `ModifyIndex`. Each answer with a greater index emits a written change for each key added or
    changed and a deletion for each key gone, all at that index, so the view equals the store at it. An equal index
-   emits nothing; a lower one, or a failed request, rereads and resyncs. A session's end and the sweep's removal of an
-   expired key arrive as deletions, since both delete keys and raise the index. A key past its deadline but not yet
-   swept stays as it was, for at most a sweep interval and a bucket.
+   emits nothing; a lower one, or a failed request, rereads and resyncs. Each answer treats a key past its deadline on
+   the watcher's clock as absent, as every read does (ADR-1040 rule 6), so an expired key leaves the view as a deletion
+   at the first answer after its deadline. A session's end and the sweep's removal of an expired key delete keys and
+   raise the index, so they bring that answer: a session-bound key leaves the view when its session ends, and an
+   expired key at most a sweep interval and a bucket past its deadline.
 5. **Membership watches.** A group's watch emits its current view first, then a view at each greater index whose
    members differ, possibly skipping some (ADR-1013 rule 2).
-6. **Election watches.** A role's watch emits its leader or none first, then each change of term or of presence.
+6. **Election watches.** A role's watch emits its leader or none first, then each change of term or of presence, a
+   leader past its deadline on the watcher's clock counting as none.
 7. **Session waits.** A wait on a session is a blocking read of its info (ADR-1041 rule 2).
 8. **The periodic check.** Every blocking read answers within its wait and a sixteenth, and the subscriber compares the
    answer with what it holds, so a missed change is found within one wait, 50 seconds by default.
@@ -117,8 +120,8 @@ backwards, and when a gap outruns what the topic keeps.**
 - A publish rewrites up to 16 messages through Raft, and a subscriber more than 16 behind resyncs.
 - Each answer rereads the whole watched prefix, so a keyspace per tenant keeps watches small.
 - A leader failover keeps acknowledged writes, so numbers continue, but requests that fail during it resync.
-- A session's end and an expiry the sweep makes reach a watch as deletions, and an expired key stays in a watch's view
-  until the sweep deletes it.
+- A session's end and an expiry reach a watch as deletions; an expired key leaves a watch's view at the first answer
+  after its deadline, which the sweep's deletion brings at most a sweep interval and a bucket past it.
 - A subscriber that resyncs rereads its state, as every subscriber does.
 - You chose wrong if resyncs dominate a subscriber's work under normal load. Then a record that supersedes this one
   weighs more kept messages or a key per message.

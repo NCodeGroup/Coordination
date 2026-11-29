@@ -109,7 +109,7 @@ removed by a sweep.**
    keyspace's due buckets with `keys` and `separator=/`, and deletes each key past its deadline with a `delete-cas` on
    the index it read, with its entry, at most 64 operations per transaction; a key rewritten with a later deadline loses
    only its stale entry. A `delete-cas` that lost a race is ignored, so sweeps on several instances are harmless. The
-   sweep's deletion is what a watch reports as an expiry (ADR-1042).
+   sweep's deletion raises the index, so a watch reports an expiry no later than the sweep (ADR-1042).
 8. **Session-bound keys.** A key bound to a session has no deadline: its session holds it, and Consul deletes it when
    the session ends (ADR-1041).
 
