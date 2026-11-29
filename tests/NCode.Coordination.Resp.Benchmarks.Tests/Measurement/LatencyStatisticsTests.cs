@@ -6,7 +6,7 @@ using NCode.Coordination.Resp.Benchmarks.Measurement;
 
 namespace NCode.Coordination.Resp.Benchmarks.Tests.Measurement;
 
-public class LatencyStatisticsTests
+public sealed class LatencyStatisticsTests
 {
     #region FromTicks Tests
 

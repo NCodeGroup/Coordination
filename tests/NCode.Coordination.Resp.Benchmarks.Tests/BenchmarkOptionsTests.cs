@@ -3,7 +3,7 @@
 
 namespace NCode.Coordination.Resp.Benchmarks.Tests;
 
-public class BenchmarkOptionsTests
+public sealed class BenchmarkOptionsTests
 {
     #region TryParse Tests
 

@@ -5,7 +5,7 @@ using System.Globalization;
 
 namespace NCode.Coordination.Resp.Benchmarks.Tests;
 
-public class BenchmarkCommandTests
+public sealed class BenchmarkCommandTests
 {
     private const string ServersVariable = "NCODE_COORDINATION_RESP_SERVERS";
 

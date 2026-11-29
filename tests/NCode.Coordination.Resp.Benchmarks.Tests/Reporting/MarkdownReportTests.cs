@@ -6,7 +6,7 @@ using NCode.Coordination.Resp.Benchmarks.Reporting;
 
 namespace NCode.Coordination.Resp.Benchmarks.Tests.Reporting;
 
-public class MarkdownReportTests
+public sealed class MarkdownReportTests
 {
     #region Format Tests
 

@@ -6,7 +6,7 @@ using NCode.Coordination.Resp.Benchmarks.Measurement;
 
 namespace NCode.Coordination.Resp.Benchmarks.Tests.Measurement;
 
-public class SubscriberTallyTests
+public sealed class SubscriberTallyTests
 {
     #region WaitForDeliveriesAsync Tests
 

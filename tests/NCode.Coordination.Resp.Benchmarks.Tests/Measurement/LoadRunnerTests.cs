@@ -6,7 +6,7 @@ using NCode.Coordination.Resp.Benchmarks.Measurement;
 
 namespace NCode.Coordination.Resp.Benchmarks.Tests.Measurement;
 
-public class LoadRunnerTests
+public sealed class LoadRunnerTests
 {
     private static readonly TimeSpan Window = TimeSpan.FromSeconds(1);
 
