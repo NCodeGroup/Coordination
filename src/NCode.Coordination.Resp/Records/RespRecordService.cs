@@ -12,8 +12,13 @@ namespace NCode.Coordination.Resp.Records;
 /// </summary>
 /// <param name="table">The record table that runs the record scripts.</param>
 /// <exception cref="ArgumentNullException">The table is null.</exception>
-internal class RespRecordService(RespRecordTable table) : IRecordService
+internal class RespRecordService(RespRecordTable table) : IRecordService, IRespRecordReader
 {
+    /// <summary>
+    /// The most records one call of <see cref="ReadManyAsync" /> reads.
+    /// </summary>
+    public const int MaxReadKeys = 64;
+
     /// <summary>
     /// The fields before a list page's records: the keyspace's revision and the continuation token.
     /// </summary>
@@ -162,6 +167,40 @@ internal class RespRecordService(RespRecordTable table) : IRecordService
     }
 
     /// <summary>
+    /// Maps the reply of the read-many script to the records of the keys it read.
+    /// </summary>
+    /// <param name="keys">The keys that were read, in order.</param>
+    /// <param name="reply">The script's reply.</param>
+    /// <returns>For each key in order, its record, or null when it is absent.</returns>
+    /// <exception cref="CoordinationException">The reply is not one the read-many script returns.</exception>
+    private static StoredRecord?[] ReadRecords(
+        IReadOnlyList<CoordinationKey> keys,
+        RedisResult reply
+    )
+    {
+        var (status, fields) = RespReplies.Script(reply);
+        if (status != 0 || fields.Length != keys.Count * 2)
+        {
+            throw RespReplies.Unexpected(reply);
+        }
+
+        var records = new StoredRecord?[keys.Count];
+        for (var index = 0; index < records.Length; index++)
+        {
+            if (RespReplies.Integer(fields[2 * index]) == 0)
+            {
+                continue;
+            }
+
+            var revision = RespRecordTable.ReadRevision(fields[2 * index], reply);
+            var value = RespRecordTable.ReadValue(fields[2 * index + 1], reply);
+            records[index] = new StoredRecord(keys[index], value, revision);
+        }
+
+        return records;
+    }
+
+    /// <summary>
     /// Gets the record table that runs the record scripts.
     /// </summary>
     private RespRecordTable Table { get; } =
@@ -227,6 +266,42 @@ internal class RespRecordService(RespRecordTable table) : IRecordService
             .ConfigureAwait(false);
 
         return ReadRecord(key, reply);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<IReadOnlyList<StoredRecord?>> ReadManyAsync(
+        Keyspace keyspace,
+        IReadOnlyList<CoordinationKey> keys,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(keyspace);
+        ArgumentNullException.ThrowIfNull(keys);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(keys.Count, MaxReadKeys, nameof(keys));
+        foreach (var key in keys)
+        {
+            if (key.Keyspace != keyspace)
+            {
+                throw new ArgumentException("Every key is in the keyspace.", nameof(keys));
+            }
+        }
+
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        var arguments = new RedisValue[keys.Count];
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            arguments[index] = RespKeys.Member(keys[index]);
+        }
+
+        var reply = await Table
+            .EvaluateAsync(RespScript.RecordReadMany, keyspace, arguments, cancellationToken)
+            .ConfigureAwait(false);
+
+        return ReadRecords(keys, reply);
     }
 
     /// <inheritdoc />

@@ -186,6 +186,49 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
         Assert.False(exists);
     }
 
+    private static async Task AssertReadManyReturnsEachRecordOrNullInOrderAsync(
+        string endpoint,
+        RespProfile profile
+    )
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var multiplexer = await ConnectAsync(endpoint, cancellationToken);
+        var service = CreateService(multiplexer, profile);
+        var keyspace = CreateKeyspace();
+        var a = keyspace.CreateKey("a");
+        var b = keyspace.CreateKey("b");
+        var c = keyspace.CreateKey("c");
+        var createdA = await service.CreateAsync(
+            a,
+            "a"u8.ToArray(),
+            RecordLifetime.Persistent,
+            null,
+            cancellationToken
+        );
+        var createdC = await service.CreateAsync(
+            c,
+            "c"u8.ToArray(),
+            RecordLifetime.Persistent,
+            null,
+            cancellationToken
+        );
+        Assert.True(createdA.IsWritten);
+        Assert.True(createdC.IsWritten);
+
+        var records = await service.ReadManyAsync(keyspace, [a, b, c], cancellationToken);
+
+        Assert.Equal(3, records.Count);
+        var first = Assert.IsType<StoredRecord>(records[0]);
+        Assert.Equal(a, first.Key);
+        Assert.Equal("a"u8.ToArray(), first.Value.ToArray());
+        Assert.Equal(createdA.Revision, first.Revision);
+        Assert.Null(records[1]);
+        var third = Assert.IsType<StoredRecord>(records[2]);
+        Assert.Equal(c, third.Key);
+        Assert.Equal("c"u8.ToArray(), third.Value.ToArray());
+        Assert.Equal(createdC.Revision, third.Revision);
+    }
+
     private static async Task AssertCreateKeepsTheTableAnHourPastTheLastDeadlineAsync(
         string endpoint,
         RespProfile profile
@@ -464,6 +507,67 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
     [RespServerFact]
     public Task ReadAsync_Garnet_DeletesAtMost64ExpiredRecordsAtOnce() =>
         AssertReadDeletesAtMost64ExpiredRecordsAsync(servers.Garnet, RespProfiles.Garnet);
+
+    #endregion
+
+    #region ReadManyAsync Tests
+
+    [RespServerFact]
+    public Task ReadManyAsync_Valkey_ReturnsEachRecordOrNullInOrder() =>
+        AssertReadManyReturnsEachRecordOrNullInOrderAsync(servers.Valkey, RespProfiles.Valkey);
+
+    [RespServerFact]
+    public Task ReadManyAsync_Garnet_ReturnsEachRecordOrNullInOrder() =>
+        AssertReadManyReturnsEachRecordOrNullInOrderAsync(servers.Garnet, RespProfiles.Garnet);
+
+    [Fact]
+    public async Task ReadManyAsync_WhenThereAreNoKeys_ReturnsEmptyWithoutACall()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+
+        var records = await service.ReadManyAsync(keyspace, [], cancellationToken);
+
+        Assert.Empty(records);
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenThereAreMoreThan64Keys_ThrowsArgumentOutOfRangeException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+        var keys = Enumerable
+            .Range(0, RespRecordService.MaxReadKeys + 1)
+            .Select(index => keyspace.CreateKey("k", index))
+            .ToArray();
+
+        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await service.ReadManyAsync(keyspace, keys, cancellationToken)
+        );
+
+        Assert.Equal("keys", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenAKeyIsInAnotherKeyspace_ThrowsArgumentException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var other = new Keyspace("other");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+        CoordinationKey[] keys = [keyspace.CreateKey("a"), other.CreateKey("b")];
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await service.ReadManyAsync(keyspace, keys, cancellationToken)
+        );
+
+        Assert.Equal("keys", exception.ParamName);
+    }
 
     #endregion
 
