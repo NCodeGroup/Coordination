@@ -10,8 +10,9 @@
 [ADR-1007](1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md)
 rule 5 ships the etcd and Consul providers after the first stable release, and the design's
 [Rollout and Phases](../designs/coordination.md#rollout-and-phases) follow it with the Consul provider in phase 6. Its
-rule 4 makes those providers add packages and declarations only. [#77](https://github.com/NCodeGroup/Coordination/issues/77)
-splits the Consul provider into stories #79 to #84, and none of them changes a contract. The project is pre-release
+rule 4 makes those providers add packages and declarations only.
+[#77](https://github.com/NCodeGroup/Coordination/issues/77) splits the Consul provider into stories #79 to #84, and none
+of them changes a contract. The project is pre-release
 ([ADR-0015](project-template/0015-a-pre-release-project-describes-the-product-as-it-is.md)): its 0.x releases go to
 nuget.org, and a story that changes what a package carries ships in the next release
 ([ADR-0032](project-template/0032-a-plan-is-released-only-when-it-changes-what-a-release-ships.md)). When the stories

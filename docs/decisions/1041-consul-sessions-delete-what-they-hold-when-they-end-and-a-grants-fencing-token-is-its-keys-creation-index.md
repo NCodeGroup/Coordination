@@ -45,8 +45,8 @@ What Consul offers (read 2026-11-29; sources under References):
   absent, and may block. A renewal may return a longer time to live under load.
 - **When a session ends.** A session ends when its node is deregistered, one of its checks fails, it is destroyed or its
   time to live passes. The time to live is a lower bound: the end may come up to twice it late, and the time restarts on
-  a leader failover. A session with no health checks trades liveness for safety. The `delete` behavior deletes the keys
-  the session holds.
+  a leader failover. A session with no health checks never ends on a false report of its node's failure, and so
+  outlives a failed holder until its time to live passes. The `delete` behavior deletes the keys the session holds.
 - **Locks.** A key-value write with `acquire` locks the key for a live session, and a write without it goes ahead over
   another session's lock. An entry counts its acquisitions in `LockIndex`. A transaction has the verbs `lock`, `unlock`,
   `check-session`, `check-not-exists`, `check-index`, `delete-cas` and `set`, and gives each key it wrote its indexes.
@@ -183,7 +183,7 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
   blocks, and the renewal's longer time to live
 - [Consul: Sessions and distributed locks overview](https://developer.hashicorp.com/consul/docs/automate/session), read
   2026-11-29: what ends a session, the time to live as a lower bound up to twice late that restarts on a leader
-  failover, the `delete` behavior, the lock delay's range, and the trade of liveness for safety without health checks
+  failover, the `delete` behavior, the lock delay's range, and what a session without health checks keeps and gives up
 - A test run on 2026-11-29 with `Invoke-WebRequest` against `hashicorp/consul:2.1.0` and `2.0.4`, one server each, on
   Docker Desktop for Windows: the 2-second time to live refused, the `0s` lock delay and the acquire answered `false`
   within one, a destroyed session's deleted keys and refusals, a write without `acquire` over a held key, and the
