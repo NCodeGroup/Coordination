@@ -376,8 +376,9 @@ and a claim is one `SET` with `NX` and the caller's time to live.
 Each notification subscription and watch reads its channel through one ordered queue and checks its number every
 interval; a record watch reads each written record from the table and delivers it at the event's revision; and a
 membership change names its group in the keyspace's event, so a membership watch lists its group only when it
-changes.
-[ADR-1029](../decisions/1029-resp-watches-read-each-written-record-from-the-table-and-membership-events-name-their-group.md)
+changes. A restored connection resyncs a subscription only when it is in doubt, and runs its check otherwise.
+[ADR-1029](../decisions/1029-resp-watches-read-each-written-record-from-the-table-and-membership-events-name-their-group.md),
+[ADR-1037](../decisions/1037-a-resp-subscription-resyncs-on-a-restored-connection-only-in-doubt-and-otherwise-checks-its-channel.md)
 
 ### D30. RESP proof
 
