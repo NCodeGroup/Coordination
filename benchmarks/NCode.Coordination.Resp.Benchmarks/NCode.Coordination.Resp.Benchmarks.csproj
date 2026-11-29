@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NCode.Coordination.Resp.Benchmarks</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Testcontainers" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/NCode.Coordination/NCode.Coordination.csproj" />
+    <ProjectReference Include="../../src/NCode.Coordination.Resp/NCode.Coordination.Resp.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../tests/NCode.Coordination.Resp.Tests/Servers/RespImages.cs" Link="Servers/RespImages.cs" />
+  </ItemGroup>
+</Project>
