@@ -1,6 +1,6 @@
 # 1029. RESP watches read each written record from the table, and membership events name their group
 
-- **Status:** Proposed (amended by 1037, 1045)
+- **Status:** Proposed (amended by 1037, 1045, 1052)
 - **Date:** 2026-11-26
 - **Deciders:** NCode Group
 - **Amends:** 1025, 1028
