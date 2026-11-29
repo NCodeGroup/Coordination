@@ -62,7 +62,9 @@ internal sealed class ConcurrentRunClients(
 
             for (var index = 0; index < Steps; index++)
             {
-                if (Halfway.Task.IsCompleted)
+                // The count decides, not only Halfway: the client that brings it to zero may be preempted before it
+                // completes Halfway.
+                if (Halfway.Task.IsCompleted || Volatile.Read(ref _remaining) <= 0)
                 {
                     await Begun.Task.WaitAsync(cancellationToken);
                 }

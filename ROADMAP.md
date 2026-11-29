@@ -18,16 +18,21 @@ maintainers say whether it fits.
   ([design](docs/designs/coordination.md#rollout-and-phases)).
 - **RESP.** The RESP provider with Valkey and Garnet profiles, covering every need of NCode.Identity, the first
   consumer.
-- **PostgreSQL.** A provider that needs no infrastructure beyond the database a service already runs, in six plans,
-  [#41](https://github.com/NCodeGroup/Coordination/issues/41) to
-  [#46](https://github.com/NCodeGroup/Coordination/issues/46), built on
+- **PostgreSQL.** A provider that needs no infrastructure beyond the database a service already runs, tracked in the
+  epic [#4](https://github.com/NCodeGroup/Coordination/issues/4), built on
   [ADR-1031](docs/decisions/1031-the-postgresql-provider-speaks-through-npgsql-and-can-share-the-hosts-data-source.md)
   to
   [ADR-1034](docs/decisions/1034-postgresql-notifications-and-watches-are-numbered-in-the-writing-transaction-kept-in-a-bounded-log-and-woken-by-notify.md)
   ([design](docs/designs/coordination.md#rollout-and-phases)).
 - **First-consumer adoption.** NCode.Identity moves its shared state onto NCode.Coordination, tracked in the
   cross-repository epic [NCodeGroup/planning#4](https://github.com/NCodeGroup/planning/issues/4).
-- **etcd and Consul.** Providers that keep sessions, leases and watches linearizable across failover.
+- **etcd and Consul.** Providers that keep sessions, leases and watches linearizable across failover, tracked in the
+  epics [#35](https://github.com/NCodeGroup/Coordination/issues/35) and
+  [#77](https://github.com/NCodeGroup/Coordination/issues/77); the Consul provider is built on
+  [ADR-1038](docs/decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+  to
+  [ADR-1043](docs/decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
+  ([design](docs/designs/coordination.md#rollout-and-phases)).
 - **Supply chain.** Keep external inputs pinned and current
   ([ADR-0008](docs/decisions/project-template/0008-external-inputs-are-pinned-and-kept-current.md)),
   and raise the OpenSSF Scorecard score where the repository controls it
