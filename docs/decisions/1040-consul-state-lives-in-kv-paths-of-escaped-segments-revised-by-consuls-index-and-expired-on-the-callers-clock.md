@@ -95,12 +95,14 @@ removed by a sweep.**
 6. **Expiry on the caller's clock.** A key with a time to live holds its deadline in `Flags`: the Unix milliseconds of
    the `TimeProvider` the host registers, read once before the request is sent, plus the time to live rounded up to the
    millisecond. Every read treats a key past its deadline on the reader's clock as absent, and a write replaces it with
-   a `delete-cas` in its transaction. The provider declares `expiry.caller-clock` for every primitive except sessions
-   and membership, whose expiry Consul measures
-   ([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
-   and which declare `expiry.server-clock`. The contracts still take a duration (ADR-1008 rule 1); the deadline is the
-   provider's own data, which Consul stores and never reads. A deadline counts from the send, so a write that takes long
-   to apply lives that much less, which the caller's skew allowance covers (ADR-1008 rule 4).
+   a `delete-cas` in its transaction. The provider declares `expiry.caller-clock` for the primitives whose state takes a
+   time to live, records, occurrences, sets, counters, leases, semaphores, elections and claims, and
+   `expiry.server-clock` for sessions and membership, whose expiry Consul measures
+   ([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md));
+   sequences, record watches and notifications have no expiry and declare none. The contracts still take a duration
+   (ADR-1008 rule 1); the deadline is the provider's own data, which Consul stores and never reads. A deadline counts
+   from the send, so a write that takes long to apply lives that much less, which the caller's skew allowance covers
+   (ADR-1008 rule 4).
 7. **The expiry index and the sweep.** The transaction that writes a deadline also writes `_x/<bucket>/<digest>/` in the
    keyspace, whose value is the key's path: the bucket is the deadline in Unix seconds rounded up to a multiple of 10,
    the digest the base64url SHA-256 of the path. An instance's first such write in a keyspace also writes
