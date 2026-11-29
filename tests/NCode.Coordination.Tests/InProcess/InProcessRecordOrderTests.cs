@@ -77,5 +77,18 @@ public sealed class InProcessRecordOrderTests
         Assert.Empty(keys);
     }
 
+    [Fact]
+    public void After_WhenTheSequenceIsTheLargest_ReturnsEmpty()
+    {
+        var order = new InProcessRecordOrder();
+        var first = CreateKey("a");
+
+        order.Add(1, first);
+
+        var keys = order.After(long.MaxValue).ToArray();
+
+        Assert.Empty(keys);
+    }
+
     #endregion
 }
