@@ -70,6 +70,7 @@ NCode.Coordination.Testing.LeaseContractTests.ConcurrentRun_WhenClientsRace_Keep
 NCode.Coordination.Testing.LeaseContractTests.LeaseContractTests() -> void
 NCode.Coordination.Testing.LeaseContractTests.ReleaseAsync_WhenAnotherGrantHoldsTheResource_ReturnsFalseAndKeepsIt() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.ReleaseAsync_WhenGrantHolds_ReturnsTrueAndFreesTheResource() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.LeaseContractTests.ReleaseAsync_WhenTheResourceIsFree_ReturnsFalse() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.RenewAsync_WhenGrantEnded_ReturnsFalse() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.RenewAsync_WhenGrantHolds_ExtendsItFromTheRenewal() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.RenewAsync_WhenGrantIsBoundToASession_ThrowsArgumentException() -> System.Threading.Tasks.Task!
