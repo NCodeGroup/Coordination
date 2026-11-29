@@ -102,8 +102,11 @@ Transactions are declared unsupported.**
    `_m/<resource>/_` (ADR-1041 rule 6). A set keeps its member count in its own key and each member at
    `<set path>_/<member segment>/`: listing its members is one recursive read of `<set path>_/`, clearing it is one
    transaction of a `delete-tree` of `<set path>_/` and a `delete` of its count key, add and remove touch the count and
-   one member, the 10,000-member limit needs no listing, and the sweep lowers the count in the transaction that removes
-   an expired member.
+   one member, and the sweep lowers the count in the transaction that removes an expired member. The count includes
+   members past their deadline until the sweep removes them, so an add that finds it at 10,000 reads the members in one
+   recursive read of `<set path>_/`, and when one is past its deadline on its clock, deletes that member with
+   `delete-cas` in the transaction that adds its own, leaving the count as it is and the deleted member's expiry entry
+   to the sweep (ADR-1040 rule 7); only 10,000 live members fail the add as `limit-exceeded`.
 
 ## Options considered
 
