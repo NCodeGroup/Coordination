@@ -11,13 +11,13 @@
 has a record watch read each written record it covers and deliver it only when the record's revision is the event's; a
 record at a later revision is skipped, since a later event carries the change.
 
-The benchmark that
+Measured by the benchmark that
 [ADR-1044](1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
-describes, and whose results [the RESP benchmark](../benchmarks/resp.md) records, shows what that costs. With one
-caller writing one key back to back, the watch delivered 2,840 of 16,940 writes on Valkey and 1,432 of 16,076 on
-Garnet, and with 32 callers almost none. Each read lands on a later revision than its event's, and the event of that
-revision reads a later one still, so while a key keeps changing faster than one read round trip the watch never
-delivers it. Its view of the key stays stale for as long, against the bounded staleness of
+describes, rule 5 alone costs this: with one caller writing one key back to back, the watch delivered 2,840 of 16,940
+writes on Valkey and 1,432 of 16,076 on Garnet, and with 32 callers almost none. Each read lands on a later revision
+than its event's, and the event of that revision reads a later one still, so while a key keeps changing faster than one
+read round trip the watch never delivers it. Its view of the key stays stale for as long, against the bounded staleness
+of
 [ADR-1025](1025-resp-notifications-and-watches-are-numbered-in-the-writing-script-published-over-pubsub-and-resync-on-any-doubt.md).
 
 ## Decision
@@ -61,4 +61,4 @@ saved.
   [ADR-1029](1029-resp-watches-read-each-written-record-from-the-table-and-membership-events-name-their-group.md),
   [ADR-1037](1037-a-resp-subscription-resyncs-on-a-restored-connection-only-in-doubt-and-otherwise-checks-its-channel.md),
   [ADR-1044](1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
-- [The RESP benchmark](../benchmarks/resp.md): the run that shows the deliveries
+- [The RESP benchmark](../benchmarks/resp.md): what a watch delivers under load with this record
