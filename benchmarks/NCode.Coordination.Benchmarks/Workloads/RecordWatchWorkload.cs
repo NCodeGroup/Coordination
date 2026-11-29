@@ -9,10 +9,14 @@ namespace NCode.Coordination.Benchmarks.Workloads;
 /// <summary>
 /// Swaps records under one prefix that a single watcher reads, as a settings store does for each change.
 /// </summary>
-internal sealed class RecordWatchWorkload : IWorkload
+/// <param name="keyspacePerWorker">Whether each worker writes in a keyspace of its own, each with one watcher, rather than one shared keyspace.</param>
+internal sealed class RecordWatchWorkload(bool keyspacePerWorker) : IWorkload
 {
     /// <inheritdoc />
-    public string Name => BenchmarkWorkloadNames.RecordWatch;
+    public string Name =>
+        keyspacePerWorker
+            ? BenchmarkWorkloadNames.RecordWatchSpread
+            : BenchmarkWorkloadNames.RecordWatch;
 
     /// <inheritdoc />
     public async ValueTask<WorkloadResult> RunAsync(
@@ -23,30 +27,47 @@ internal sealed class RecordWatchWorkload : IWorkload
     {
         var records = services.GetRequiredService<IRecordService>();
         var watches = services.GetRequiredService<IRecordWatchService>();
-        var keyspace = WorkloadState.CreateKeyspace();
         var timeToLive = WorkloadState.CreateTimeToLive(settings);
         var lifetime = RecordLifetime.ForTimeToLive(timeToLive);
         var tally = new SubscriberTally();
 
-        using var subscription = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-
-        var prefix = keyspace.CreateKey("watched");
-        await using var enumerator = watches
-            .WatchPrefixAsync(prefix, null, null, subscription.Token)
-            .GetAsyncEnumerator(subscription.Token);
-
-        if (!await enumerator.MoveNextAsync())
+        var keyspaces = new Keyspace[settings.Concurrency];
+        var shared = keyspacePerWorker ? null : WorkloadState.CreateKeyspace();
+        for (var worker = 0; worker < keyspaces.Length; worker++)
         {
-            throw new InvalidOperationException("The subscription ended before it started.");
+            keyspaces[worker] = shared ?? WorkloadState.CreateKeyspace();
         }
 
-        var reader = ReadAsync(enumerator, tally, subscription.Token);
+        Keyspace[] watched = shared is null ? keyspaces : [shared];
+
+        using var subscription = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+
+        var enumerators = new List<IAsyncEnumerator<RecordChange>>();
+        var readers = new List<Task>();
         try
         {
+            foreach (var keyspace in watched)
+            {
+                var prefix = keyspace.CreateKey("watched");
+                var enumerator = watches
+                    .WatchPrefixAsync(prefix, null, null, subscription.Token)
+                    .GetAsyncEnumerator(subscription.Token);
+                enumerators.Add(enumerator);
+
+                if (!await enumerator.MoveNextAsync())
+                {
+                    throw new InvalidOperationException(
+                        "The subscription ended before it started."
+                    );
+                }
+
+                readers.Add(ReadAsync(enumerator, tally, subscription.Token).AsTask());
+            }
+
             var revisions = new Revision[settings.Concurrency];
             for (var worker = 0; worker < revisions.Length; worker++)
             {
-                var key = keyspace.CreateKey("watched", (long)worker);
+                var key = keyspaces[worker].CreateKey("watched", (long)worker);
                 var created = await records.CreateAsync(
                     key,
                     WorkloadState.Payload,
@@ -66,7 +87,7 @@ internal sealed class RecordWatchWorkload : IWorkload
                 settings,
                 async (worker, _, ct) =>
                 {
-                    var key = keyspace.CreateKey("watched", (long)worker);
+                    var key = keyspaces[worker].CreateKey("watched", (long)worker);
                     var result = await records.CompareAndSwapAsync(
                         key,
                         revisions[worker],
@@ -96,7 +117,11 @@ internal sealed class RecordWatchWorkload : IWorkload
         finally
         {
             await subscription.CancelAsync();
-            await reader;
+            await Task.WhenAll(readers);
+            foreach (var enumerator in enumerators)
+            {
+                await enumerator.DisposeAsync();
+            }
         }
     }
 

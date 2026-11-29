@@ -42,4 +42,9 @@ public static class BenchmarkWorkloadNames
     /// The name of the workload that swaps records under one prefix that a single watcher reads.
     /// </summary>
     public const string RecordWatch = "record-watch";
+
+    /// <summary>
+    /// The name of the workload that swaps each caller's own record in a keyspace of its own, each keyspace with one watcher.
+    /// </summary>
+    public const string RecordWatchSpread = "record-watch-spread";
 }

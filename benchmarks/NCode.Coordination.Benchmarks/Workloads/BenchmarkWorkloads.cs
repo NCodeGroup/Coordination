@@ -21,7 +21,8 @@ internal static class BenchmarkWorkloads
         new CounterWorkload(),
         new LeaseWorkload(),
         new NotificationWorkload(),
-        new RecordWatchWorkload(),
+        new RecordWatchWorkload(false),
+        new RecordWatchWorkload(true),
     ];
 
     /// <summary>
