@@ -162,10 +162,7 @@ internal class InProcessNotificationService : INotificationService
     {
         using var scope = Gate.EnterScope();
 
-        if (!Subscribers.TryGetValue(topic, out var queues))
-        {
-            return;
-        }
+        var queues = Subscribers[topic];
 
         queues.Remove(queue);
 

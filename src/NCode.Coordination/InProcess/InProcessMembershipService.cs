@@ -205,10 +205,7 @@ internal class InProcessMembershipService : IMembershipService
     {
         using var scope = Sessions.Enter();
 
-        if (!Watchers.TryGetValue(group, out var queues))
-        {
-            return;
-        }
+        var queues = Watchers[group];
 
         queues.Remove(queue);
 

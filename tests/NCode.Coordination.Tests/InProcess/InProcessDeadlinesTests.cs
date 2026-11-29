@@ -59,6 +59,20 @@ public sealed class InProcessDeadlinesTests : IDisposable
         return Deadlines.Add(expiry, expire);
     }
 
+    #region Constructor Tests
+
+    [Fact]
+    public void Constructor_WhenGateIsNull_ThrowsArgumentNullException()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new InProcessDeadlines(Time, null!)
+        );
+
+        Assert.Equal("gate", exception.ParamName);
+    }
+
+    #endregion
+
     #region RunDue Tests
 
     [Fact]
@@ -104,6 +118,46 @@ public sealed class InProcessDeadlinesTests : IDisposable
         Time.Advance(TwoSeconds);
 
         Assert.Equal(1, runs);
+    }
+
+    [Fact]
+    public void Add_WhenTheDeadlineHasAlreadyPassed_RunsItAtTheNextTick()
+    {
+        var runs = 0;
+        var expiry = Begin(OneSecond);
+        Time.Advance(TwoSeconds);
+
+        Add(expiry, () => runs++);
+
+        Assert.Equal(0, runs);
+
+        var oneTick = TimeSpan.FromTicks(1);
+        Time.Advance(oneTick);
+
+        Assert.Equal(1, runs);
+    }
+
+    [Fact]
+    public void Add_AfterDispose_NeverRunsTheDeadline()
+    {
+        var runs = 0;
+        var strictTime = new StrictTimerTimeProvider(Time);
+        var deadlines = new InProcessDeadlines(strictTime, Gate);
+        deadlines.Dispose();
+        var expiry = Begin(TwoSeconds);
+
+        var exception = Record.Exception(() =>
+        {
+            using var scope = Gate.EnterScope();
+
+            deadlines.Add(expiry, () => runs++);
+        });
+
+        Assert.Null(exception);
+
+        Time.Advance(ThreeSeconds);
+
+        Assert.Equal(0, runs);
     }
 
     [Fact]
@@ -197,4 +251,54 @@ public sealed class InProcessDeadlinesTests : IDisposable
     }
 
     #endregion
+
+    /// <summary>
+    /// A clock that shares the time of the one it wraps, and whose timers throw once they are disposed, as the
+    /// timers of the system clock do.
+    /// </summary>
+    private sealed class StrictTimerTimeProvider(TimeProvider inner) : TimeProvider
+    {
+        public override long TimestampFrequency => inner.TimestampFrequency;
+
+        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
+
+        public override long GetTimestamp() => inner.GetTimestamp();
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period
+        )
+        {
+            var timer = inner.CreateTimer(callback, state, dueTime, period);
+
+            return new StrictTimer(timer);
+        }
+    }
+
+    private sealed class StrictTimer(ITimer inner) : ITimer
+    {
+        private bool IsDisposed { get; set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+            return inner.Change(dueTime, period);
+        }
+
+        public void Dispose()
+        {
+            IsDisposed = true;
+            inner.Dispose();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            IsDisposed = true;
+
+            return inner.DisposeAsync();
+        }
+    }
 }

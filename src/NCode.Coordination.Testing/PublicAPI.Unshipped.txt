@@ -51,6 +51,7 @@ NCode.Coordination.Testing.ElectionContractTests.RenewAsync_WhenLeadershipHolds_
 NCode.Coordination.Testing.ElectionContractTests.RenewAsync_WhenLeadershipIsBoundToASession_ThrowsArgumentException() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.ResignAsync_WhenLeading_ReturnsTrueAndVacatesTheRole() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.ResignAsync_WhenNoLongerLeading_ReturnsFalse() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.ElectionContractTests.ResignAsync_WhenTheRoleIsVacant_ReturnsFalse() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.TryLeadAsync_AfterResign_GivesAGreaterTerm() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.TryLeadAsync_WhenAnotherLeads_ReturnsLed() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.ElectionContractTests.TryLeadAsync_WhenOptionsCarryAnUnknownExtension_ThrowsUnsupported() -> System.Threading.Tasks.Task!
@@ -70,6 +71,7 @@ NCode.Coordination.Testing.LeaseContractTests.ConcurrentRun_WhenClientsRace_Keep
 NCode.Coordination.Testing.LeaseContractTests.LeaseContractTests() -> void
 NCode.Coordination.Testing.LeaseContractTests.ReleaseAsync_WhenAnotherGrantHoldsTheResource_ReturnsFalseAndKeepsIt() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.ReleaseAsync_WhenGrantHolds_ReturnsTrueAndFreesTheResource() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.LeaseContractTests.ReleaseAsync_WhenTheResourceIsFree_ReturnsFalse() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.RenewAsync_WhenGrantEnded_ReturnsFalse() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.RenewAsync_WhenGrantHolds_ExtendsItFromTheRenewal() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.LeaseContractTests.RenewAsync_WhenGrantIsBoundToASession_ThrowsArgumentException() -> System.Threading.Tasks.Task!
@@ -216,6 +218,7 @@ NCode.Coordination.Testing.SemaphoreContractTests.TryAcquireAsync_WhenTheSameSes
 NCode.Coordination.Testing.SemaphoreContractTests.TryAcquireAsync_WhenTheSessionCloses_FreesItsSlot() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenAHolderReleases_Completes() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenASlotIsFree_CompletesAtOnce() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenNothingWasAcquired_CompletesAtOnce() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenTheSlotExpires_Completes() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SemaphoreContractTests.WaitForReleaseAsync_WhenTokenIsCanceled_ThrowsOperationCanceledException() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SequenceContractTests
@@ -268,6 +271,8 @@ NCode.Coordination.Testing.TransactionContractTests.ConcurrentRun_WhenClientsRac
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAbsentMeetsAnExpiredRecord_Holds() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAConditionFails_AppliesTheFailureWrites() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAConditionFailsWithoutFailureWrites_ChangesNothing() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenADeleteMeetsAnAbsentKeyBesideALiveRecord_KeepsTheLiveRecord() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenADeleteMeetsAnAbsentRecord_Succeeds() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAPutCarriesATimeToLive_ExpiresTheRecord() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAPutIsBoundToALiveSession_EndsTheRecordWithTheSession() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenEveryConditionHolds_AppliesTheSuccessWrites() -> System.Threading.Tasks.Task!
@@ -276,10 +281,12 @@ NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenKeysSpanPar
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenKeysSpanPartitionsAndOnlyAtomicityWithinPartitionIsDeclared_ThrowsUnsupported() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenNoConditionIsGiven_Succeeds() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenOptionsCarryAnUnknownExtension_ThrowsUnsupported() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenRevisionEqualsMeetsADeletedRecord_Fails() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenTheAppliedBranchBindsToAnEndedSession_ReturnsSessionEnded() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenTokenIsCanceled_ThrowsOperationCanceledException() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenValueEqualsDiffers_Fails() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenValueEqualsHolds_Succeeds() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenValueEqualsMeetsADeletedRecord_Fails() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.TransactionContractTests() -> void
 static NCode.Coordination.Testing.ProviderContractTests.BeforeExpiry.get -> System.TimeSpan
 static NCode.Coordination.Testing.ProviderContractTests.CreateUniqueKeyspace() -> NCode.Coordination.Keyspace!

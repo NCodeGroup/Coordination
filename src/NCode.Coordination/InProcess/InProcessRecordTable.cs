@@ -311,17 +311,14 @@ internal class InProcessRecordTable : IDisposable
     }
 
     /// <summary>
-    /// Removes a watch.
+    /// Removes a watch that <see cref="AddWatcher"/> added.
     /// </summary>
     /// <param name="watcher">The watch to remove.</param>
     public void RemoveWatcher(InProcessRecordWatcher watcher)
     {
         ArgumentNullException.ThrowIfNull(watcher);
 
-        if (!Watchers.TryGetValue(watcher.Keyspace, out var watchers))
-        {
-            return;
-        }
+        var watchers = Watchers[watcher.Keyspace];
 
         watchers.Remove(watcher);
         if (watchers.Count == 0)

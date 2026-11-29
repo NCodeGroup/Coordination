@@ -464,6 +464,21 @@ public abstract class LeaseContractTests : ProviderContractTests
         Assert.Equal(LeaseAcquireStatus.Held, result.Status);
     }
 
+    /// <summary>
+    /// Checks that releasing a grant that was already released, while nobody holds the resource, returns false.
+    /// </summary>
+    [Fact]
+    public async Task ReleaseAsync_WhenTheResourceIsFree_ReturnsFalse()
+    {
+        var resource = CreateKey("resource");
+        var grant = await AcquireAsync(resource, LongTimeToLive, TestCancellationToken);
+        await Leases.ReleaseAsync(grant, null, TestCancellationToken);
+
+        var released = await Leases.ReleaseAsync(grant, null, TestCancellationToken);
+
+        Assert.False(released);
+    }
+
     #endregion
 
     #region WaitForReleaseAsync Tests

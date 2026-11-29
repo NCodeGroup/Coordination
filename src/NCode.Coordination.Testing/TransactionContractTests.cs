@@ -186,6 +186,114 @@ public abstract class TransactionContractTests : ProviderContractTests
     }
 
     /// <summary>
+    /// Checks that a revision condition on a key whose record was deleted fails, even with the revision the record
+    /// had.
+    /// </summary>
+    [Fact]
+    public async Task ExecuteAsync_WhenRevisionEqualsMeetsADeletedRecord_Fails()
+    {
+        var key1 = CreateKey("k1");
+        var key2 = CreateKey("k2");
+        var one = "one"u8.ToArray();
+        var dos = "dos"u8.ToArray();
+        var revision1 = await ContractRecords.CreateAsync(
+            Records,
+            key1,
+            one,
+            TestCancellationToken
+        );
+        var deleted = await Records.CompareAndDeleteAsync(
+            key1,
+            revision1,
+            null,
+            TestCancellationToken
+        );
+        Assert.Equal(RecordDeleteStatus.Deleted, deleted);
+        var revisionEquals = RecordCondition.RevisionEquals(key1, revision1);
+        var putDos = Put(key2, dos);
+        var transaction = new RecordTransaction([revisionEquals], [putDos]);
+
+        var result = await Transactions.ExecuteAsync(transaction, null, TestCancellationToken);
+
+        Assert.False(result.Succeeded);
+        var actual = await ReadValueAsync(key2, TestCancellationToken);
+        Assert.Null(actual);
+    }
+
+    /// <summary>
+    /// Checks that a value condition on a key whose record was deleted fails, even with the value the record had.
+    /// </summary>
+    [Fact]
+    public async Task ExecuteAsync_WhenValueEqualsMeetsADeletedRecord_Fails()
+    {
+        var key1 = CreateKey("k1");
+        var key2 = CreateKey("k2");
+        var one = "one"u8.ToArray();
+        var dos = "dos"u8.ToArray();
+        var revision1 = await ContractRecords.CreateAsync(
+            Records,
+            key1,
+            one,
+            TestCancellationToken
+        );
+        var deleted = await Records.CompareAndDeleteAsync(
+            key1,
+            revision1,
+            null,
+            TestCancellationToken
+        );
+        Assert.Equal(RecordDeleteStatus.Deleted, deleted);
+        var valueEquals = RecordCondition.ValueEquals(key1, one);
+        var putDos = Put(key2, dos);
+        var transaction = new RecordTransaction([valueEquals], [putDos]);
+
+        var result = await Transactions.ExecuteAsync(transaction, null, TestCancellationToken);
+
+        Assert.False(result.Succeeded);
+        var actual = await ReadValueAsync(key2, TestCancellationToken);
+        Assert.Null(actual);
+    }
+
+    /// <summary>
+    /// Checks that a transaction that deletes a key no record was ever written to succeeds and leaves the key absent.
+    /// </summary>
+    [Fact]
+    public async Task ExecuteAsync_WhenADeleteMeetsAnAbsentRecord_Succeeds()
+    {
+        var key1 = CreateKey("k1");
+        var deleteKey1 = RecordWrite.Delete(key1);
+        var transaction = new RecordTransaction([], [deleteKey1]);
+
+        var result = await Transactions.ExecuteAsync(transaction, null, TestCancellationToken);
+
+        Assert.True(result.Succeeded);
+        var actual = await ReadValueAsync(key1, TestCancellationToken);
+        Assert.Null(actual);
+    }
+
+    /// <summary>
+    /// Checks that a transaction that deletes an absent key leaves the keyspace's other records as they were.
+    /// </summary>
+    [Fact]
+    public async Task ExecuteAsync_WhenADeleteMeetsAnAbsentKeyBesideALiveRecord_KeepsTheLiveRecord()
+    {
+        var key1 = CreateKey("k1");
+        var key2 = CreateKey("k2");
+        var dos = "dos"u8.ToArray();
+        await ContractRecords.CreateAsync(Records, key2, dos, TestCancellationToken);
+        var deleteKey1 = RecordWrite.Delete(key1);
+        var transaction = new RecordTransaction([], [deleteKey1]);
+
+        var result = await Transactions.ExecuteAsync(transaction, null, TestCancellationToken);
+
+        Assert.True(result.Succeeded);
+        var actual1 = await ReadValueAsync(key1, TestCancellationToken);
+        Assert.Null(actual1);
+        var actual2 = await ReadValueAsync(key2, TestCancellationToken);
+        Assert.Equal(dos, actual2);
+    }
+
+    /// <summary>
     /// Checks that a transaction without conditions succeeds and applies its success writes.
     /// </summary>
     [Fact]
