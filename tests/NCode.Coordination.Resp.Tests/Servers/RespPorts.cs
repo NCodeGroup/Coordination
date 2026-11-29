@@ -104,4 +104,59 @@ internal static class RespPorts
             failures
         );
     }
+
+    /// <summary>
+    /// Starts a stopped server again on the host ports it keeps, and again after each failed start until
+    /// <see cref="StartLimit"/> has passed: while the server is stopped, another process in Docker's network
+    /// namespace can take one of its ports for a while.
+    /// </summary>
+    /// <param name="start">The start of the stopped server.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>A task that completes when the server has started again.</returns>
+    /// <exception cref="AggregateException">Thrown when no try succeeded within the start limit; it holds each failure.</exception>
+    public static async ValueTask StartAgainAsync(
+        Func<CancellationToken, ValueTask> start,
+        CancellationToken cancellationToken
+    )
+    {
+        await StartAgainAsync(start, TimeProvider.System, cancellationToken);
+    }
+
+    /// <summary>
+    /// Starts a stopped server again on the host ports it keeps, and again after each failed start until
+    /// <see cref="StartLimit"/> has passed: while the server is stopped, another process in Docker's network
+    /// namespace can take one of its ports for a while.
+    /// </summary>
+    /// <param name="start">The start of the stopped server.</param>
+    /// <param name="timeProvider">The clock that measures the start limit.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>A task that completes when the server has started again.</returns>
+    /// <exception cref="AggregateException">Thrown when no try succeeded within the start limit; it holds each failure.</exception>
+    public static async ValueTask StartAgainAsync(
+        Func<CancellationToken, ValueTask> start,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken
+    )
+    {
+        var startedAt = timeProvider.GetTimestamp();
+        List<Exception> failures = [];
+        do
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await start(cancellationToken);
+                return;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failures.Add(exception);
+            }
+        } while (timeProvider.GetElapsedTime(startedAt) < StartLimit);
+
+        throw new AggregateException(
+            "The server did not start again on its host ports within the start limit.",
+            failures
+        );
+    }
 }

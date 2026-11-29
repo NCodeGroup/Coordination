@@ -106,6 +106,72 @@ public sealed class RespPortsTests
 
     #endregion
 
+    #region StartAgainAsync Tests
+
+    [Fact]
+    public async Task StartAgainAsync_WhenThePortIsHeldForTwoStarts_StartsAgainUntilItBinds()
+    {
+        const int refusals = 2;
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var attempts = 0;
+        Func<CancellationToken, ValueTask> start = _ =>
+        {
+            attempts++;
+            if (attempts > refusals)
+                return ValueTask.CompletedTask;
+
+            var failure = new InvalidOperationException("The port is already allocated.");
+            return ValueTask.FromException(failure);
+        };
+
+        await RespPorts.StartAgainAsync(start, cancellationToken);
+
+        Assert.Equal(refusals + 1, attempts);
+    }
+
+    [Fact]
+    public async Task StartAgainAsync_WhenEveryStartFailsUntilTheLimit_ThrowsAnAggregateOfEveryFailure()
+    {
+        var time = new FakeTimeProvider();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var attempts = 0;
+        Func<CancellationToken, ValueTask> start = _ =>
+        {
+            attempts++;
+            time.Advance(RespPorts.StartLimit / 2);
+            var failure = new InvalidOperationException($"The port is taken, try {attempts}.");
+            return ValueTask.FromException(failure);
+        };
+
+        var exception = await Assert.ThrowsAsync<AggregateException>(async () =>
+            await RespPorts.StartAgainAsync(start, time, cancellationToken)
+        );
+
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, exception.InnerExceptions.Count);
+    }
+
+    [Fact]
+    public async Task StartAgainAsync_WhenTheStartIsCancelled_DoesNotStartAgain()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var attempts = 0;
+        Func<CancellationToken, ValueTask> start = _ =>
+        {
+            attempts++;
+            var failure = new OperationCanceledException();
+            return ValueTask.FromException(failure);
+        };
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            await RespPorts.StartAgainAsync(start, cancellationToken)
+        );
+
+        Assert.Equal(1, attempts);
+    }
+
+    #endregion
+
     #region Reserve Tests
 
     [Fact]

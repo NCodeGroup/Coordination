@@ -103,12 +103,16 @@ internal sealed class RespRestartableServer(IContainer container, int hostPort) 
         await Container.StopAsync(cancellationToken);
 
     /// <summary>
-    /// Starts the stopped server again on the same endpoint.
+    /// Starts the stopped server again on the same endpoint, trying again while another process holds its host
+    /// port, until <see cref="RespPorts.StartLimit"/> has passed.
     /// </summary>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>A task that completes when the server accepts connections.</returns>
     public async ValueTask StartAgainAsync(CancellationToken cancellationToken) =>
-        await Container.StartAsync(cancellationToken);
+        await RespPorts.StartAgainAsync(
+            async token => await Container.StartAsync(token),
+            cancellationToken
+        );
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync() => await Container.DisposeAsync();
