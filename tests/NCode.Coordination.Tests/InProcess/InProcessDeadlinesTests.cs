@@ -59,6 +59,20 @@ public sealed class InProcessDeadlinesTests : IDisposable
         return Deadlines.Add(expiry, expire);
     }
 
+    #region Constructor Tests
+
+    [Fact]
+    public void Constructor_WhenGateIsNull_ThrowsArgumentNullException()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new InProcessDeadlines(Time, null!)
+        );
+
+        Assert.Equal("gate", exception.ParamName);
+    }
+
+    #endregion
+
     #region RunDue Tests
 
     [Fact]
@@ -104,6 +118,35 @@ public sealed class InProcessDeadlinesTests : IDisposable
         Time.Advance(TwoSeconds);
 
         Assert.Equal(1, runs);
+    }
+
+    [Fact]
+    public void Add_WhenTheDeadlineHasAlreadyPassed_RunsItAtTheNextTick()
+    {
+        var runs = 0;
+        var expiry = Begin(OneSecond);
+        Time.Advance(TwoSeconds);
+
+        Add(expiry, () => runs++);
+
+        Assert.Equal(0, runs);
+
+        Time.Advance(TimeSpan.FromTicks(1));
+
+        Assert.Equal(1, runs);
+    }
+
+    [Fact]
+    public void Add_AfterDispose_NeverRunsTheDeadline()
+    {
+        var runs = 0;
+        Deadlines.Dispose();
+        var expiry = Begin(TwoSeconds);
+        Add(expiry, () => runs++);
+
+        Time.Advance(ThreeSeconds);
+
+        Assert.Equal(0, runs);
     }
 
     [Fact]
