@@ -255,6 +255,45 @@ public abstract class TransactionContractTests : ProviderContractTests
     }
 
     /// <summary>
+    /// Checks that a transaction that deletes a key no record was ever written to succeeds and leaves the key absent.
+    /// </summary>
+    [Fact]
+    public async Task ExecuteAsync_WhenADeleteMeetsAnAbsentRecord_Succeeds()
+    {
+        var key1 = CreateKey("k1");
+        var deleteKey1 = RecordWrite.Delete(key1);
+        var transaction = new RecordTransaction([], [deleteKey1]);
+
+        var result = await Transactions.ExecuteAsync(transaction, null, TestCancellationToken);
+
+        Assert.True(result.Succeeded);
+        var actual = await ReadValueAsync(key1, TestCancellationToken);
+        Assert.Null(actual);
+    }
+
+    /// <summary>
+    /// Checks that a transaction that deletes an absent key leaves the keyspace's other records as they were.
+    /// </summary>
+    [Fact]
+    public async Task ExecuteAsync_WhenADeleteMeetsAnAbsentKeyBesideALiveRecord_KeepsTheLiveRecord()
+    {
+        var key1 = CreateKey("k1");
+        var key2 = CreateKey("k2");
+        var dos = "dos"u8.ToArray();
+        await ContractRecords.CreateAsync(Records, key2, dos, TestCancellationToken);
+        var deleteKey1 = RecordWrite.Delete(key1);
+        var transaction = new RecordTransaction([], [deleteKey1]);
+
+        var result = await Transactions.ExecuteAsync(transaction, null, TestCancellationToken);
+
+        Assert.True(result.Succeeded);
+        var actual1 = await ReadValueAsync(key1, TestCancellationToken);
+        Assert.Null(actual1);
+        var actual2 = await ReadValueAsync(key2, TestCancellationToken);
+        Assert.Equal(dos, actual2);
+    }
+
+    /// <summary>
     /// Checks that a transaction without conditions succeeds and applies its success writes.
     /// </summary>
     [Fact]

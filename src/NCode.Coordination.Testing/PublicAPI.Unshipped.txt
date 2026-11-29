@@ -271,6 +271,8 @@ NCode.Coordination.Testing.TransactionContractTests.ConcurrentRun_WhenClientsRac
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAbsentMeetsAnExpiredRecord_Holds() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAConditionFails_AppliesTheFailureWrites() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAConditionFailsWithoutFailureWrites_ChangesNothing() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenADeleteMeetsAnAbsentKeyBesideALiveRecord_KeepsTheLiveRecord() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenADeleteMeetsAnAbsentRecord_Succeeds() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAPutCarriesATimeToLive_ExpiresTheRecord() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenAPutIsBoundToALiveSession_EndsTheRecordWithTheSession() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenEveryConditionHolds_AppliesTheSuccessWrites() -> System.Threading.Tasks.Task!
