@@ -11,7 +11,7 @@ package. A consumer resolves an interface, such as `ILeaseService`, from depende
 coordination with NCode.Coordination:
 
 ```csharp
-var leases = services.GetRequiredService<ILeaseService>();
+var leases = serviceProvider.GetRequiredService<ILeaseService>();
 var resource = new Keyspace("orders").CreateKey("invoice-run");
 var terms = LeaseTerms.ForTimeToLive(new TimeToLive(TimeSpan.FromSeconds(30)));
 var result = await leases.TryAcquireAsync(resource, terms, null, cancellationToken);
