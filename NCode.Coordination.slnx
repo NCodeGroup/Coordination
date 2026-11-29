@@ -8,6 +8,7 @@
     <Project Path="src/NCode.Coordination.Testing/NCode.Coordination.Testing.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/NCode.Coordination.Benchmarks/NCode.Coordination.Benchmarks.csproj" />
     <Project Path="benchmarks/NCode.Coordination.Resp.Benchmarks/NCode.Coordination.Resp.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/tests/">
