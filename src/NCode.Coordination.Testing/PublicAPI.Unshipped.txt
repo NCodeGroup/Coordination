@@ -279,10 +279,12 @@ NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenKeysSpanPar
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenKeysSpanPartitionsAndOnlyAtomicityWithinPartitionIsDeclared_ThrowsUnsupported() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenNoConditionIsGiven_Succeeds() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenOptionsCarryAnUnknownExtension_ThrowsUnsupported() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenRevisionEqualsMeetsADeletedRecord_Fails() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenTheAppliedBranchBindsToAnEndedSession_ReturnsSessionEnded() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenTokenIsCanceled_ThrowsOperationCanceledException() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenValueEqualsDiffers_Fails() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenValueEqualsHolds_Succeeds() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.TransactionContractTests.ExecuteAsync_WhenValueEqualsMeetsADeletedRecord_Fails() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.TransactionContractTests.TransactionContractTests() -> void
 static NCode.Coordination.Testing.ProviderContractTests.BeforeExpiry.get -> System.TimeSpan
 static NCode.Coordination.Testing.ProviderContractTests.CreateUniqueKeyspace() -> NCode.Coordination.Keyspace!
