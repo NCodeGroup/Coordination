@@ -1,6 +1,6 @@
 # 1044. A provider's benchmark is a load harness of its own, run on demand against servers in Docker
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1052)
 - **Date:** 2026-11-29
 - **Deciders:** NCode Group
 
