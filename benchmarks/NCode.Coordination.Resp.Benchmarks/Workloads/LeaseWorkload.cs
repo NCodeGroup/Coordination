@@ -46,12 +46,9 @@ internal sealed class LeaseWorkload : IWorkload
                     var session = sessions[worker]
                         ?? throw new InvalidOperationException("The worker has no session.");
 
-                    var result = await leases.TryAcquireAsync(
-                        keyspace.CreateKey("lease", (long)worker),
-                        LeaseTerms.ForSession(session.Id),
-                        null,
-                        ct
-                    );
+                    var resource = keyspace.CreateKey("lease", (long)worker);
+                    var terms = LeaseTerms.ForSession(session.Id);
+                    var result = await leases.TryAcquireAsync(resource, terms, null, ct);
 
                     if (!result.IsAcquired || result.Grant is not { } grant)
                     {

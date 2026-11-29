@@ -29,12 +29,8 @@ internal sealed class OccurrenceWorkload : IWorkload
             settings,
             async (worker, iteration, ct) =>
             {
-                var status = await occurrences.TryRecordAsync(
-                    keyspace.CreateKey("occurrence", (long)worker, iteration),
-                    timeToLive,
-                    null,
-                    ct
-                );
+                var key = keyspace.CreateKey("occurrence", (long)worker, iteration);
+                var status = await occurrences.TryRecordAsync(key, timeToLive, null, ct);
 
                 if (status == OccurrenceStatus.Duplicate)
                 {

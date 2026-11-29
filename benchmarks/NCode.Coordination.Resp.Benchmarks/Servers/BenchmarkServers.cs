@@ -25,6 +25,11 @@ internal sealed class BenchmarkServers : IAsyncDisposable
     /// </summary>
     private const ushort Port = 6379;
 
+    /// <summary>
+    /// Initializes the servers a run uses and the containers that were started for them.
+    /// </summary>
+    /// <param name="servers">The servers to run against, Valkey before Garnet.</param>
+    /// <param name="containers">The containers that were started, which <see cref="DisposeAsync"/> disposes.</param>
     private BenchmarkServers(
         ImmutableArray<BenchmarkServer> servers,
         ImmutableArray<IContainer> containers
@@ -39,6 +44,9 @@ internal sealed class BenchmarkServers : IAsyncDisposable
     /// </summary>
     public ImmutableArray<BenchmarkServer> Servers { get; }
 
+    /// <summary>
+    /// Gets the containers that this instance started, which it disposes.
+    /// </summary>
     private ImmutableArray<IContainer> Containers { get; }
 
     /// <summary>
@@ -106,12 +114,27 @@ internal sealed class BenchmarkServers : IAsyncDisposable
             throw;
         }
 
-        return new BenchmarkServers(servers.ToImmutable(), containers.ToImmutable());
+        var started = servers.ToImmutable();
+        var owned = containers.ToImmutable();
+        return new BenchmarkServers(started, owned);
     }
 
+    /// <summary>
+    /// Determines whether a run uses a server, which it does when the options select no server or name this one.
+    /// </summary>
+    /// <param name="options">The options that select the servers.</param>
+    /// <param name="name">The name of the server.</param>
+    /// <returns><see langword="true"/> when the run uses the server; otherwise, <see langword="false"/>.</returns>
     private static bool IsSelected(BenchmarkOptions options, string name) =>
         options.Servers.IsEmpty || options.Servers.Contains(name);
 
+    /// <summary>
+    /// Builds a container that runs a server's image, publishes its port to a random host port and waits until the server
+    /// accepts connections.
+    /// </summary>
+    /// <param name="image">The image of the server.</param>
+    /// <param name="command">The arguments to start the server with, or <see langword="null"/> for the image's own.</param>
+    /// <returns>The container, which is not started.</returns>
     private static IContainer CreateContainer(string image, IReadOnlyList<string>? command = null)
     {
         var waitStrategy = Wait.ForUnixContainer().UntilMessageIsLogged(ReadyMessage);
@@ -127,6 +150,11 @@ internal sealed class BenchmarkServers : IAsyncDisposable
         return builder.Build();
     }
 
+    /// <summary>
+    /// Gets the endpoint that reaches a started container's server from the host.
+    /// </summary>
+    /// <param name="container">The started container.</param>
+    /// <returns>The host name and the mapped port of the container, as <c>host:port</c>.</returns>
     private static string GetEndpoint(IContainer container) =>
         $"{container.Hostname}:{container.GetMappedPublicPort(Port)}";
 

@@ -11,9 +11,19 @@ namespace NCode.Coordination.Resp.Benchmarks.Workloads;
 /// </summary>
 internal sealed class RecordWatchWorkload : IWorkload
 {
-    private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// Gets how long the watcher may go without a delivery before the workload stops waiting for the rest.
+    /// </summary>
+    private static TimeSpan Quiet { get; } = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// Gets the longest the workload waits for deliveries after the load ends.
+    /// </summary>
+    private static TimeSpan Limit { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the value that every record carries.
+    /// </summary>
     private static ReadOnlyMemory<byte> Value { get; } = new byte[64];
 
     /// <inheritdoc />
@@ -29,13 +39,15 @@ internal sealed class RecordWatchWorkload : IWorkload
         var records = services.GetRequiredService<IRecordService>();
         var watches = services.GetRequiredService<IRecordWatchService>();
         var keyspace = WorkloadState.CreateKeyspace();
-        var lifetime = RecordLifetime.ForTimeToLive(WorkloadState.CreateTimeToLive(settings));
+        var timeToLive = WorkloadState.CreateTimeToLive(settings);
+        var lifetime = RecordLifetime.ForTimeToLive(timeToLive);
         var tally = new SubscriberTally();
 
         using var subscription = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
+        var prefix = keyspace.CreateKey("watched");
         await using var enumerator = watches
-            .WatchPrefixAsync(keyspace.CreateKey("watched"), null, null, subscription.Token)
+            .WatchPrefixAsync(prefix, null, null, subscription.Token)
             .GetAsyncEnumerator(subscription.Token);
 
         if (!await enumerator.MoveNextAsync())
@@ -49,8 +61,9 @@ internal sealed class RecordWatchWorkload : IWorkload
             var revisions = new Revision[settings.Concurrency];
             for (var worker = 0; worker < revisions.Length; worker++)
             {
+                var key = keyspace.CreateKey("watched", (long)worker);
                 var created = await records.CreateAsync(
-                    keyspace.CreateKey("watched", (long)worker),
+                    key,
                     Value,
                     lifetime,
                     null,
@@ -68,8 +81,9 @@ internal sealed class RecordWatchWorkload : IWorkload
                 settings,
                 async (worker, _, ct) =>
                 {
+                    var key = keyspace.CreateKey("watched", (long)worker);
                     var result = await records.CompareAndSwapAsync(
-                        keyspace.CreateKey("watched", (long)worker),
+                        key,
                         revisions[worker],
                         Value,
                         lifetime,
@@ -97,6 +111,13 @@ internal sealed class RecordWatchWorkload : IWorkload
         }
     }
 
+    /// <summary>
+    /// Reads the watch until it ends or is stopped, counting each written record and each resync in the tally.
+    /// </summary>
+    /// <param name="enumerator">The watch's enumerator, whose initial resync was already read.</param>
+    /// <param name="tally">The tally that counts what the watcher receives.</param>
+    /// <param name="stop">The token whose cancellation ends the read without an error.</param>
+    /// <returns>The task that completes when the read ends.</returns>
     private static async Task ReadAsync(
         IAsyncEnumerator<RecordChange> enumerator,
         SubscriberTally tally,

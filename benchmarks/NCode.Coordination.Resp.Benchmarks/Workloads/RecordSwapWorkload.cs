@@ -12,6 +12,9 @@ namespace NCode.Coordination.Resp.Benchmarks.Workloads;
 /// <param name="keyspacePerWorker">Whether each worker writes in a keyspace of its own, rather than one shared keyspace.</param>
 internal sealed class RecordSwapWorkload(bool keyspacePerWorker) : IWorkload
 {
+    /// <summary>
+    /// Gets the value that every record carries.
+    /// </summary>
     private static ReadOnlyMemory<byte> Value { get; } = new byte[64];
 
     /// <inheritdoc />
@@ -25,7 +28,8 @@ internal sealed class RecordSwapWorkload(bool keyspacePerWorker) : IWorkload
     )
     {
         var records = services.GetRequiredService<IRecordService>();
-        var lifetime = RecordLifetime.ForTimeToLive(WorkloadState.CreateTimeToLive(settings));
+        var timeToLive = WorkloadState.CreateTimeToLive(settings);
+        var lifetime = RecordLifetime.ForTimeToLive(timeToLive);
 
         var keyspaces = new Keyspace[settings.Concurrency];
         var shared = keyspacePerWorker ? null : WorkloadState.CreateKeyspace();
@@ -37,13 +41,8 @@ internal sealed class RecordSwapWorkload(bool keyspacePerWorker) : IWorkload
         var revisions = new Revision[keyspaces.Length];
         for (var worker = 0; worker < revisions.Length; worker++)
         {
-            var created = await records.CreateAsync(
-                keyspaces[worker].CreateKey("record", (long)worker),
-                Value,
-                lifetime,
-                null,
-                cancellationToken
-            );
+            var key = keyspaces[worker].CreateKey("record", (long)worker);
+            var created = await records.CreateAsync(key, Value, lifetime, null, cancellationToken);
 
             revisions[worker] = created.Revision
                 ?? throw new InvalidOperationException(
@@ -55,8 +54,9 @@ internal sealed class RecordSwapWorkload(bool keyspacePerWorker) : IWorkload
             settings,
             async (worker, _, ct) =>
             {
+                var key = keyspaces[worker].CreateKey("record", (long)worker);
                 var result = await records.CompareAndSwapAsync(
-                    keyspaces[worker].CreateKey("record", (long)worker),
+                    key,
                     revisions[worker],
                     Value,
                     lifetime,

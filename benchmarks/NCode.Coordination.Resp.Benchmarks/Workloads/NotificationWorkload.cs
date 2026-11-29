@@ -11,9 +11,19 @@ namespace NCode.Coordination.Resp.Benchmarks.Workloads;
 /// </summary>
 internal sealed class NotificationWorkload : IWorkload
 {
-    private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(500);
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+    /// <summary>
+    /// Gets how long the subscriber may go without a delivery before the workload stops waiting for the rest.
+    /// </summary>
+    private static TimeSpan Quiet { get; } = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// Gets the longest the workload waits for deliveries after the load ends.
+    /// </summary>
+    private static TimeSpan Limit { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the payload that every notification carries.
+    /// </summary>
     private static ReadOnlyMemory<byte> Payload { get; } = new byte[64];
 
     /// <inheritdoc />
@@ -65,6 +75,13 @@ internal sealed class NotificationWorkload : IWorkload
         }
     }
 
+    /// <summary>
+    /// Reads the subscription until it ends or is stopped, counting each delivery and each resync in the tally.
+    /// </summary>
+    /// <param name="enumerator">The subscription's enumerator, whose initial resync was already read.</param>
+    /// <param name="tally">The tally that counts what the subscriber receives.</param>
+    /// <param name="stop">The token whose cancellation ends the read without an error.</param>
+    /// <returns>The task that completes when the read ends.</returns>
     private static async Task ReadAsync(
         IAsyncEnumerator<Notification> enumerator,
         SubscriberTally tally,
