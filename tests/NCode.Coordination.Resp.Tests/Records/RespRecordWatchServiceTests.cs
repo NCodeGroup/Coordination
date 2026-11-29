@@ -311,7 +311,9 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         Assert.True(createdB.IsWritten);
         Assert.True(createdC.IsWritten);
         Assert.True(createdD.IsWritten);
-        Assert.EndsWith($"w{RespKeys.Name(d)}", last);
+        var name = RespKeys.Name(d);
+        var expectedLine = $"w{name}";
+        Assert.EndsWith(expectedLine, last);
         RecordChange[] changes = [first, second, third, fourth];
         CoordinationKey[] keys = [a, b, c, d];
         Revision[] revisions =

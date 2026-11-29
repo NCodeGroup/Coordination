@@ -46,19 +46,26 @@ public sealed class RespWatchBatchTests
         var a = CreateKey("a");
         var b = CreateKey("b");
 
-        batch.Add(CreateItem(5, Write(a), Delete(b)));
-        batch.Add(CreateItem(6, Write(b)));
+        var writeA = Write(a);
+        var deleteB = Delete(b);
+        var writeB = Write(b);
+        var first = CreateItem(5, writeA, deleteB);
+        var second = CreateItem(6, writeB);
+        var revision5 = new Revision(5);
+        var revision6 = new Revision(6);
+        RespWatchChange[] expected =
+        [
+            new RespWatchChange('w', a, revision5),
+            new RespWatchChange('d', b, revision5),
+            new RespWatchChange('w', b, revision6),
+        ];
+
+        batch.Add(first);
+        batch.Add(second);
 
         Assert.Equal(2, batch.MessageCount);
         Assert.False(batch.InDoubt);
-        Assert.Equal(
-            [
-                new RespWatchChange('w', a, new Revision(5)),
-                new RespWatchChange('d', b, new Revision(5)),
-                new RespWatchChange('w', b, new Revision(6)),
-            ],
-            batch.Changes
-        );
+        Assert.Equal(expected, batch.Changes);
     }
 
     [Fact]
@@ -68,9 +75,16 @@ public sealed class RespWatchBatchTests
         var b = CreateKey("b");
         var batch = CreateBatch(a.Equals);
 
-        batch.Add(CreateItem(5, Write(a), Write(b), Delete(b)));
+        var writeA = Write(a);
+        var writeB = Write(b);
+        var deleteB = Delete(b);
+        var item = CreateItem(5, writeA, writeB, deleteB);
+        var revision = new Revision(5);
+        var expected = new RespWatchChange('w', a, revision);
 
-        Assert.Equal([new RespWatchChange('w', a, new Revision(5))], batch.Changes);
+        batch.Add(item);
+
+        Assert.Equal([expected], batch.Changes);
         Assert.Equal(1, batch.WrittenKeyCount);
         Assert.False(batch.InDoubt);
     }
@@ -81,9 +95,14 @@ public sealed class RespWatchBatchTests
         var batch = CreateBatch();
         var a = CreateKey("a");
 
-        batch.Add(CreateItem(5, "mgroup", Write(a)));
+        var writeA = Write(a);
+        var item = CreateItem(5, "mgroup", writeA);
+        var revision = new Revision(5);
+        var expected = new RespWatchChange('w', a, revision);
 
-        Assert.Equal([new RespWatchChange('w', a, new Revision(5))], batch.Changes);
+        batch.Add(item);
+
+        Assert.Equal([expected], batch.Changes);
         Assert.False(batch.InDoubt);
     }
 
@@ -105,10 +124,15 @@ public sealed class RespWatchBatchTests
         var batch = CreateBatch();
         var a = CreateKey("a");
 
-        batch.Add(CreateTextItem(5, $"5\nwx:ta\n{Write(a)}"));
+        var write = Write(a);
+        var item = CreateTextItem(5, $"5\nwx:ta\n{write}");
+        var revision = new Revision(5);
+        var expected = new RespWatchChange('w', a, revision);
+
+        batch.Add(item);
 
         Assert.True(batch.InDoubt);
-        Assert.Equal([new RespWatchChange('w', a, new Revision(5))], batch.Changes);
+        Assert.Equal([expected], batch.Changes);
     }
 
     [Fact]
@@ -132,8 +156,12 @@ public sealed class RespWatchBatchTests
         var batch = CreateBatch();
         var a = CreateKey("a");
 
-        batch.Add(CreateItem(5, Write(a)));
-        batch.Add(CreateItem(6, Write(a)));
+        var write = Write(a);
+        var first = CreateItem(5, write);
+        var second = CreateItem(6, write);
+
+        batch.Add(first);
+        batch.Add(second);
 
         Assert.Equal(1, batch.WrittenKeyCount);
         Assert.Equal(2, batch.Changes.Count);
@@ -150,10 +178,16 @@ public sealed class RespWatchBatchTests
         var a = CreateKey("a");
         var b = CreateKey("b");
         var c = CreateKey("c");
-        batch.Add(CreateItem(5, Write(b), Write(a)));
-        batch.Add(CreateItem(6, Write(c), Write(b)));
+        var writeA = Write(a);
+        var writeB = Write(b);
+        var writeC = Write(c);
+        var first = CreateItem(5, writeB, writeA);
+        var second = CreateItem(6, writeC, writeB);
+        batch.Add(first);
+        batch.Add(second);
+        var held = new RespHeldRecords();
 
-        var keys = batch.KeysToRead(new RespHeldRecords());
+        var keys = batch.KeysToRead(held);
 
         Assert.Equal([b, a, c], keys);
     }
@@ -164,9 +198,13 @@ public sealed class RespWatchBatchTests
         var batch = CreateBatch();
         var a = CreateKey("a");
         var b = CreateKey("b");
-        batch.Add(CreateItem(5, Delete(a), Write(b)));
+        var deleteA = Delete(a);
+        var writeB = Write(b);
+        var item = CreateItem(5, deleteA, writeB);
+        batch.Add(item);
+        var held = new RespHeldRecords();
 
-        var keys = batch.KeysToRead(new RespHeldRecords());
+        var keys = batch.KeysToRead(held);
 
         Assert.Equal([b], keys);
     }
@@ -177,10 +215,15 @@ public sealed class RespWatchBatchTests
         var batch = CreateBatch();
         var a = CreateKey("a");
         var b = CreateKey("b");
-        batch.Add(CreateItem(5, Write(a), Write(b)));
-        batch.Add(CreateItem(6, Write(a)));
+        var writeA = Write(a);
+        var writeB = Write(b);
+        var first = CreateItem(5, writeA, writeB);
+        var second = CreateItem(6, writeA);
+        batch.Add(first);
+        batch.Add(second);
         var held = new RespHeldRecords();
-        held.Hold(CreateRecord(a, 6));
+        var record = CreateRecord(a, 6);
+        held.Hold(record);
 
         var keys = batch.KeysToRead(held);
 
@@ -192,10 +235,14 @@ public sealed class RespWatchBatchTests
     {
         var batch = CreateBatch();
         var a = CreateKey("a");
-        batch.Add(CreateItem(5, Write(a)));
-        batch.Add(CreateItem(6, Write(a)));
+        var write = Write(a);
+        var first = CreateItem(5, write);
+        var second = CreateItem(6, write);
+        batch.Add(first);
+        batch.Add(second);
         var held = new RespHeldRecords();
-        held.Hold(CreateRecord(a, 5));
+        var record = CreateRecord(a, 5);
+        held.Hold(record);
 
         var keys = batch.KeysToRead(held);
 

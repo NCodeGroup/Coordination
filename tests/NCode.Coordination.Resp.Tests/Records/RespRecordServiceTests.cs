@@ -198,16 +198,18 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
         var a = keyspace.CreateKey("a");
         var b = keyspace.CreateKey("b");
         var c = keyspace.CreateKey("c");
+        var valueA = "a"u8.ToArray();
+        var valueC = "c"u8.ToArray();
         var createdA = await service.CreateAsync(
             a,
-            "a"u8.ToArray(),
+            valueA,
             RecordLifetime.Persistent,
             null,
             cancellationToken
         );
         var createdC = await service.CreateAsync(
             c,
-            "c"u8.ToArray(),
+            valueC,
             RecordLifetime.Persistent,
             null,
             cancellationToken
@@ -219,13 +221,15 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
 
         Assert.Equal(3, records.Count);
         var first = Assert.IsType<StoredRecord>(records[0]);
+        var actualA = first.Value.ToArray();
         Assert.Equal(a, first.Key);
-        Assert.Equal("a"u8.ToArray(), first.Value.ToArray());
+        Assert.Equal(valueA, actualA);
         Assert.Equal(createdA.Revision, first.Revision);
         Assert.Null(records[1]);
         var third = Assert.IsType<StoredRecord>(records[2]);
+        var actualC = third.Value.ToArray();
         Assert.Equal(c, third.Key);
-        Assert.Equal("c"u8.ToArray(), third.Value.ToArray());
+        Assert.Equal(valueC, actualC);
         Assert.Equal(createdC.Revision, third.Revision);
     }
 
