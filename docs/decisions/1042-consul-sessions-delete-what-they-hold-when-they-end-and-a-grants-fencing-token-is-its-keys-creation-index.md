@@ -1,4 +1,4 @@
-# 1041. Consul sessions delete what they hold when they end, and a grant's fencing token is its key's creation index
+# 1042. Consul sessions delete what they hold when they end, and a grant's fencing token is its key's creation index
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -14,9 +14,9 @@ Consul's fencing token as the key's `LockIndex`.
 [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)
 rule 5 lets a provider honor extensions of its own such as `consul.lock-delay`. The Consul provider's operations are
 requests and transactions
-([ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)),
+([ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)),
 and its keys are paths of escaped segments
-([ADR-1040](1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)).
+([ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)).
 It has to decide what a session is, what binds to it and what a fencing token is.
 
 The forces:
@@ -83,7 +83,7 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    a leader failover, so the time to live is a lower bound and the holder's own deadline decides when it stops
    (ADR-1018).
 3. **Binding.** Members, session-bound grants and session-bound records are keys the session locks, in a transaction
-   that starts with `check-session` on its marker, whose failure is session ended (ADR-1039 rule 2). When the session
+   that starts with `check-session` on its marker, whose failure is session ended (ADR-1040 rule 2). When the session
    ends, Consul deletes every key it holds, the marker included. A write that moves a key to another session, or to
    none, unlocks it from its old one in the same transaction, since a write without `acquire` keeps the lock.
 4. **Grants.** A lease, semaphore slot or leadership creates its key, and the key of an expired or ended grant is
@@ -92,7 +92,7 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    earlier grant of the resource even after a deletion. Renewals, and a leader's value, keep it. The owner token, 128
    random bits in base64url, sits in the grant's envelope, and renewal and release check it on a read before a write
    checked by index. A session-bound grant is locked by its session. One with a time to live holds a deadline
-   (ADR-1040 rule 6), so leases, semaphores and elections declare `expiry.caller-clock`, and sessions and membership
+   (ADR-1041 rule 6), so leases, semaphores and elections declare `expiry.caller-clock`, and sessions and membership
    declare `expiry.server-clock`. The token is not `LockIndex`: that counts one key's acquisitions, restarts when the
    delete behavior deletes the key, showed 0 after a write without `acquire`, and needs a Consul session for each
    grant. This replaces "Consul: the key's `LockIndex`" in ADR-1013 rule 3.
@@ -101,12 +101,12 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    its deadline passes on the waiter's clock.
 6. **Semaphores.** `_m/<resource>/_capacity/` holds the capacity, and each slot is `_m/<resource>/_<index>/`. An acquire
    reads both in one consistent recursive read of `_m/<resource>/_`, which no key below the resource's starts with
-   (ADR-1040 rule 1). A stored capacity that differs while a slot is live is a capacity conflict, a slot the session
+   (ADR-1041 rule 1). A stored capacity that differs while a slot is live is a capacity conflict, a slot the session
    holds is returned, all slots live is full, and otherwise the lowest free slot is created in a transaction that
    checks the capacity key's index. Each slot's `CreateIndex` is its fencing token.
 7. **Elections.** The key `_e/<role>/` holds the leader's value, up to 65,536 bytes, and the term is its `CreateIndex`.
    Resigning deletes the key with `delete-cas` after the owner check.
-8. **Membership.** A member is `_g/<group>/_/<node id>/`, its node id written as a text segment (ADR-1040 rule 2),
+8. **Membership.** A member is `_g/<group>/_/<node id>/`, its node id written as a text segment (ADR-1041 rule 2),
    locked by its session, and holds the node id, address and metadata. Joining checks the marker and that the key is
    absent or the session's own, and a key another live session holds is node id taken. A view is one consistent
    recursive read of `_g/<group>/_/`, at its `X-Consul-Index`.
@@ -139,13 +139,13 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
 - **A counter key per resource.** Rejected: it is one more key to write and contend on for every grant.
 - **The `release` behavior, with unlocked keys read as absent.** Rejected: every read filters them, and a sweep must
   find what an ended session left.
-- **A Consul session per grant, with a time to live.** Rejected for the reasons of ADR-1040: the shortest time to live
+- **A Consul session per grant, with a time to live.** Rejected for the reasons of ADR-1041: the shortest time to live
   is 10 seconds, an end may come up to twice late, and every grant would need a session request first.
 
 ## Consequences
 
 - A session's end deletes what it binds, and watches see it
-  ([ADR-1042](1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
+  ([ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
 - A session lives on the node of the agent the provider calls, so removing that node ends its sessions early, which
   fencing covers and the provider's readme says.
 - Consul's 15-second lock delay is off unless a host asks for it.
@@ -164,11 +164,11 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
 - [ADR-1028](1028-resp-ownership-state-lives-in-fixed-keys-per-keyspace-bound-to-sessions-through-one-index.md) and
   [ADR-1033](1033-postgresql-state-lives-in-tables-the-provider-migrates-shared-by-every-keyspace-with-each-keyspaces-revision-on-its-row.md),
   the RESP and PostgreSQL counterparts
-- [ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md),
+- [ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md),
   whose transactions check the marker,
-  [ADR-1040](1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
+  [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
   whose keys and deadlines these grants use, and
-  [ADR-1042](1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
+  [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
   whose watches report a session's end
 - Burrows, "The Chubby lock service for loosely-coupled distributed systems", OSDI 2006
 - `src/NCode.Coordination.Testing/ProviderContractTests.cs`: the 2-second time to live and the clock advances of 1 and 2

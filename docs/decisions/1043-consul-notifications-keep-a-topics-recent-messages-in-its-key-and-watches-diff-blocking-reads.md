@@ -1,4 +1,4 @@
-# 1042. Consul notifications keep a topic's recent messages in its key, and watches diff blocking reads
+# 1043. Consul notifications keep a topic's recent messages in its key, and watches diff blocking reads
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -23,14 +23,14 @@ Notifications and watches have to tell a subscriber when it may have missed some
 
 The Consul provider's earlier decisions constrain the answer. A write is a request, a transaction or a bounded loop of
 a read and a check-and-set
-([ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)).
+([ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)).
 A record's revision is its key's `ModifyIndex`, a watch's revision is a recursive read's `X-Consul-Index`, and a sweep
 deletes the keys past their deadline
-([ADR-1040](1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)).
+([ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)).
 A session's end deletes the keys it holds
-([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)).
+([ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)).
 The provider's blocking reads wait 50 seconds by default and use the default consistency mode
-([ADR-1038](1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
+([ADR-1039](1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
 rules 5 and 6).
 
 The forces:
@@ -67,10 +67,10 @@ backwards, and when a gap outruns what the topic keeps.**
 
 1. **Topics.** `_n/<topic>/` holds the last message's number and the most recent messages with their numbers: 16 by
    default and 1 to 64 in the options, at most 64 × 4,096 bytes of payload, under Consul's 512 KB. Publishing reads the
-   topic, appends the next number and drops the oldest message past the limit, under ADR-1039 rule 4. The key is never
+   topic, appends the next number and drops the oldest message past the limit, under ADR-1040 rule 4. The key is never
    deleted, so its numbers never start over.
 2. **Blocking reads.** Each instance runs one loop per watched key, prefix, group, role or topic, shared by its
-   subscribers, reading with `index` and the `wait` of ADR-1038 rule 6 in the default mode. The loop starts again at
+   subscribers, reading with `index` and the `wait` of ADR-1039 rule 6 in the default mode. The loop starts again at
    once after a change, and a token bucket with a burst of 2, refilled 4 times a second, bounds it when values churn.
 3. **Subscriptions.** A subscription reads the topic, emits a resync carrying the last sequence delivered, 0 at the
    start, and takes the topic's number as its cursor (ADR-1015 rule 6). Each answer delivers the kept messages after
@@ -81,7 +81,7 @@ backwards, and when a gap outruns what the topic keeps.**
    watch holds each key's `ModifyIndex`. Each answer with a greater index emits a written change for each key added or
    changed and a deletion for each key gone, all at that index, so the view equals the store at it. An equal index
    emits nothing; a lower one, or a failed request, rereads and resyncs. Each answer treats a key past its deadline on
-   the watcher's clock as absent, as every read does (ADR-1040 rule 6), so an expired key leaves the view as a deletion
+   the watcher's clock as absent, as every read does (ADR-1041 rule 6), so an expired key leaves the view as a deletion
    at the first answer after its deadline. A session's end and the sweep's removal of an expired key delete keys and
    raise the index, so they bring that answer: a session-bound key leaves the view when its session ends, and an
    expired key at most a sweep interval and a bucket past its deadline.
@@ -89,7 +89,7 @@ backwards, and when a gap outruns what the topic keeps.**
    members differ, possibly skipping some (ADR-1013 rule 2).
 6. **Election watches.** A role's watch emits its leader or none first, then each change of term or of presence, a
    leader past its deadline on the watcher's clock counting as none.
-7. **Session waits.** A wait on a session is a blocking read of its info (ADR-1041 rule 2).
+7. **Session waits.** A wait on a session is a blocking read of its info (ADR-1042 rule 2).
 8. **The periodic check.** Every blocking read answers within its wait and a sixteenth, and the subscriber compares the
    answer with what it holds, so a missed change is found within one wait, 50 seconds by default.
 9. **Declared delivery.** Notifications and record watches declare `delivery.at-most-once-with-gap-detection`: a gap
@@ -136,13 +136,13 @@ backwards, and when a gap outruns what the topic keeps.**
   [ADR-1029](1029-resp-watches-read-each-written-record-from-the-table-and-membership-events-name-their-group.md) and
   [ADR-1034](1034-postgresql-notifications-and-watches-are-numbered-in-the-writing-transaction-kept-in-a-bounded-log-and-woken-by-notify.md),
   the RESP and PostgreSQL counterparts
-- [ADR-1038](1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md),
+- [ADR-1039](1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md),
   whose blocking reads wait,
-  [ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md),
+  [ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md),
   whose check-and-set publishes,
-  [ADR-1040](1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
+  [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
   whose revisions and sweep watches report, and
-  [ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md),
+  [ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md),
   whose session ends watches report
 - `src/NCode.Coordination.Abstractions/Records/IRecordWatchService.cs`: when a stream resyncs and what its view equals,
   and `src/NCode.Coordination.Testing/Checking/NotificationDeliveryChecker.cs`: what the kit accepts

@@ -30,9 +30,9 @@ maintainers say whether it fits.
 - **etcd and Consul.** Providers that keep sessions, leases and watches linearizable across failover, tracked in the
   epics [#35](https://github.com/NCodeGroup/Coordination/issues/35) and
   [#77](https://github.com/NCodeGroup/Coordination/issues/77); the Consul provider is built on
-  [ADR-1037](docs/decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+  [ADR-1038](docs/decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
   to
-  [ADR-1042](docs/decisions/1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
+  [ADR-1043](docs/decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
   ([design](docs/designs/coordination.md#rollout-and-phases)).
 - **Supply chain.** Keep external inputs pinned and current
   ([ADR-0008](docs/decisions/project-template/0008-external-inputs-are-pinned-and-kept-current.md)),

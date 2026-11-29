@@ -1,4 +1,4 @@
-# 1040. Consul state lives in KV paths of escaped segments, revised by Consul's index and expired on the caller's clock
+# 1041. Consul state lives in KV paths of escaped segments, revised by Consul's index and expired on the caller's clock
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -7,7 +7,7 @@
 ## Context
 
 The Consul provider runs each operation as one request, one transaction or a bounded loop of a read and a check-and-set
-([ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)).
+([ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)).
 It has to decide where its state lives in Consul's key-value store, how a key becomes a path, where a revision comes
 from, and how a time to live is kept:
 
@@ -85,7 +85,7 @@ removed by a sweep.**
    which grows with every write in the datacenter. A listing's or a watch's revision is the recursive read's
    `X-Consul-Index`, which a deletion under the prefix raises too. An index that goes backwards, after a restored
    snapshot, a reaped deletion or an upgrade, makes a watch resync
-   ([ADR-1042](1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
+   ([ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
    Restoring a snapshot is outside every profile's declarations, since a revision read before it can name another write
    after it.
 5. **Listing.** Each page is one consistent recursive read of the prefix; its live records are ordered by the SHA-256
@@ -97,7 +97,7 @@ removed by a sweep.**
    a `delete-cas` in its transaction. The provider declares `expiry.caller-clock` for the primitives whose state takes a
    time to live, records, occurrences, sets, counters, leases, semaphores, elections and claims, and
    `expiry.server-clock` for sessions and membership, whose expiry Consul measures
-   ([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md));
+   ([ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md));
    sequences, record watches and notifications have no expiry and declare none. The contracts still take a duration
    (ADR-1008 rule 1); the deadline is the provider's own data, which Consul stores and never reads. A deadline counts
    from the send, so a write that takes long to apply lives that much less, which the caller's skew allowance covers
@@ -112,9 +112,9 @@ removed by a sweep.**
    transaction. An entry whose key is absent, or holds no deadline in the entry's bucket, such as a key deleted, cleared
    or rewritten before its deadline, is deleted alone, in a transaction whose `check-not-exists` or `check-index` finds
    the key as the sweep read it. A `delete-cas` that lost a race is ignored, so sweeps on several instances are
-   harmless. The sweep's deletion raises the index, so a watch reports an expiry no later than the sweep (ADR-1042).
+   harmless. The sweep's deletion raises the index, so a watch reports an expiry no later than the sweep (ADR-1043).
 8. **Session-bound keys.** A key bound to a session has no deadline: its session holds it, and Consul deletes it when
-   the session ends (ADR-1041).
+   the session ends (ADR-1042).
 
 ## Options considered
 
@@ -149,7 +149,7 @@ removed by a sweep.**
   read treats it as absent.
 - A writer's clock skew lengthens or shortens what it writes, which ADR-1008 rule 4's allowance covers.
 - Tests advance a `TimeProvider` and never wait for expiry, except for sessions
-  ([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)).
+  ([ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)).
 - Every instance sweeps every registered keyspace, so a large cluster turns the sweep off on most nodes.
 - You chose wrong if the sweep loads Consul at a consumer's scale. Then a record that replaces this one weighs a sweep
   claimed per keyspace.
@@ -164,11 +164,11 @@ removed by a sweep.**
   [ADR-1027](1027-resp-records-live-in-one-table-per-keyspace-indexed-by-digests-of-their-segments.md) and
   [ADR-1033](1033-postgresql-state-lives-in-tables-the-provider-migrates-shared-by-every-keyspace-with-each-keyspaces-revision-on-its-row.md),
   the RESP and PostgreSQL counterparts
-- [ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md),
+- [ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md),
   whose transactions write these keys,
-  [ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md),
+  [ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md),
   whose sessions hold keys, and
-  [ADR-1042](1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
+  [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
   whose watches read the index
 - `src/NCode.Coordination.Abstractions/Keys/`: the keyspace's and the key's limits
 - [Consul: KV store HTTP API](https://developer.hashicorp.com/consul/api-docs/kv), read 2026-11-29: the value size, the

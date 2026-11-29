@@ -175,7 +175,7 @@ The core depends on the `Microsoft.Extensions` abstractions and the .NET runtime
 The hosting package adds the `Microsoft.Extensions` options, logging and health checks packages.
 A provider depends on its protocol's client library, consumed as a permissively licensed package through its public API,
 or speaks a protocol the .NET runtime carries, as the Consul provider speaks HTTP
-([ADR-1038](../decisions/1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
+([ADR-1039](../decisions/1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
 
 ## Security Analysis
 
@@ -244,7 +244,7 @@ checked against etcd's and Consul's public API documentation while it is designe
 provider may ship in a prerelease before the first stable release, which carries it once its foundation has landed and
 never waits for it.
 [ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
-[ADR-1037](../decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+[ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
 
 ### D9. Expiry clock
 
@@ -429,37 +429,37 @@ its own, and goes on as before.
 
 The Consul provider's stories land as they are ready, and the first stable release carries the provider once its
 foundation has landed and never waits for it.
-[ADR-1037](../decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+[ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
 
 ### D37. Consul client
 
 The Consul provider speaks Consul's HTTP API through requests of its own over `HttpClient` and System.Text.Json, can
 use the host's `HttpClient`, and sends its ACL token in a header over TLS.
-[ADR-1038](../decisions/1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
+[ADR-1039](../decisions/1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
 
 ### D38. Consul operations
 
 An operation is one KV request, or one transaction whose checks guard its outcomes, repeated a bounded number of times
 when its writes depend on what it read; transactions are unsupported.
-[ADR-1039](../decisions/1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)
+[ADR-1040](../decisions/1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)
 
 ### D39. Consul keys and expiry
 
 Every key is a KV path of escaped, typed segments, a revision is Consul's modify index, and every time to live but a
 session's is a deadline on the caller's clock, removed by a sweep.
-[ADR-1040](../decisions/1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
+[ADR-1041](../decisions/1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
 
 ### D40. Consul ownership
 
 A session is a Consul session that deletes the keys it locks when it ends, and a grant creates its key, whose creation
 index is its fencing token.
-[ADR-1041](../decisions/1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)
+[ADR-1042](../decisions/1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)
 
 ### D41. Consul notifications
 
 A topic's key holds its number and recent messages, and subscriptions and watches diff blocking reads and resync on a
 gap, an index that goes backwards or a failed request.
-[ADR-1042](../decisions/1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
+[ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
 
 ## Open Questions
 
@@ -505,17 +505,17 @@ gap, an index that goes backwards or a failed request.
    failover. The etcd provider's stories are the sub-issues of
    [#35](https://github.com/NCodeGroup/Coordination/issues/35), and the Consul provider's are the sub-issues of
    [#77](https://github.com/NCodeGroup/Coordination/issues/77), built on six records: when it lands
-   ([ADR-1037](../decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),
+   ([ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),
    its client
-   ([ADR-1038](../decisions/1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)),
+   ([ADR-1039](../decisions/1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)),
    its operations
-   ([ADR-1039](../decisions/1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)),
+   ([ADR-1040](../decisions/1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)),
    its keys, revisions and expiry
-   ([ADR-1040](../decisions/1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)),
+   ([ADR-1041](../decisions/1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)),
    its ownership
-   ([ADR-1041](../decisions/1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
+   ([ADR-1042](../decisions/1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
    and its notifications and watches
-   ([ADR-1042](../decisions/1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
+   ([ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
    On the first consumer's hosting, at least three small Kubernetes nodes in one datacenter whose first limit is memory,
    an etcd cluster adds three members, nodes with room for them and storage with a low sync latency, measured before it
    is relied on. The etcd provider follows a consumer's need for a guarantee that holds across failover, and a

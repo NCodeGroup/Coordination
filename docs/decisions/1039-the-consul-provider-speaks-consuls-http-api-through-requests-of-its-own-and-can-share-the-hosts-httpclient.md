@@ -1,4 +1,4 @@
-# 1038. The Consul provider speaks Consul's HTTP API through requests of its own, and can share the host's HttpClient
+# 1039. The Consul provider speaks Consul's HTTP API through requests of its own, and can share the host's HttpClient
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -79,7 +79,7 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
    `/v1/status/leader` and `peers`, and `/v1/agent/version`.
 2. **The configurator.** `AddConsulProvider`, bound by the name `consul`
    ([ADR-1003](1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md) rule 3), takes an
-   address, an ACL token, an optional datacenter (`dc`), the key prefix (ADR-1040) and options, or a factory returning
+   address, an ACL token, an optional datacenter (`dc`), the key prefix (ADR-1041) and options, or a factory returning
    the host's `HttpClient`, which the provider never disposes. The token goes in `X-Consul-Token`, never in a URL. The
    address uses `https`, or `http` to a loopback host, unless the option `AllowUnencryptedHttp` allows plain HTTP for
    local development ([Design: Security Analysis](../designs/coordination.md#security-analysis)). A client the provider
@@ -95,7 +95,7 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
    - 403 is `access-denied`, 413 `limit-exceeded`, 400 `unsupported` and 429 `unavailable`, each known not applied.
    - 500, 503 and every other status are `unavailable`, unknown for a write, since the status alone doesn't say
      whether a write applied: 503 refused the writes the rate limiter dropped, and 500 an ended session's acquire.
-   - A 409 from `/v1/txn` is the outcome its failed checks name (ADR-1039 rule 3).
+   - A 409 from `/v1/txn` is the outcome its failed checks name (ADR-1040 rule 3).
    - A cancellation throws `OperationCanceledException`, unknown for a sent write (ADR-1011 rule 4).
    - A write whose outcome is unknown is never retried, and a test against a real server with injected faults proves
      each mapping.
@@ -109,8 +109,8 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
 7. **Profiles and the probe.** `ConsulCluster` declares `consistency.linearizable-across-failover` and
    `durability.durable` for three or more Raft peers, which commit every write on a quorum before answering;
    `ConsulSingleServer` declares `consistency.linearizable-until-failover` and `durability.durable` for one. Both
-   declare expiry per ADR-1040 rule 6, delivery per ADR-1042 rule 9, `atomicity.across-partitions` for counters
-   (ADR-1039 rule 7) and transactions unsupported. The probe (ADR-1003 rule 2) reads `/v1/agent/version` and refuses a
+   declare expiry per ADR-1041 rule 6, delivery per ADR-1043 rule 9, `atomicity.across-partitions` for counters
+   (ADR-1040 rule 7) and transactions unsupported. The probe (ADR-1003 rule 2) reads `/v1/agent/version` and refuses a
    version below 2.0, reads `/v1/status/leader` and refuses no leader, counts `/v1/status/peers` against the profile,
    writes and deletes a probe key under the prefix, and creates and destroys a session, so a token that lacks a
    permission fails the start. A dev-mode agent keeps state in memory; a host on one registers a profile of its own that
@@ -168,10 +168,10 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
   [ADR-1031](1031-the-postgresql-provider-speaks-through-npgsql-and-can-share-the-hosts-data-source.md), the RESP and
   PostgreSQL counterparts, and
   [ADR-1035](1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
-- [ADR-1040](1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
+- [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
   whose key prefix the configurator takes
-- [ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)
-  and [ADR-1042](1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
+- [ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)
+  and [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
   whose rules the failures, profiles and blocking reads cite
 - [Consul: KV store HTTP API](https://developer.hashicorp.com/consul/api-docs/kv), read 2026-11-29: value size, 404 for
   an absent key, `recurse`, the entry's indexes and `Flags`, `cas`, and the index of a recursive read

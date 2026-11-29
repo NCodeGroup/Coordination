@@ -1,4 +1,4 @@
-# 1037. The Consul provider may ship in a prerelease, and the first stable release never waits for it
+# 1038. The Consul provider may ship in a prerelease, and the first stable release never waits for it
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
