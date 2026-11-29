@@ -23,9 +23,10 @@ contracts ([D20](#d20-recipes)), the hosting that ties a node's session to its h
 and the RESP provider's client, atomic scripts, cluster slots, numbered notifications, largest count, record table,
 ownership state, subscriptions and proof ([D22](#d22-resp-client) to [D30](#d30-resp-proof)), the PostgreSQL
 provider's client, operations, tables and numbered notifications ([D31](#d31-postgresql-client) to
-[D34](#d34-postgresql-notifications)), and the Consul provider's landing, client, operations, keys and expiry,
-ownership, and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)), and the
-load harness each provider is benchmarked with ([D42](#d42-benchmarks)).
+[D34](#d34-postgresql-notifications)), the Consul provider's landing, client, operations, keys and expiry, ownership,
+and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)), the load harness each
+provider is benchmarked with ([D42](#d42-benchmarks)), and the etcd provider's landing, client, operations, keys and
+expiry, ownership, and notifications and watches ([D43](#d43-etcd-landing) to [D48](#d48-etcd-notifications)).
 
 ## Goals and Non-Goals
 
@@ -176,7 +177,9 @@ The core depends on the `Microsoft.Extensions` abstractions and the .NET runtime
 The hosting package adds the `Microsoft.Extensions` options, logging and health checks packages.
 A provider depends on its protocol's client library, consumed as a permissively licensed package through its public API,
 or speaks a protocol the .NET runtime carries, as the Consul provider speaks HTTP
-([ADR-1039](../decisions/1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
+([ADR-1039](../decisions/1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md))
+and the etcd provider speaks etcd's JSON gateway over HTTP
+([ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
 
 ## Security Analysis
 
@@ -240,12 +243,13 @@ Every provider passes one conformance kit that checks recorded histories against
 
 The first stable release carries every primitive and recipe of the design, implemented by the in-process, RESP and
 PostgreSQL providers and verified by the conformance kit, and is cut after NCode.Identity runs on prerelease packages.
-The etcd provider, further vendor profiles and the native server follow as additive minor releases, and each contract is
-checked against etcd's and Consul's public API documentation while it is designed, so both providers fit it. The Consul
-provider may ship in a prerelease before the first stable release, which carries it once its foundation has landed and
-never waits for it.
+Further vendor profiles and the native server follow as additive minor releases, and each contract is checked against
+etcd's and Consul's public API documentation while it is designed, so both providers fit it. The etcd and Consul
+providers may ship in a prerelease before the first stable release, which carries each once its foundation has landed
+and never waits for it.
 [ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
-[ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+[ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md),
+[ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
 
 ### D9. Expiry clock
 
@@ -471,13 +475,51 @@ errors, and a subscriber's deliveries and resyncs; it runs on demand, never in t
 records its results.
 [ADR-1044](../decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
 
+### D43. etcd landing
+
+The etcd provider's stories land as they are ready, and the first stable release carries the provider once its
+foundation has landed and never waits for it.
+[ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+
+### D44. etcd client
+
+The etcd provider speaks etcd's JSON gateway through requests of its own over `HttpClient` and System.Text.Json, can use
+the host's `HttpClient`, and authenticates as a user over TLS.
+[ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
+
+### D45. etcd operations
+
+An operation is one request, often one transaction whose compares guard its outcomes and whose failure branch reads why,
+repeated a bounded number of times when its writes depend on what it read, and no request exceeds the server's request
+limit.
+[ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)
+
+### D46. etcd keys and expiry
+
+Every key is an etcd key of escaped, typed segments, a revision is etcd's store revision, and a time to live is an etcd
+lease shared by writes within a reuse window.
+[ADR-1049](../decisions/1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)
+
+### D47. etcd ownership
+
+A session is an etcd lease that deletes the keys attached to it when it ends, and a grant creates its key, whose
+creation revision is its fencing token.
+[ADR-1050](../decisions/1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)
+
+### D48. etcd notifications
+
+A topic numbers its messages by its key's version, and subscriptions and watches stream etcd's watches, resuming from
+the last revision delivered and resyncing when it was compacted.
+[ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)
+
 ## Open Questions
 
 - **Q1.** How NCode.Identity consumes the packages while both repositories change together: prerelease packages from a
   feed, or a source dependency.
 - **Q2.** Whether the etcd provider takes a permissively licensed .NET client package or writes its own gRPC message
   definitions from the etcd API reference; copying etcd's own `.proto` files is ruled out, because they are another
-  project's files.
+  project's files. Decided: [D44](#d44-etcd-client),
+  [ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md).
 - **Q3.** Which capabilities beyond NCode.Identity's needs the first stable release carries, and which follow it.
   Decided: [D8](#d8-first-stable-release),
   [ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md).
@@ -513,7 +555,19 @@ records its results.
    repositories, so its epic is [NCodeGroup/planning#4](https://github.com/NCodeGroup/planning/issues/4).
 6. **etcd and Consul.** Providers whose servers keep sessions, leases and watches natively, linearizable across
    failover. The etcd provider's stories are the sub-issues of
-   [#35](https://github.com/NCodeGroup/Coordination/issues/35), and the Consul provider's are the sub-issues of
+   [#35](https://github.com/NCodeGroup/Coordination/issues/35), built on six records: when it lands
+   ([ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),
+   its client
+   ([ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)),
+   its operations
+   ([ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)),
+   its keys, revisions and expiry
+   ([ADR-1049](../decisions/1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)),
+   its ownership
+   ([ADR-1050](../decisions/1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md))
+   and its notifications and watches
+   ([ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
+   The Consul provider's stories are the sub-issues of
    [#77](https://github.com/NCodeGroup/Coordination/issues/77), built on six records: when it lands
    ([ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),
    its client
@@ -528,9 +582,9 @@ records its results.
    ([ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
    On the first consumer's hosting, at least three small Kubernetes nodes in one datacenter whose first limit is memory,
    an etcd cluster adds three members, nodes with room for them and storage with a low sync latency, measured before it
-   is relied on. The etcd provider follows a consumer's need for a guarantee that holds across failover, and a
-   distributed SQL database that speaks PostgreSQL's protocol, through the PostgreSQL provider, is the alternative to
-   weigh then; the Consul provider lands as its stories do ([D8](#d8-first-stable-release)).
+   is relied on. Both providers land as their stories do ([D8](#d8-first-stable-release)), and a consumer that needs a
+   guarantee that holds across failover weighs an etcd cluster against a distributed SQL database that speaks
+   PostgreSQL's protocol, through the PostgreSQL provider.
 7. **Native server, if needed.** A coordination server of the product's own, built from the published consensus
    literature, only for a need no provider meets.
 

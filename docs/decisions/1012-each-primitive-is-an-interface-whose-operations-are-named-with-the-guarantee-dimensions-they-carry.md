@@ -1,6 +1,6 @@
 # 1012. Each primitive is an interface whose operations are named with the guarantee dimensions they carry
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1048)
 - **Date:** 2026-11-25
 - **Deciders:** NCode Group
 
