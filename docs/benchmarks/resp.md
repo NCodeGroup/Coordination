@@ -42,20 +42,20 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 
 | Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| valkey | occurrence | 21,192 | 1.02 | 3.01 | 6.68 | 31.73 | 0 | - | - |
-| valkey | record-swap | 8,954 | 2.62 | 6.86 | 18.96 | 39.14 | 0 | - | - |
-| valkey | record-swap-spread | 10,043 | 2.12 | 6.66 | 14.41 | 37.01 | 0 | - | - |
-| valkey | counter | 16,458 | 1.36 | 3.73 | 9.18 | 34.48 | 0 | - | - |
-| valkey | lease | 5,388 | 5.05 | 10.40 | 19.89 | 39.67 | 0 | - | - |
-| valkey | notification | 27,954 | 0.88 | 1.89 | 4.84 | 30.28 | 0 | 255,087 of 320,471 | 2 |
-| valkey | record-watch | 8,122 | 2.93 | 7.57 | 20.10 | 41.41 | 0 | 0 of 106,655 | 5 |
-| garnet | occurrence | 16,937 | 1.35 | 3.65 | 8.19 | 39.46 | 0 | - | - |
-| garnet | record-swap | 9,579 | 2.65 | 6.13 | 13.34 | 39.53 | 0 | - | - |
-| garnet | record-swap-spread | 11,199 | 2.08 | 5.45 | 12.60 | 36.36 | 0 | - | - |
-| garnet | counter | 19,215 | 1.17 | 3.21 | 7.03 | 22.12 | 0 | - | - |
-| garnet | lease | 5,668 | 4.73 | 10.06 | 18.08 | 39.42 | 0 | - | - |
-| garnet | notification | 17,131 | 1.39 | 3.27 | 7.03 | 67.33 | 0 | 181,290 of 211,525 | 2 |
-| garnet | record-watch | 6,099 | 4.29 | 9.31 | 22.81 | 50.86 | 0 | 33 of 73,734 | 3 |
+| valkey | occurrence | 53,859 | 0.58 | 0.65 | 0.82 | 31.61 | 0 | - | - |
+| valkey | record-swap | 27,053 | 1.17 | 1.50 | 1.94 | 23.61 | 0 | - | - |
+| valkey | record-swap-spread | 26,069 | 1.21 | 1.56 | 2.05 | 14.23 | 0 | - | - |
+| valkey | counter | 49,589 | 0.62 | 0.74 | 1.00 | 25.59 | 0 | - | - |
+| valkey | lease | 13,600 | 2.35 | 2.85 | 3.69 | 29.16 | 0 | - | - |
+| valkey | notification | 47,462 | 0.66 | 0.77 | 1.00 | 27.72 | 0 | 569,034 of 569,034 | 0 |
+| valkey | record-watch | 25,455 | 1.20 | 1.56 | 2.56 | 38.92 | 0 | 4,797 of 307,060 | 170 |
+| garnet | occurrence | 52,663 | 0.59 | 0.65 | 0.80 | 28.00 | 0 | - | - |
+| garnet | record-swap | 25,276 | 1.34 | 1.54 | 2.10 | 21.69 | 0 | - | - |
+| garnet | record-swap-spread | 25,604 | 1.32 | 1.52 | 2.08 | 28.99 | 0 | - | - |
+| garnet | counter | 46,612 | 0.67 | 0.75 | 0.91 | 45.98 | 0 | - | - |
+| garnet | lease | 13,164 | 2.51 | 2.90 | 3.70 | 19.38 | 0 | - | - |
+| garnet | notification | 37,952 | 0.83 | 0.94 | 1.19 | 28.94 | 0 | 456,820 of 456,820 | 0 |
+| garnet | record-watch | 16,075 | 1.95 | 2.54 | 3.63 | 15.44 | 0 | 3,316 of 194,817 | 106 |
 
 ### Subscribers with one caller
 
@@ -66,32 +66,30 @@ Concurrency 1, warm-up 2 s and 10 s measured per workload.
 
 | Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| valkey | notification | 1,613 | 0.61 | 0.66 | 0.75 | 6.27 | 0 | 18,024 of 19,234 | 2 |
-| valkey | record-watch | 1,414 | 0.69 | 0.77 | 0.93 | 6.56 | 0 | 2,840 of 16,940 | 2 |
-| garnet | notification | 1,484 | 0.66 | 0.73 | 0.84 | 7.43 | 0 | 17,035 of 17,956 | 2 |
-| garnet | record-watch | 1,347 | 0.72 | 0.83 | 1.26 | 7.38 | 0 | 1,432 of 16,076 | 2 |
+| valkey | notification | 1,641 | 0.56 | 0.62 | 1.75 | 13.13 | 0 | 19,859 of 19,859 | 0 |
+| valkey | record-watch | 1,590 | 0.62 | 0.67 | 0.74 | 4.19 | 0 | 10,316 of 18,952 | 0 |
+| garnet | notification | 1,613 | 0.61 | 0.66 | 0.72 | 4.32 | 0 | 19,276 of 19,276 | 0 |
+| garnet | record-watch | 1,510 | 0.65 | 0.71 | 0.81 | 5.82 | 0 | 12,431 of 18,072 | 0 |
 
 ## Reading
 
 - **One keyspace's load ([ADR-1024](../decisions/1024-the-resp-provider-keeps-each-keyspace-in-one-cluster-slot-with-its-revision-beside-it.md)).**
-  With 32 callers in one keyspace, `record-swap` runs at 8,954 operations a second on Valkey and 9,579 on Garnet;
-  `record-swap-spread`, with a keyspace per caller, runs at 10,043 and 11,199, and its p99 is 14.41 ms against 18.96 ms
-  on Valkey and 12.60 ms against 13.34 ms on Garnet. A consumer whose load on one keyspace nears the first figure
-  spreads it across keyspaces.
+  With 32 callers in one keyspace, `record-swap` runs at 27,053 operations a second on Valkey and 25,276 on Garnet;
+  `record-swap-spread`, with a keyspace per caller, runs at 26,069 and 25,604, and its p99 is 2.05 ms against 1.94 ms
+  on Valkey and 2.08 ms against 2.10 ms on Garnet. At this load one keyspace and a keyspace per caller run alike, so
+  the load doesn't reach what one keyspace holds; a consumer whose load on one keyspace nears the first figure spreads
+  it across keyspaces.
 - **Resyncs under load ([ADR-1025](../decisions/1025-resp-notifications-and-watches-are-numbered-in-the-writing-script-published-over-pubsub-and-resync-on-any-doubt.md)).**
-  One caller publishing about 1,500 to 1,600 messages a second has 18,024 of 19,234 delivered on Valkey and 17,035 of
-  17,956 on Garnet, with 2 resyncs on each. With 32 callers, at 27,954 and 17,131 messages a second, the subscriber has
-  255,087 of 320,471 delivered on Valkey and 181,290 of 211,525 on Garnet, again with 2 resyncs on each. The subscriber
-  falls behind the publishes, and the check that reads the topic's number every 5 seconds, with a second's grace,
-  resyncs it, which is what loses the messages not delivered. A topic published to faster than one subscriber reads
-  resyncs at about each check, a rate far above a settings topic's.
-- **A watch's deliveries ([ADR-1029](../decisions/1029-resp-watches-read-each-written-record-from-the-table-and-membership-events-name-their-group.md)).**
-  The watch delivers a write only when the record it reads still holds that write's revision, so a key written again
-  before the watch reads it goes undelivered until its writes pause. With one caller, which writes one key, 2,840 of
-  16,940 writes are delivered on Valkey and 1,432 of 16,076 on Garnet, with 2 resyncs on each. With 32 callers, 0 of
-  106,655 are delivered on Valkey, with 5 resyncs, and 33 of 73,734 on Garnet, with 3. A watched view stays stale for
-  as long as a key keeps changing faster than the watch reads it, which the watch needs a change to fix; this benchmark
-  is rerun after it.
+  One caller publishing about 1,600 messages a second has 19,859 of 19,859 delivered on Valkey and 19,276 of 19,276 on
+  Garnet, with no resync on either. With 32 callers, at 47,462 and 37,952 messages a second, the subscriber has
+  569,034 of 569,034 delivered on Valkey and 456,820 of 456,820 on Garnet, again with no resync. A subscription goes
+  on handling messages through a check's grace, so it resyncs only when the messages it is waiting for don't arrive
+  within the grace.
+- **A watch's deliveries ([ADR-1029](../decisions/1029-resp-watches-read-each-written-record-from-the-table-and-membership-events-name-their-group.md) and [ADR-1045](../decisions/1045-a-resp-record-watch-keeps-a-record-it-reads-ahead-and-delivers-it-at-its-own-revision.md)).**
+  The watch keeps a record it reads at a later revision than an event's and delivers it at its revision, so a busy key
+  reaches the subscriber once per read, not once per write. With one caller, which writes one key, 10,316 of 18,952
+  writes are delivered on Valkey and 12,431 of 18,072 on Garnet, with no resync. With 32 callers, 4,797 of 307,060 are
+  delivered on Valkey, with 170 resyncs, and 3,316 of 194,817 on Garnet, with 106.
 - **A keyspace's growth ([ADR-1027](../decisions/1027-resp-records-live-in-one-table-per-keyspace-indexed-by-digests-of-their-segments.md) and [ADR-1028](../decisions/1028-resp-ownership-state-lives-in-fixed-keys-per-keyspace-bound-to-sessions-through-one-index.md)).**
   Each run holds one record or session per caller, at most 32, so these numbers don't speak to a keyspace grown past
   what a script reads in bounded time.
