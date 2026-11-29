@@ -66,7 +66,8 @@ that read and transaction a bounded number of times. Expected outcomes come from
 Transactions are declared unsupported.**
 
 1. **One request when one does it.** Reading a record or a counter, listing records or a set's members, resetting a
-   counter, and renewing, closing or waiting on a session each take one request.
+   counter, and renewing or closing a session each take one request, and waiting on a session repeats one blocking read
+   of its info until it is gone (ADR-1041 rule 2).
 2. **One transaction otherwise.** A transaction places its checks first: `check-session` on the session's marker key
    ([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
    for any write that binds a key to a session, and `check-not-exists` or `check-index` for each key whose state it
