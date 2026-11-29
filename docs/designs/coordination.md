@@ -23,10 +23,10 @@ contracts ([D20](#d20-recipes)), the hosting that ties a node's session to its h
 and the RESP provider's client, atomic scripts, cluster slots, numbered notifications, largest count, record table,
 ownership state, subscriptions and proof ([D22](#d22-resp-client) to [D30](#d30-resp-proof)), the PostgreSQL
 provider's client, operations, tables and numbered notifications ([D31](#d31-postgresql-client) to
-[D34](#d34-postgresql-notifications)), the Consul provider's landing, client, operations, keys and expiry,
-ownership, and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)), and the
-etcd provider's landing, client, operations, keys and expiry, ownership, and notifications and watches
-([D43](#d43-etcd-landing) to [D48](#d48-etcd-notifications)).
+[D34](#d34-postgresql-notifications)), the Consul provider's landing, client, operations, keys and expiry, ownership,
+and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)), the load harness each
+provider is benchmarked with ([D42](#d42-benchmarks)), and the etcd provider's landing, client, operations, keys and
+expiry, ownership, and notifications and watches ([D43](#d43-etcd-landing) to [D48](#d48-etcd-notifications)).
 
 ## Goals and Non-Goals
 
@@ -466,6 +466,14 @@ index is its fencing token.
 A topic's key holds its number and recent messages, and subscriptions and watches diff blocking reads and resync on a
 gap, an index that goes backwards or a failed request.
 [ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
+
+### D42. Benchmarks
+
+Each provider has a benchmark of its own, a console project under `benchmarks/` that drives it through the composition
+with concurrent callers against servers in Docker and reports each workload's throughput, latency percentiles and
+errors, and a subscriber's deliveries and resyncs; it runs on demand, never in the gate, and `docs/benchmarks/`
+records its results.
+[ADR-1044](../decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
 
 ### D43. etcd landing
 
