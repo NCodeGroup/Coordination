@@ -72,6 +72,29 @@ public sealed class InProcessCounterServiceTests
     }
 
     [Fact]
+    public async Task IncrementBatchAsync_WhenAnIncrementIsNull_ThrowsArgumentException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = InProcessTesting.CreateTime();
+        var service = new InProcessCounterService(time);
+
+        var increment = new CounterIncrement(
+            InProcessTesting.Keyspace.CreateKey("first"),
+            1,
+            long.MaxValue,
+            ThirtySeconds
+        );
+        CounterIncrement[] increments = [increment, null!];
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await service.IncrementBatchAsync(increments, null, cancellationToken)
+        );
+
+        Assert.Equal("increments", exception.ParamName);
+        Assert.StartsWith("A batch holds no null increment.", exception.Message);
+    }
+
+    [Fact]
     public async Task IncrementBatchAsync_WhenACountWouldPassTheLargestCount_ChangesNoCounter()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
