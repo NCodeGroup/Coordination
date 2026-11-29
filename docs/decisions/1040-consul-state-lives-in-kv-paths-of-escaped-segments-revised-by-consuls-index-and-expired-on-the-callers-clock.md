@@ -106,13 +106,13 @@ removed by a sweep.**
    keyspace, whose value is the key's path: the bucket is the deadline in Unix seconds rounded up to a multiple of 10,
    the digest the base64url SHA-256 of the path. An instance's first such write in a keyspace also writes
    `<prefix>_x/<digest of the keyspace's path>/`, naming the keyspace. Every instance, every interval (5 seconds by
-   default, with a random jitter up to the interval, and turned off in the options), reads that registry, lists each
-   keyspace's due buckets with `keys` and `separator=/`, and deletes each key past its deadline with a `delete-cas` on
-   the index it read, with its entry, at most 64 operations per transaction. An entry whose key is absent, or holds no
-   deadline in the entry's bucket, such as a key deleted, cleared or rewritten before its deadline, is deleted alone,
-   in a transaction whose `check-not-exists` or `check-index` finds the key as the sweep read it. A `delete-cas` that
-   lost a race is ignored, so sweeps on several instances are harmless. The sweep's deletion raises the index, so a
-   watch reports an expiry no later than the sweep (ADR-1042).
+   default, the first sweep at a random point of the first interval so instances don't sweep in step, and turned off in
+   the options), reads that registry, lists each keyspace's due buckets with `keys` and `separator=/`, and deletes each
+   key past its deadline with a `delete-cas` on the index it read, with its entry, at most 64 operations per
+   transaction. An entry whose key is absent, or holds no deadline in the entry's bucket, such as a key deleted, cleared
+   or rewritten before its deadline, is deleted alone, in a transaction whose `check-not-exists` or `check-index` finds
+   the key as the sweep read it. A `delete-cas` that lost a race is ignored, so sweeps on several instances are
+   harmless. The sweep's deletion raises the index, so a watch reports an expiry no later than the sweep (ADR-1042).
 8. **Session-bound keys.** A key bound to a session has no deadline: its session holds it, and Consul deletes it when
    the session ends (ADR-1041).
 
