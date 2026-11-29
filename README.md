@@ -1,4 +1,23 @@
-# NCode.Coordination
+<!-- template:readme-header -->
+<p align="center">
+  <img src="NCodeGroup.png" alt="NCode Group" width="96" height="96">
+</p>
+
+<h1 align="center">NCode.Coordination</h1>
+
+<p align="center">
+  Coordination for the nodes of a cluster: sessions, leases, records, counters and notifications over interchangeable providers with declared guarantees.
+</p>
+
+<p align="center">
+  <a href="https://www.nuget.org/packages/NCode.Coordination/"><img alt="NuGet version" src="https://img.shields.io/nuget/v/NCode.Coordination?logo=nuget"></a>
+  <a href="https://www.nuget.org/packages/NCode.Coordination/"><img alt="NuGet downloads" src="https://img.shields.io/nuget/dt/NCode.Coordination?logo=nuget"></a>
+  <a href="https://github.com/NCodeGroup/Coordination/actions/workflows/ci.yml?query=branch%3Amain"><img alt="CI" src="https://github.com/NCodeGroup/Coordination/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://www.nuget.org/packages/NCode.Coordination#supportedframeworks-body-tab"><img alt="Target framework" src="https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FNCodeGroup%2FCoordination%2Fmain%2Fsrc%2FNCode.Coordination%2FNCode.Coordination.csproj&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4"></a>
+  <a href="LICENSE.txt"><img alt="License" src="https://img.shields.io/github/license/NCodeGroup/Coordination"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/NCodeGroup/Coordination"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/NCodeGroup/Coordination/badge"></a>
+</p>
+<!-- /template:readme-header -->
 
 Coordination for the nodes of a cluster, for .NET: who is alive, who owns what, what happened once, what changed, and
 how much was used. One programming model over interchangeable providers, each speaking a standard protocol, each
@@ -26,11 +45,135 @@ work, derived from no other project; [ORIGINALITY.md](ORIGINALITY.md) says how i
 
 Issues and discussion are welcome, and code is by invitation while the design settles, as [CONTRIBUTING.md](CONTRIBUTING.md) says.
 
-[//]: # "Badges: to show the CI status, add this line below, with the repository's owner and name:"
-[//]: # "[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)"
-[//]: # "Badges: to show the OpenSSF Scorecard, add this line below, with the repository's owner and name:"
-[//]: # "[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/OWNER/REPO/badge)](https://scorecard.dev/viewer/?uri=github.com/OWNER/REPO)"
-[//]: # "Badges: once the project is registered at bestpractices.dev, record its number as docs/best-practices-criteria.md says, then add the OpenSSF Best Practices badge that page shows."
+## Installation
+
+Add the package to a project:
+
+```shell
+dotnet add package NCode.Coordination
+```
+
+A cluster's nodes share a server through a provider: add NCode.Coordination.Resp for Valkey or Garnet, or
+NCode.Coordination.PostgreSql for PostgreSQL. Add NCode.Coordination.Hosting for a node that holds a session and joins
+its cluster's membership for as long as it runs.
+
+```shell
+dotnet add package NCode.Coordination.Resp
+dotnet add package NCode.Coordination.Hosting
+```
+
+## Quick start
+
+Compose coordination on a host with the in-process provider, which keeps every primitive in the process's memory, for
+one node or a test, and take a lease on a resource:
+
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using NCode.Coordination;
+
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddCoordination(coordination => coordination
+    .AddInProcessProvider()
+    .Bind(new ProviderBinding(InProcessCoordinationBuilderExtensions.ProviderName)));
+
+using var host = builder.Build();
+await host.StartAsync();
+
+var leases = host.Services.GetRequiredService<ILeaseService>();
+var resource = new Keyspace("orders").CreateKey("invoice-run");
+var terms = LeaseTerms.ForTimeToLive(new TimeToLive(TimeSpan.FromSeconds(30)));
+
+var result = await leases.TryAcquireAsync(resource, terms, null, CancellationToken.None);
+if (result.IsAcquired)
+{
+    // Send result.Grant.FencingToken with each write the work makes, so the store refuses a holder whose lease ended.
+    await leases.ReleaseAsync(result.Grant, null, CancellationToken.None);
+}
+
+await host.StopAsync();
+```
+
+The host's start checks every binding and requirement against what each provider declares, and fails with every
+problem listed before any hosted service starts.
+
+## Usage
+
+### Bind a provider
+
+A host binds each provider to every primitive it supports, to some of them, or to a keyspace and the keyspaces under
+it, and each key goes to the most specific binding:
+
+```csharp
+builder.Services.AddCoordination(coordination => coordination
+    .AddRespProvider(resp => resp.Configuration = "valkey.internal:6379,ssl=true,password=...")
+    .AddPostgreSqlProvider(postgresql => postgresql.ConnectionString =
+        "Host=db.internal;Database=app;Username=coordination;Password=...;SSL Mode=VerifyFull")
+    .Bind(new ProviderBinding(RespCoordinationBuilderExtensions.ProviderName))
+    .Bind(new ProviderBinding(PostgreSqlCoordinationBuilderExtensions.ProviderName)
+    {
+        Keyspace = new Keyspace("billing"),
+    }));
+```
+
+Each provider's readme says what it keeps and what its server needs:
+[NCode.Coordination.Resp](src/NCode.Coordination.Resp/README.md) and
+[NCode.Coordination.PostgreSql](src/NCode.Coordination.PostgreSql/README.md).
+
+### Require what a feature relies on
+
+A recipe names the primitives and guarantees it relies on. Require it, and the host's start fails when the binding
+can't keep them:
+
+```csharp
+builder.Services.AddCoordination(coordination => coordination
+    .AddRespProvider(resp => resp.Configuration = "valkey.internal:6379")
+    .Bind(new ProviderBinding(RespCoordinationBuilderExtensions.ProviderName))
+    .RequireRecipe(CoordinationRecipes.Lock, "invoicing"));
+```
+
+```csharp
+var locks = host.Services.GetRequiredService<ILockService>();
+var grant = await locks.AcquireAsync(resource, terms, null, cancellationToken);
+```
+
+`AcquireAsync` waits until the lock is free, and returns null once the session its terms bind it to has ended.
+`CoordinationRecipes` lists every recipe: locks, read-write locks, barriers, singletons, partition ownership,
+single-flight, fixed-window, sliding-window and token-bucket rate limiters, and cache invalidation.
+
+### Run a node
+
+NCode.Coordination.Hosting holds a session for the node's lifetime and joins its cluster's membership with it:
+
+```csharp
+builder.Services.AddCoordinationHosting(builder.Configuration.GetSection(CoordinationHostOptions.SectionName));
+builder.Services.AddCoordination(coordination => coordination
+    .AddRespProvider(resp => resp.Configuration = "valkey.internal:6379")
+    .Bind(new ProviderBinding(RespCoordinationBuilderExtensions.ProviderName))
+    .RequireHostSession());
+```
+
+```csharp
+var sessions = host.Services.GetRequiredService<IHostSessionService>();
+var session = await sessions.WaitForSessionAsync(cancellationToken);
+var terms = LeaseTerms.ForSession(session.Id);
+```
+
+The `Coordination:Host` section names the node's cluster and node id, and the host refuses to start with options that
+aren't valid. A lease bound to the session ends with it, when the node stops or loses its session.
+
+### Check a provider with the conformance kit
+
+NCode.Coordination.Testing holds a contract suite for each primitive. A provider's xUnit tests derive a sealed class from
+each suite and give it the provider, and, where they can, a way to advance its clock and to drop its connections:
+
+```csharp
+public sealed class ValkeyLeaseContractTests : LeaseContractTests
+{
+    protected override ValueTask<ConformanceTarget> CreateTargetAsync(CancellationToken cancellationToken) =>
+        ValueTask.FromResult(new ConformanceTarget(CreateProvider()));
+}
+```
 
 ## Development
 
