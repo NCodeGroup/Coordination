@@ -33,7 +33,7 @@ updates:
       default-days: 3
     ignore:
       # The PostgreSQL provider follows the Npgsql major version its hosts' EF Core provider depends on, on an LTS
-      # release, so a host can share its data source with it (ADR-1031 rule 1). #47 tracks the next LTS's line.
+      # release, so a host can share its data source with it (ADR-1031 rule 1). Issue #47 tracks the next LTS's line.
       - dependency-name: "Npgsql"
         update-types: ["version-update:semver-major"]
     groups:
