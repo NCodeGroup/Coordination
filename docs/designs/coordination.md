@@ -239,10 +239,10 @@ Every provider passes one conformance kit that checks recorded histories against
 
 The first stable release carries every primitive and recipe of the design, implemented by the in-process, RESP and
 PostgreSQL providers and verified by the conformance kit, and is cut after NCode.Identity runs on prerelease packages.
-The etcd provider, further vendor profiles and the native server follow as additive minor releases, and
-each contract is checked against etcd's and Consul's public API documentation while it is designed, so both providers
-fit it. The Consul provider may ship in a prerelease before it, and the first stable release carries it once its
-foundation has landed and never waits for it.
+The etcd provider, further vendor profiles and the native server follow as additive minor releases, and each contract is
+checked against etcd's and Consul's public API documentation while it is designed, so both providers fit it. The Consul
+provider may ship in a prerelease before the first stable release, which carries it once its foundation has landed and
+never waits for it.
 [ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
 [ADR-1037](../decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
 
@@ -516,11 +516,11 @@ gap, an index that goes backwards or a failed request.
    ([ADR-1041](../decisions/1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
    and its notifications and watches
    ([ADR-1042](../decisions/1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
-   On the first consumer's hosting, at least three small Kubernetes nodes in one datacenter whose first limit
-   is memory, an etcd cluster adds three members, nodes with room for them and storage with a low sync latency,
-   measured before it is relied on. The etcd provider follows a consumer's need for a guarantee that holds across
-   failover, and a distributed SQL database that speaks PostgreSQL's protocol, through the PostgreSQL provider, is the
-   alternative to weigh then; the Consul provider lands as its stories do ([D8](#d8-first-stable-release)).
+   On the first consumer's hosting, at least three small Kubernetes nodes in one datacenter whose first limit is memory,
+   an etcd cluster adds three members, nodes with room for them and storage with a low sync latency, measured before it
+   is relied on. The etcd provider follows a consumer's need for a guarantee that holds across failover, and a
+   distributed SQL database that speaks PostgreSQL's protocol, through the PostgreSQL provider, is the alternative to
+   weigh then; the Consul provider lands as its stories do ([D8](#d8-first-stable-release)).
 7. **Native server, if needed.** A coordination server of the product's own, built from the published consensus
    literature, only for a need no provider meets.
 
