@@ -7,6 +7,9 @@
     <Project Path="src/NCode.Coordination.Resp/NCode.Coordination.Resp.csproj" />
     <Project Path="src/NCode.Coordination.Testing/NCode.Coordination.Testing.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/NCode.Coordination.Resp.Benchmarks/NCode.Coordination.Resp.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NCode.Coordination.Abstractions.Tests/NCode.Coordination.Abstractions.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Tests/NCode.Coordination.Tests.csproj" />
@@ -14,5 +17,6 @@
     <Project Path="tests/NCode.Coordination.PostgreSql.Tests/NCode.Coordination.PostgreSql.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Resp.Tests/NCode.Coordination.Resp.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Testing.Tests/NCode.Coordination.Testing.Tests.csproj" />
+    <Project Path="tests/NCode.Coordination.Resp.Benchmarks.Tests/NCode.Coordination.Resp.Benchmarks.Tests.csproj" />
   </Folder>
 </Solution>

@@ -35,7 +35,20 @@ public sealed class RespRestartableServerTests
                 .Build()
         )
         {
-            await blocker.StartAsync(cancellationToken);
+            // The test's premise needs the freed port; another process holding it can't be released from here.
+            try
+            {
+                await blocker.StartAsync(cancellationToken);
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                var reason = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Another process took the freed port {hostPort} before the test's blocker could bind it: {exception.Message}"
+                );
+                Assert.Skip(reason);
+            }
+
             restarting = server.StartAgainAsync(cancellationToken).AsTask();
             var replaced = server.ContainerReplaced;
             await replaced.WaitAsync(RespPorts.StartLimit, cancellationToken);

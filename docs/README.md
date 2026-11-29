@@ -22,6 +22,9 @@ offers. Every document in `docs/` has a line here.
   request and answering a claim, which the maintainers post word for word.
 - [metrics.md](metrics.md): the metrics and traces catalog, every meter, instrument, attribute, activity source and
   span the project defines, which dashboards and alerts are built against.
+- [benchmarks/resp.md](benchmarks/resp.md): the RESP provider's throughput and latency under concurrent load on Valkey
+  and Garnet, from a run of its benchmark
+  ([ADR-1044](decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
 - [api-compatibility.md](api-compatibility.md): how the public API of the published packages evolves and is checked, and how the package validation baseline is kept.
 
 ## Rules

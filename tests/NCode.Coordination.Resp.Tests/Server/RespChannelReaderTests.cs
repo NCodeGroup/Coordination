@@ -358,6 +358,25 @@ public sealed class RespChannelReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_WhenMessagesArriveDuringTheGrace_DeliversThemWithoutWaitingForIt()
+    {
+        var seven = Number(7);
+        var nine = Number(9);
+        var (reader, signals, _) = Create(seven, nine);
+        await using var items = Open(reader);
+        await NextAsync(items);
+
+        await signals.Writer.WriteAsync(RespSignal.Check, TestContext.Current.CancellationToken);
+        await WriteAsync(signals, "8");
+        var first = await NextAsync(items);
+        await WriteAsync(signals, "9");
+        var second = await NextAsync(items);
+
+        AssertMessage(first, 8);
+        AssertMessage(second, 9);
+    }
+
+    [Fact]
     public async Task ReadAsync_WhenAConnectionFailed_ResyncsAtTheNextCheck()
     {
         var seven = Number(7);

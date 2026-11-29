@@ -29,7 +29,7 @@ internal sealed class RespChannelReader(
 ) : IAsyncDisposable
 {
     /// <summary>
-    /// Gets how long a check waits for the messages in flight when it finds the channel ahead.
+    /// Gets how long a check that finds the channel ahead goes on handling signals before it resyncs.
     /// </summary>
     public static TimeSpan Grace { get; } = TimeSpan.FromSeconds(1);
 
@@ -104,6 +104,11 @@ internal sealed class RespChannelReader(
     private long? Target { get; set; }
 
     /// <summary>
+    /// Gets or sets the timestamp, from the time provider, at which the pending grace began.
+    /// </summary>
+    private long GraceStarted { get; set; }
+
+    /// <summary>
     /// Marks the reader in doubt: the next check resyncs.
     /// </summary>
     public void MarkInDoubt() => InDoubt = true;
@@ -154,13 +159,19 @@ internal sealed class RespChannelReader(
     }
 
     /// <summary>
-    /// Handles the next signal, or ends a pending grace once every signal that arrived within it has been handled.
+    /// Handles the next signal. While a grace is pending it goes on handling signals, ends the grace when the messages
+    /// reach the number that the check found, and resyncs when the grace passes with nothing queued.
     /// </summary>
     /// <param name="cancellationToken">The token that ends the stream.</param>
     /// <returns>The item to yield, or null when there is none.</returns>
     private async ValueTask<RespChannelItem?> NextItemAsync(CancellationToken cancellationToken)
     {
-        if (Target is not { } target)
+        if (Target is { } target && Last >= target)
+        {
+            Target = null;
+        }
+
+        if (Target is null)
         {
             var signal = await Signals.ReadAsync(cancellationToken).ConfigureAwait(false);
             return await HandleAsync(signal, cancellationToken).ConfigureAwait(false);
@@ -171,14 +182,41 @@ internal sealed class RespChannelReader(
             return await HandleAsync(pending, cancellationToken).ConfigureAwait(false);
         }
 
-        // Every signal that arrived within the grace has been handled.
-        Target = null;
-        if (Last >= target)
+        var remaining = Grace - Time.GetElapsedTime(GraceStarted);
+        if (remaining > TimeSpan.Zero)
         {
+            await WaitForSignalAsync(remaining, cancellationToken).ConfigureAwait(false);
             return null;
         }
 
+        // Every signal that arrived within the grace has been handled.
+        Target = null;
         return await ResyncAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Waits until a signal is queued, the queue completes, or the time remaining in the grace passes.
+    /// </summary>
+    /// <param name="remaining">The time left in the grace.</param>
+    /// <param name="cancellationToken">The token that ends the stream.</param>
+    /// <returns>A task that completes when the wait ends.</returns>
+    private async ValueTask WaitForSignalAsync(
+        TimeSpan remaining,
+        CancellationToken cancellationToken
+    )
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var waiting = Signals.WaitToReadAsync(linked.Token).AsTask();
+        var elapsing = Task.Delay(remaining, Time, linked.Token);
+        await Task.WhenAny(waiting, elapsing).ConfigureAwait(false);
+        await linked.CancelAsync().ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (waiting.IsCompletedSuccessfully && !await waiting.ConfigureAwait(false))
+        {
+            // The queue completed: reading surfaces that as it does outside a grace.
+            await Signals.ReadAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -248,7 +286,7 @@ internal sealed class RespChannelReader(
 
     /// <summary>
     /// Handles a check: it reads the channel's number and resyncs when the reader is in doubt or the number went
-    /// backwards, or waits the grace when the number is ahead; a check during a pending grace is skipped.
+    /// backwards, or starts the grace when the number is ahead; a check during a pending grace is skipped.
     /// </summary>
     /// <param name="cancellationToken">The token that ends the stream.</param>
     /// <returns>The resync to yield, or null when there is none.</returns>
@@ -274,8 +312,8 @@ internal sealed class RespChannelReader(
 
         if (current > Last)
         {
-            await Task.Delay(Grace, Time, cancellationToken).ConfigureAwait(false);
             Target = current;
+            GraceStarted = Time.GetTimestamp();
         }
 
         return null;
