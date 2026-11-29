@@ -22,7 +22,10 @@ public sealed class InProcessRecordTableTests
             );
         }
 
-        var exception = Assert.Throws<InvalidOperationException>(() => table.Enter().Dispose());
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+        {
+            using var scope = table.Enter();
+        });
 
         Assert.Equal("The deadline failed.", exception.Message);
         Assert.False(table.Gate.IsHeldByCurrentThread);
