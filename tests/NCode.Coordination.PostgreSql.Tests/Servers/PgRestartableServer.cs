@@ -23,7 +23,7 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
     /// <summary>
     /// The port on which PostgreSQL listens inside its container, to which the host port is published.
     /// </summary>
-    private const ushort Port = 5432;
+    internal const ushort Port = 5432;
 
     /// <summary>
     /// The name of the superuser and of the database that the module creates.
@@ -67,18 +67,56 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
             container = CreateContainer(hostPort, volume);
             await container.StartAsync(cancellationToken);
         }
-        catch
+        catch (Exception failure)
         {
-            if (container is not null)
-            {
-                await container.DisposeAsync();
-            }
-
-            await volume.DisposeAsync();
+            await DisposeAfterFailedStartAsync(container, volume, failure);
             throw;
         }
 
         return new PgRestartableServer(container, volume, hostPort);
+    }
+
+    /// <summary>
+    /// Disposes what a failed start built, keeping the start's failure: a failed disposal is thrown together with it,
+    /// never in its place.
+    /// </summary>
+    /// <param name="container">The container that the failed start built, or <see langword="null"/> when it built none.</param>
+    /// <param name="volume">The volume that the failed start built.</param>
+    /// <param name="failure">The failure of the start.</param>
+    /// <returns>A task that completes when both have been disposed.</returns>
+    private static async ValueTask DisposeAfterFailedStartAsync(
+        IContainer? container,
+        IVolume volume,
+        Exception failure
+    )
+    {
+        List<Exception> cleanupFailures = [];
+
+        if (container is not null)
+        {
+            try
+            {
+                await container.DisposeAsync();
+            }
+            catch (Exception exception)
+            {
+                cleanupFailures.Add(exception);
+            }
+        }
+
+        try
+        {
+            await volume.DisposeAsync();
+        }
+        catch (Exception exception)
+        {
+            cleanupFailures.Add(exception);
+        }
+
+        if (cleanupFailures.Count > 0)
+        {
+            throw new AggregateException([failure, .. cleanupFailures]);
+        }
     }
 
     /// <summary>
@@ -97,10 +135,21 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
     }
 
     /// <summary>
-    /// Gets the container that runs the server, which a stop and a start keep, and which a failed start again
+    /// Gets or sets the container that runs the server, which a stop and a start keep, and which a failed start again
     /// replaces.
     /// </summary>
     private IContainer Container { get; set; } = container;
+
+    /// <summary>
+    /// Gets the source of <see cref="ContainerReplaced"/>.
+    /// </summary>
+    private TaskCompletionSource Replaced { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Gets a task that completes when a start again first replaces the server's container, after a start that failed.
+    /// </summary>
+    public Task ContainerReplaced => Replaced.Task;
 
     /// <summary>
     /// Gets the volume that holds the server's data directory, which a replacing container mounts again.
@@ -151,6 +200,7 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
     {
         if (LastStartFailed)
         {
+            Replaced.TrySetResult();
             await Container.DisposeAsync();
             Container = CreateContainer(HostPort, Volume);
         }

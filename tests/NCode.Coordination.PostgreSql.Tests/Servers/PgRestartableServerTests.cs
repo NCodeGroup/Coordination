@@ -50,7 +50,6 @@ public sealed class PgRestartableServerTests
     public async Task StartAgainAsync_WhenAnotherContainerHoldsThePort_StartsOnceItIsReleased()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var holdDuration = TimeSpan.FromSeconds(2);
         await using var server = await PgRestartableServer.StartAsync(cancellationToken);
         var endpoint = server.ConnectionString;
         var builder = new NpgsqlConnectionStringBuilder(endpoint);
@@ -62,20 +61,18 @@ public sealed class PgRestartableServerTests
         );
 
         await server.StopAsync(cancellationToken);
-        var blocker = new PostgreSqlBuilder(PgServers.Image19)
-            .WithPortBinding(hostPort, 5432)
-            .Build();
         Task restarting;
-        try
+        await using (
+            var blocker = new PostgreSqlBuilder(PgServers.Image19)
+                .WithPortBinding(hostPort, PgRestartableServer.Port)
+                .Build()
+        )
         {
             await blocker.StartAsync(cancellationToken);
             restarting = server.StartAgainAsync(cancellationToken).AsTask();
-            await Task.Delay(holdDuration, cancellationToken);
+            var replaced = server.ContainerReplaced;
+            await replaced.WaitAsync(PgPorts.StartLimit, cancellationToken);
             Assert.False(restarting.IsCompleted);
-        }
-        finally
-        {
-            await blocker.DisposeAsync();
         }
 
         await restarting;
