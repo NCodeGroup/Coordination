@@ -60,15 +60,20 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
     {
         var hostPort = ports[0];
         var volume = new VolumeBuilder().Build();
-        await volume.CreateAsync(cancellationToken);
-        var container = CreateContainer(hostPort, volume);
+        IContainer? container = null;
         try
         {
+            await volume.CreateAsync(cancellationToken);
+            container = CreateContainer(hostPort, volume);
             await container.StartAsync(cancellationToken);
         }
         catch
         {
-            await container.DisposeAsync();
+            if (container is not null)
+            {
+                await container.DisposeAsync();
+            }
+
             await volume.DisposeAsync();
             throw;
         }
@@ -167,7 +172,13 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        await Container.DisposeAsync();
-        await Volume.DisposeAsync();
+        try
+        {
+            await Container.DisposeAsync();
+        }
+        finally
+        {
+            await Volume.DisposeAsync();
+        }
     }
 }
