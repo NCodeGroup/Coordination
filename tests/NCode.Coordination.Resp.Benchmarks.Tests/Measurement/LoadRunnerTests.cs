@@ -8,10 +8,10 @@ namespace NCode.Coordination.Resp.Benchmarks.Tests.Measurement;
 
 public class LoadRunnerTests
 {
-    private static readonly TimeSpan Window = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan Window = TimeSpan.FromSeconds(1);
 
-    private static LoadSettings CreateSettings(int concurrency) =>
-        new(concurrency, TimeSpan.FromMilliseconds(50), Window);
+    private static LoadSettings CreateSettings(int concurrency, TimeSpan warmup) =>
+        new(concurrency, warmup, Window);
 
     #region RunAsync Tests
 
@@ -21,7 +21,7 @@ public class LoadRunnerTests
         var calls = 0L;
 
         var result = await LoadRunner.RunAsync(
-            CreateSettings(concurrency: 2),
+            CreateSettings(concurrency: 2, warmup: TimeSpan.FromMilliseconds(50)),
             async (_, _, cancellationToken) =>
             {
                 Interlocked.Increment(ref calls);
@@ -41,10 +41,10 @@ public class LoadRunnerTests
     public async Task RunAsync_CoordinationFailure_CountsAnError()
     {
         var result = await LoadRunner.RunAsync(
-            CreateSettings(concurrency: 2),
-            async (_, _, cancellationToken) =>
+            CreateSettings(concurrency: 2, warmup: TimeSpan.Zero),
+            async (_, _, _) =>
             {
-                await Task.Delay(1, cancellationToken);
+                await Task.Yield();
                 throw new CoordinationException(
                     CoordinationErrorCodes.Unavailable,
                     true,
@@ -63,10 +63,10 @@ public class LoadRunnerTests
     {
         await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await LoadRunner.RunAsync(
-                CreateSettings(concurrency: 2),
-                async (_, _, cancellationToken) =>
+                CreateSettings(concurrency: 2, warmup: TimeSpan.Zero),
+                async (_, _, _) =>
                 {
-                    await Task.Delay(1, cancellationToken);
+                    await Task.Yield();
                     throw new InvalidOperationException("The operation is broken.");
                 },
                 TestContext.Current.CancellationToken
@@ -80,7 +80,7 @@ public class LoadRunnerTests
         var seen = new ConcurrentDictionary<int, byte>();
 
         await LoadRunner.RunAsync(
-            CreateSettings(concurrency: 3),
+            CreateSettings(concurrency: 3, warmup: TimeSpan.Zero),
             async (worker, _, cancellationToken) =>
             {
                 seen[worker] = 0;
