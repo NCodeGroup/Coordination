@@ -248,6 +248,22 @@ public sealed class RespChannelReaderTests
     }
 
     [Fact]
+    public async Task ReadAsync_WhenAConnectionIsRestoredWithoutAFailure_DeliversTheNextMessage()
+    {
+        // Reads: the start, then the check the restore runs.
+        var seven = Number(7);
+        var (reader, signals, _) = Create(seven, seven);
+        await using var items = Open(reader);
+        await NextAsync(items);
+
+        await signals.Writer.WriteAsync(RespSignal.Restored, TestContext.Current.CancellationToken);
+        await WriteAsync(signals, "8\npayload");
+        var item = await NextAsync(items);
+
+        AssertMessage(item, 8);
+    }
+
+    [Fact]
     public async Task ReadAsync_WhenACheckFindsTheChannelAheadPastTheGrace_Resyncs()
     {
         var seven = Number(7);
