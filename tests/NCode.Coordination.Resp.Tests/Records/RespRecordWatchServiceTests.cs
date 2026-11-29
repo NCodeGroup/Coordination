@@ -33,7 +33,8 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
 
     private static (RespRecordService Records, RespRecordWatchService Watches) CreateServices(
         IConnectionMultiplexer multiplexer,
-        RespProfile profile
+        RespProfile profile,
+        Func<IRecordService, IRecordService>? decorate = null
     )
     {
         var connection = new RespConnection(_ => ValueTask.FromResult(multiplexer), owned: false);
@@ -49,12 +50,13 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
             NullLoggerFactory.Instance
         );
         var records = new RespRecordService(table);
+        var watched = decorate is null ? records : decorate(records);
 
         return (
             records,
             new RespRecordWatchService(
                 table,
-                records,
+                watched,
                 subscriptions,
                 NullLogger<RespRecordWatchService>.Instance
             )
@@ -101,6 +103,53 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         Assert.True(change.Revision > created.Revision);
     }
 
+    private static async Task AssertRecordReadAheadIsDeliveredAtItsEventAsync(
+        string endpoint,
+        RespProfile profile
+    )
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var multiplexer = await ConnectAsync(endpoint, cancellationToken);
+        var hour = TimeSpan.FromHours(1);
+        var timeToLive = new TimeToLive(hour);
+        var lifetime = RecordLifetime.ForTimeToLive(timeToLive);
+        const int rewrites = 3;
+        var (records, watches) = CreateServices(
+            multiplexer,
+            profile,
+            inner => new RewritingRecordService(inner, lifetime, rewrites)
+        );
+        var key = CreateKeyspace().CreateKey("a");
+        var created = await records.CreateAsync(
+            key,
+            "v0"u8.ToArray(),
+            lifetime,
+            null,
+            cancellationToken
+        );
+        Assert.True(created.IsWritten);
+        Assert.NotNull(created.Revision);
+        var stream = watches.WatchKeyAsync(key, null, null, cancellationToken);
+        await using var enumerator = stream.GetAsyncEnumerator(cancellationToken);
+        var start = await NextAsync(enumerator, cancellationToken);
+        Assert.Equal(RecordChangeKind.Resync, start.Kind);
+
+        var swapped = await records.CompareAndSwapAsync(
+            key,
+            created.Revision,
+            "v1"u8.ToArray(),
+            lifetime,
+            null,
+            cancellationToken
+        );
+        Assert.True(swapped.IsWritten);
+        var change = await NextAsync(enumerator, cancellationToken);
+
+        Assert.Equal(RecordChangeKind.Written, change.Kind);
+        Assert.NotNull(change.Record);
+        Assert.Equal("rewrite-1"u8.ToArray(), change.Record.Value.ToArray());
+    }
+
     #region WatchKeyAsync Tests
 
     [RespServerFact]
@@ -110,6 +159,14 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
     [RespServerFact]
     public Task WatchKeyAsync_Garnet_WhenTheRecordExpires_YieldsTheDeleteAtACheck() =>
         AssertExpiredRecordYieldsTheDeleteAtACheckAsync(servers.Garnet, RespProfiles.Garnet);
+
+    [RespServerFact]
+    public Task WatchKeyAsync_Valkey_WhenTheKeyIsWrittenAgainBeforeEachRead_DeliversTheRecordReadAhead() =>
+        AssertRecordReadAheadIsDeliveredAtItsEventAsync(servers.Valkey, RespProfiles.Valkey);
+
+    [RespServerFact]
+    public Task WatchKeyAsync_Garnet_WhenTheKeyIsWrittenAgainBeforeEachRead_DeliversTheRecordReadAhead() =>
+        AssertRecordReadAheadIsDeliveredAtItsEventAsync(servers.Garnet, RespProfiles.Garnet);
 
     #endregion
 

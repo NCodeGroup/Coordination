@@ -12,7 +12,8 @@ namespace NCode.Coordination.Resp.Records;
 /// <summary>
 /// The record watches of the RESP provider: each subscribes to its keyspace's watch channel, whose events carry the
 /// keyspace's revision and the records each change wrote or deleted, and reads a written record's value from the
-/// table. It keeps no history, so every watch starts with a resync.
+/// table. A record it reads at a later revision than its event's is kept until the watch reaches that revision's event
+/// (ADR-1045). It keeps no history, so every watch starts with a resync.
 /// </summary>
 /// <param name="table">The record table that reads the keyspace's revision.</param>
 /// <param name="records">The record service that reads a written record.</param>
@@ -124,7 +125,9 @@ internal class RespRecordWatchService(
     }
 
     /// <summary>
-    /// Streams the changes of a watch: a resync at the start and after each gap, then each covered change in order.
+    /// Streams the changes of a watch: a resync at the start and after each gap, then each covered change in order. A
+    /// record read at a later revision than its event's is kept until its own event, and then delivered without
+    /// another read.
     /// </summary>
     /// <param name="keyspace">The keyspace to watch.</param>
     /// <param name="matches">Tells whether the watch covers a record's key.</param>
@@ -147,11 +150,15 @@ internal class RespRecordWatchService(
 
         await using var disposal = reader.ConfigureAwait(false);
 
+        // Records read at a later revision than their event's, delivered when the watch reaches that revision (ADR-1045).
+        Dictionary<CoordinationKey, StoredRecord> ahead = [];
+
         await foreach (var item in reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
             var revision = new Revision(item.Number);
             if (item.IsResync)
             {
+                ahead.Clear();
                 yield return RecordChange.Resync(revision);
                 continue;
             }
@@ -181,10 +188,33 @@ internal class RespRecordWatchService(
                     continue;
                 }
 
+                var held = ahead.GetValueOrDefault(key);
                 if (line.Kind == 'd')
                 {
+                    if (held is not null && held.Revision <= revision)
+                    {
+                        ahead.Remove(key);
+                    }
+
                     yield return RecordChange.Deleted(key, revision);
                     continue;
+                }
+
+                if (held is not null)
+                {
+                    if (held.Revision == revision)
+                    {
+                        ahead.Remove(key);
+                        yield return RecordChange.Written(held);
+                        continue;
+                    }
+
+                    if (held.Revision > revision)
+                    {
+                        continue;
+                    }
+
+                    ahead.Remove(key);
                 }
 
                 var (read, record) = await TryReadAsync(key, cancellationToken)
@@ -196,6 +226,10 @@ internal class RespRecordWatchService(
                 else if (record is not null && record.Revision == revision)
                 {
                     yield return RecordChange.Written(record);
+                }
+                else if (record is not null && record.Revision > revision)
+                {
+                    ahead[key] = record;
                 }
             }
         }
