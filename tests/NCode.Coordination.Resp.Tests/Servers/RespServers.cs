@@ -114,6 +114,68 @@ public sealed class RespServers : IAsyncLifetime
         return [.. addresses];
     }
 
+    /// <summary>
+    /// Starts the three-node Valkey cluster in one container, each node on a host port published as itself.
+    /// </summary>
+    /// <param name="ports">The host ports of the nodes.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>The started container and the ports its nodes listen on.</returns>
+    private static async ValueTask<(
+        IContainer Container,
+        IReadOnlyList<int> Ports
+    )> StartValkeyClusterAsync(IReadOnlyList<int> ports, CancellationToken cancellationToken)
+    {
+        var script = ClusterScript(ports);
+        var waitStrategy = Wait.ForUnixContainer().UntilMessageIsLogged(ClusterReadyMessage);
+        var builder = new ContainerBuilder(ValkeyImage)
+            .WithEntrypoint("sh", "-c")
+            .WithCommand(script)
+            .WithWaitStrategy(waitStrategy);
+        foreach (var port in ports)
+        {
+            builder = builder.WithPortBinding(port, port);
+        }
+
+        var container = builder.Build();
+        try
+        {
+            await container.StartAsync(cancellationToken);
+        }
+        catch
+        {
+            await container.DisposeAsync();
+            throw;
+        }
+
+        return (container, ports);
+    }
+
+    /// <summary>
+    /// Starts the three-node Garnet cluster in one container and joins the nodes into a cluster.
+    /// </summary>
+    /// <param name="ports">The host ports of the nodes.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>The started container and the ports its nodes listen on.</returns>
+    private static async ValueTask<(
+        IContainer Container,
+        IReadOnlyList<int> Ports
+    )> StartGarnetClusterAsync(IReadOnlyList<int> ports, CancellationToken cancellationToken)
+    {
+        var container = RespGarnetCluster.CreateContainer(ports, []);
+        try
+        {
+            await container.StartAsync(cancellationToken);
+            await RespGarnetCluster.JoinAsync(ports, ClusterNodes, cancellationToken);
+        }
+        catch
+        {
+            await container.DisposeAsync();
+            throw;
+        }
+
+        return (container, ports);
+    }
+
     /// <summary>Gets the <c>host:port</c> of the Valkey server, empty until it is started.</summary>
     public string Valkey { get; private set; } = "";
 
@@ -161,32 +223,19 @@ public sealed class RespServers : IAsyncLifetime
         var garnet = CreateContainer(GarnetImage, GarnetCommand);
         var garnetWithoutLua = CreateContainer(GarnetImage);
 
-        var ports = RespPorts.Reserve(ClusterNodes);
-        var script = ClusterScript(ports);
-        var clusterWaitStrategy = Wait.ForUnixContainer().UntilMessageIsLogged(ClusterReadyMessage);
-        var clusterBuilder = new ContainerBuilder(ValkeyImage)
-            .WithEntrypoint("sh", "-c")
-            .WithCommand(script)
-            .WithWaitStrategy(clusterWaitStrategy);
-        foreach (var port in ports)
-        {
-            clusterBuilder = clusterBuilder.WithPortBinding(port, port);
-        }
-
-        var valkeyCluster = clusterBuilder.Build();
-        var garnetPorts = RespPorts.Reserve(ClusterNodes);
-        var garnetCluster = RespGarnetCluster.CreateContainer(garnetPorts, []);
         ValkeyContainer = valkey;
         GarnetContainer = garnet;
         GarnetWithoutLuaContainer = garnetWithoutLua;
-        ValkeyClusterContainer = valkeyCluster;
-        GarnetClusterContainer = garnetCluster;
 
         var startValkey = valkey.StartAsync(CancellationToken.None);
         var startGarnet = garnet.StartAsync(CancellationToken.None);
         var startGarnetWithoutLua = garnetWithoutLua.StartAsync(CancellationToken.None);
-        var startValkeyCluster = valkeyCluster.StartAsync(CancellationToken.None);
-        var startGarnetCluster = garnetCluster.StartAsync(CancellationToken.None);
+        var startValkeyCluster = RespPorts
+            .StartOnFreePortsAsync(ClusterNodes, StartValkeyClusterAsync, CancellationToken.None)
+            .AsTask();
+        var startGarnetCluster = RespPorts
+            .StartOnFreePortsAsync(ClusterNodes, StartGarnetClusterAsync, CancellationToken.None)
+            .AsTask();
         try
         {
             await Task.WhenAll(
@@ -196,20 +245,33 @@ public sealed class RespServers : IAsyncLifetime
                 startValkeyCluster,
                 startGarnetCluster
             );
-            await RespGarnetCluster.JoinAsync(garnetPorts, ClusterNodes, CancellationToken.None);
         }
         catch
         {
+            if (startValkeyCluster.IsCompletedSuccessfully)
+            {
+                ValkeyClusterContainer = (await startValkeyCluster).Container;
+            }
+
+            if (startGarnetCluster.IsCompletedSuccessfully)
+            {
+                GarnetClusterContainer = (await startGarnetCluster).Container;
+            }
+
             await DisposeAsync();
             throw;
         }
 
+        var valkeyCluster = await startValkeyCluster;
+        var garnetCluster = await startGarnetCluster;
+        ValkeyClusterContainer = valkeyCluster.Container;
+        GarnetClusterContainer = garnetCluster.Container;
+
         Valkey = GetEndpoint(valkey);
         Garnet = GetEndpoint(garnet);
         GarnetWithoutLua = GetEndpoint(garnetWithoutLua);
-        var addresses = GetClusterAddresses(ports);
-        ValkeyCluster = string.Join(",", addresses);
-        GarnetCluster = RespGarnetCluster.GetEndpoint(garnetPorts);
+        ValkeyCluster = string.Join(",", GetClusterAddresses(valkeyCluster.Ports));
+        GarnetCluster = RespGarnetCluster.GetEndpoint(garnetCluster.Ports);
     }
 
     /// <inheritdoc />
