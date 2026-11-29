@@ -80,7 +80,9 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
     /// Disposes what a failed start built, keeping the start's failure: a failed disposal is thrown together with it,
     /// never in its place.
     /// </summary>
-    /// <param name="container">The container that the failed start built, or <see langword="null"/> when it built none.</param>
+    /// <param name="container">
+    /// The container that the failed start built, or <see langword="null"/> when it built none.
+    /// </param>
     /// <param name="volume">The volume that the failed start built.</param>
     /// <param name="failure">The failure of the start.</param>
     /// <returns>A task that completes when both have been disposed.</returns>
