@@ -13,6 +13,9 @@
     <ProjectReference Include="../../src/NCode.Coordination.Resp/NCode.Coordination.Resp.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../../tests/NCode.Coordination.Resp.Tests/Servers/RespImages.cs" Link="Servers/RespImages.cs" />
+    <Compile
+      Include="../../tests/NCode.Coordination.Resp.Tests/Servers/RespImages.cs"
+      Link="Servers/RespImages.cs"
+    />
   </ItemGroup>
 </Project>
