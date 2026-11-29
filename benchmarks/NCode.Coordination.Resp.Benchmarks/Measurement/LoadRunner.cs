@@ -32,16 +32,14 @@ internal static class LoadRunner
     )
     {
         var measureFrom = Stopwatch.GetTimestamp() + ToTimestamp(settings.Warmup);
-        var measureUntil = measureFrom + ToTimestamp(settings.Duration);
+        var window = new MeasuredWindow(measureFrom, measureFrom + ToTimestamp(settings.Duration));
 
         var workers = new Task<(List<long> Latencies, long Errors)>[settings.Concurrency];
         for (var index = 0; index < workers.Length; index++)
         {
             var worker = index;
             workers[index] = Task.Run(
-                () =>
-                    RunWorkerAsync(worker, measureFrom, measureUntil, operation, cancellationToken)
-                        .AsTask(),
+                () => RunWorkerAsync(worker, window, operation, cancellationToken).AsTask(),
                 cancellationToken
             );
         }
@@ -65,15 +63,13 @@ internal static class LoadRunner
     /// Runs one worker's loop until the measured window ends.
     /// </summary>
     /// <param name="worker">The worker's index.</param>
-    /// <param name="measureFrom">The timestamp at which the measured window starts.</param>
-    /// <param name="measureUntil">The timestamp at which the measured window ends.</param>
+    /// <param name="window">The measured window, whose end stops the loop.</param>
     /// <param name="operation">The operation to call.</param>
     /// <param name="cancellationToken">The token that stops the run.</param>
     /// <returns>The latency of each measured call, in ticks, and the count of measured calls that failed.</returns>
     private static async ValueTask<(List<long> Latencies, long Errors)> RunWorkerAsync(
         int worker,
-        long measureFrom,
-        long measureUntil,
+        MeasuredWindow window,
         Func<int, long, CancellationToken, ValueTask> operation,
         CancellationToken cancellationToken
     )
@@ -82,7 +78,7 @@ internal static class LoadRunner
         var errors = 0L;
         var iteration = 0L;
 
-        while (Stopwatch.GetTimestamp() < measureUntil)
+        while (Stopwatch.GetTimestamp() < window.Until)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -100,7 +96,7 @@ internal static class LoadRunner
             iteration++;
             var end = Stopwatch.GetTimestamp();
 
-            if (begin < measureFrom || end > measureUntil)
+            if (!window.Contains(begin, end))
             {
                 continue;
             }

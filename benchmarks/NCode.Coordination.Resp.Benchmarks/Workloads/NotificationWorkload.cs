@@ -11,21 +11,6 @@ namespace NCode.Coordination.Resp.Benchmarks.Workloads;
 /// </summary>
 internal sealed class NotificationWorkload : IWorkload
 {
-    /// <summary>
-    /// Gets how long the subscriber may go without a delivery before the workload stops waiting for the rest.
-    /// </summary>
-    private static TimeSpan Quiet { get; } = TimeSpan.FromMilliseconds(500);
-
-    /// <summary>
-    /// Gets the longest the workload waits for deliveries after the load ends.
-    /// </summary>
-    private static TimeSpan Limit { get; } = TimeSpan.FromSeconds(5);
-
-    /// <summary>
-    /// Gets the payload that every notification carries.
-    /// </summary>
-    private static ReadOnlyMemory<byte> Payload { get; } = new byte[64];
-
     /// <inheritdoc />
     public string Name => "notification";
 
@@ -37,7 +22,8 @@ internal sealed class NotificationWorkload : IWorkload
     )
     {
         var notifications = services.GetRequiredService<INotificationService>();
-        var topic = WorkloadState.CreateKeyspace().CreateKey("topic");
+        var keyspace = WorkloadState.CreateKeyspace();
+        var topic = keyspace.CreateKey("topic");
         var tally = new SubscriberTally();
 
         using var subscription = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -58,13 +44,17 @@ internal sealed class NotificationWorkload : IWorkload
                 settings,
                 async (_, _, ct) =>
                 {
-                    await notifications.PublishAsync(topic, Payload, null, ct);
+                    await notifications.PublishAsync(topic, WorkloadState.Payload, null, ct);
                     tally.CountSent();
                 },
                 cancellationToken
             );
 
-            await tally.WaitForDeliveriesAsync(Quiet, Limit, cancellationToken);
+            await tally.WaitForDeliveriesAsync(
+                WorkloadState.DeliveryQuiet,
+                WorkloadState.DeliveryLimit,
+                cancellationToken
+            );
 
             return new WorkloadResult(load, tally.ToCounts());
         }
@@ -82,7 +72,7 @@ internal sealed class NotificationWorkload : IWorkload
     /// <param name="tally">The tally that counts what the subscriber receives.</param>
     /// <param name="stop">The token whose cancellation ends the read without an error.</param>
     /// <returns>The task that completes when the read ends.</returns>
-    private static async Task ReadAsync(
+    private static async ValueTask ReadAsync(
         IAsyncEnumerator<Notification> enumerator,
         SubscriberTally tally,
         CancellationToken stop

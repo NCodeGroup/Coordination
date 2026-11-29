@@ -12,11 +12,6 @@ namespace NCode.Coordination.Resp.Benchmarks.Workloads;
 /// <param name="keyspacePerWorker">Whether each worker writes in a keyspace of its own, rather than one shared keyspace.</param>
 internal sealed class RecordSwapWorkload(bool keyspacePerWorker) : IWorkload
 {
-    /// <summary>
-    /// Gets the value that every record carries.
-    /// </summary>
-    private static ReadOnlyMemory<byte> Value { get; } = new byte[64];
-
     /// <inheritdoc />
     public string Name => keyspacePerWorker ? "record-swap-spread" : "record-swap";
 
@@ -42,7 +37,13 @@ internal sealed class RecordSwapWorkload(bool keyspacePerWorker) : IWorkload
         for (var worker = 0; worker < revisions.Length; worker++)
         {
             var key = keyspaces[worker].CreateKey("record", (long)worker);
-            var created = await records.CreateAsync(key, Value, lifetime, null, cancellationToken);
+            var created = await records.CreateAsync(
+                key,
+                WorkloadState.Payload,
+                lifetime,
+                null,
+                cancellationToken
+            );
 
             revisions[worker] = created.Revision
                 ?? throw new InvalidOperationException(
@@ -58,7 +59,7 @@ internal sealed class RecordSwapWorkload(bool keyspacePerWorker) : IWorkload
                 var result = await records.CompareAndSwapAsync(
                     key,
                     revisions[worker],
-                    Value,
+                    WorkloadState.Payload,
                     lifetime,
                     null,
                     ct

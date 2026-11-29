@@ -22,7 +22,8 @@ internal sealed class CounterWorkload : IWorkload
     )
     {
         var counters = services.GetRequiredService<ICounterService>();
-        var key = WorkloadState.CreateKeyspace().CreateKey("counter");
+        var keyspace = WorkloadState.CreateKeyspace();
+        var key = keyspace.CreateKey("counter");
         var timeToLive = WorkloadState.CreateTimeToLive(settings);
 
         var load = await LoadRunner.RunAsync(

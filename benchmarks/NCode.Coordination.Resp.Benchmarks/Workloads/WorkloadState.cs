@@ -16,6 +16,21 @@ internal static class WorkloadState
     public const string Cluster = "benchmark";
 
     /// <summary>
+    /// Gets how long a subscriber may go without a delivery before the workload stops waiting for the rest.
+    /// </summary>
+    public static TimeSpan DeliveryQuiet { get; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// Gets the longest a workload waits for deliveries after the load ends.
+    /// </summary>
+    public static TimeSpan DeliveryLimit { get; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets the payload that every notification and every record carries.
+    /// </summary>
+    public static ReadOnlyMemory<byte> Payload { get; } = new byte[64];
+
+    /// <summary>
     /// Creates a keyspace that no other run shares.
     /// </summary>
     /// <returns>A keyspace in the benchmark cluster with a random segment.</returns>

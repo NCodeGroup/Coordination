@@ -11,21 +11,6 @@ namespace NCode.Coordination.Resp.Benchmarks.Workloads;
 /// </summary>
 internal sealed class RecordWatchWorkload : IWorkload
 {
-    /// <summary>
-    /// Gets how long the watcher may go without a delivery before the workload stops waiting for the rest.
-    /// </summary>
-    private static TimeSpan Quiet { get; } = TimeSpan.FromMilliseconds(500);
-
-    /// <summary>
-    /// Gets the longest the workload waits for deliveries after the load ends.
-    /// </summary>
-    private static TimeSpan Limit { get; } = TimeSpan.FromSeconds(5);
-
-    /// <summary>
-    /// Gets the value that every record carries.
-    /// </summary>
-    private static ReadOnlyMemory<byte> Value { get; } = new byte[64];
-
     /// <inheritdoc />
     public string Name => "record-watch";
 
@@ -64,7 +49,7 @@ internal sealed class RecordWatchWorkload : IWorkload
                 var key = keyspace.CreateKey("watched", (long)worker);
                 var created = await records.CreateAsync(
                     key,
-                    Value,
+                    WorkloadState.Payload,
                     lifetime,
                     null,
                     cancellationToken
@@ -85,7 +70,7 @@ internal sealed class RecordWatchWorkload : IWorkload
                     var result = await records.CompareAndSwapAsync(
                         key,
                         revisions[worker],
-                        Value,
+                        WorkloadState.Payload,
                         lifetime,
                         null,
                         ct
@@ -100,7 +85,11 @@ internal sealed class RecordWatchWorkload : IWorkload
                 cancellationToken
             );
 
-            await tally.WaitForDeliveriesAsync(Quiet, Limit, cancellationToken);
+            await tally.WaitForDeliveriesAsync(
+                WorkloadState.DeliveryQuiet,
+                WorkloadState.DeliveryLimit,
+                cancellationToken
+            );
 
             return new WorkloadResult(load, tally.ToCounts());
         }
@@ -118,7 +107,7 @@ internal sealed class RecordWatchWorkload : IWorkload
     /// <param name="tally">The tally that counts what the watcher receives.</param>
     /// <param name="stop">The token whose cancellation ends the read without an error.</param>
     /// <returns>The task that completes when the read ends.</returns>
-    private static async Task ReadAsync(
+    private static async ValueTask ReadAsync(
         IAsyncEnumerator<RecordChange> enumerator,
         SubscriberTally tally,
         CancellationToken stop

@@ -7,7 +7,7 @@ namespace NCode.Coordination.Resp.Benchmarks.Measurement;
 /// What one workload's measured window produced.
 /// </summary>
 /// <param name="Operations">The number of operations that completed inside the window.</param>
-/// <param name="Errors">The number of operations that inside the window failed with a coordination error.</param>
+/// <param name="Errors">The number of operations that failed with a coordination error inside the window.</param>
 /// <param name="Elapsed">The length of the measured window.</param>
 /// <param name="Latency">The latency percentiles of the completed operations.</param>
 internal sealed record LoadResult(
