@@ -34,7 +34,7 @@ public sealed class PgServers : IAsyncLifetime
     /// <summary>
     /// The data volume of the PostgreSQL 19 image, which from PostgreSQL 18 holds a directory per major version.
     /// </summary>
-    private const string DataPath19 = "/var/lib/postgresql";
+    internal const string DataPath19 = "/var/lib/postgresql";
 
     /// <summary>
     /// The data volume of the PostgreSQL 15 image, which is its data directory.
