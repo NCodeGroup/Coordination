@@ -113,7 +113,7 @@ internal class InProcessDeadlines : IDisposable
         Due.Enqueue(deadline, at);
         Pending++;
 
-        if (Armed is null || at < Armed)
+        if (Armed is not { } armed || at < armed)
         {
             Arm(at);
         }
