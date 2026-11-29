@@ -1,6 +1,6 @@
 # 1007. The first stable release carries the whole model, proven on three providers and by its first consumer
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1037)
 - **Date:** 2026-11-24
 - **Deciders:** NCode Group
 
