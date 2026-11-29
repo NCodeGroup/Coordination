@@ -51,8 +51,9 @@ its stories.**
 3. **No wait.** Neither the first-consumer adoption phase nor the cut of the first stable release waits for a Consul
    story.
 4. **The contracts stay.** The provider adds a package and declarations (ADR-1007 rule 4). A contract it shows wrong
-   before the first stable release changes in place (ADR-0015); after it, a further operation arrives as an additional
-   interface
+   before the first stable release changes in place (project-template
+   [ADR-0015](project-template/0015-a-pre-release-project-describes-the-product-as-it-is.md)); after it, a further
+   operation arrives as an additional interface
    ([ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)'s
    consequences).
 5. **Scope.** This record replaces ADR-1007 rule 5 for the Consul provider only. The etcd provider's landing is its own
