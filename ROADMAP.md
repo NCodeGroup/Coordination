@@ -28,7 +28,11 @@ maintainers say whether it fits.
   cross-repository epic [NCodeGroup/planning#4](https://github.com/NCodeGroup/planning/issues/4).
 - **etcd and Consul.** Providers that keep sessions, leases and watches linearizable across failover, tracked in the
   epics [#35](https://github.com/NCodeGroup/Coordination/issues/35) and
-  [#77](https://github.com/NCodeGroup/Coordination/issues/77); the Consul provider is built on
+  [#77](https://github.com/NCodeGroup/Coordination/issues/77); the etcd provider is built on
+  [ADR-1044](docs/decisions/1044-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+  to
+  [ADR-1049](docs/decisions/1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
+  and the Consul provider on
   [ADR-1038](docs/decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
   to
   [ADR-1043](docs/decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
