@@ -67,10 +67,12 @@ removed by a sweep.**
 1. **Paths.** `<prefix><cluster>/<keyspace segment>/…/_<tag>/<key segment>/…/`, every part ending in `/`, which Consul
    treats as any other key. The prefix is `ncode-coordination/` by default and set in the options: 1 to 128 characters
    of letters, digits, `-`, `_`, `.` and `/`, ending in `/` and not starting with one. Tags: `_r` records, `_o`
-   occurrences, `_c` counters, `_q`
-   sequences, `_s` sets, `_l` leases, `_m` semaphores, `_e` elections, `_k` claims, `_g` membership groups, `_n`
-   notification topics, `_a` sessions and `_x` the expiry index. A primitive names the keys it keeps under a key
-   `_<name>/`, such as a semaphore's slots; no segment starts with `_`, so they never meet a key's segments.
+   occurrences, `_c` counters, `_q` sequences, `_s` sets, `_l` leases, `_m` semaphores, `_e` elections, `_k` claims,
+   `_g` membership groups, `_n` notification topics, `_a` sessions and `_x` the expiry index. A primitive names the keys
+   it keeps under a key `_<name>/`, such as a semaphore's slots; no segment starts with `_`, so they never meet a key's
+   segments. A key's path is also the start of every path below it, such as key `a/b`'s below key `a`'s, so a primitive
+   reads, lists and deletes the keys it keeps through the prefix `<key path>_`, which only they start with, and never
+   through a recursive read or delete of the key's own path.
 2. **Segments.** A kind letter, then the value: text is `t` and its UTF-8 bytes, where `A`–`Z`, `a`–`z`, `0`–`9`, `-`,
    `.` and `_` stand for themselves and every other byte is `~` and two uppercase hex digits; a number is `n` and its
    invariant decimal; a UUID is `u` and its 32 lowercase hex digits. Text whose escaped form exceeds 64 characters is

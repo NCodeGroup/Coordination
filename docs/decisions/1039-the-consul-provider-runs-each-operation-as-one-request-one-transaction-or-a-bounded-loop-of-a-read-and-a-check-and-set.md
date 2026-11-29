@@ -66,12 +66,12 @@ that read and transaction a bounded number of times. Expected outcomes come from
 Transactions are declared unsupported.**
 
 1. **One request when one does it.** Reading a record or a counter, listing records or a set's members, resetting a
-   counter, clearing a set, and renewing, closing or waiting on a session each take one request.
+   counter, and renewing, closing or waiting on a session each take one request.
 2. **One transaction otherwise.** A transaction places its checks first: `check-session` on the session's marker key
    ([ADR-1041](1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
    for any write that binds a key to a session, and `check-not-exists` or `check-index` for each key whose state it
-   relies on. Then come its writes, `set`, `lock`, `unlock`, `delete-cas` and `delete-tree`, with the expiry index
-   entries of
+   relies on. Then come its writes, `set`, `lock`, `unlock`, `delete`, `delete-cas` and `delete-tree`, with the expiry
+   index entries of
    [ADR-1040](1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
    rule 7. It holds at most 64 operations, the documented limit, whatever a server accepts, and its body stays under
    512 KB.
@@ -98,10 +98,12 @@ Transactions are declared unsupported.**
 8. **Transactions unsupported.** `ITransactionService` is declared unsupported with ADR-1014 rule 5's reason: Consul
    compares no values and has no else branch. Pinning a read's indexes would take up to 64 conditions plus 64 writes,
    128 operations, twice the documented limit, and 64 values of 65,536 bytes exceed the 512 KB a request carries.
-9. **Bounded work.** A semaphore's acquire reads its capacity key and at most 1,024 slots in one recursive read. A set
-   keeps its member count in its own key and each member at `<set path>_/<member segment>/`, so add and remove touch
-   the count and one member, the 10,000-member limit needs no listing, and the sweep lowers the count in the
-   transaction that removes an expired member.
+9. **Bounded work.** A semaphore's acquire reads its capacity and at most 1,024 slots in one recursive read of
+   `_m/<resource>/_` (ADR-1041 rule 6). A set keeps its member count in its own key and each member at
+   `<set path>_/<member segment>/`: listing its members is one recursive read of `<set path>_/`, clearing it is one
+   transaction of a `delete-tree` of `<set path>_/` and a `delete` of its count key, add and remove touch the count and
+   one member, the 10,000-member limit needs no listing, and the sweep lowers the count in the transaction that removes
+   an expired member.
 
 ## Options considered
 

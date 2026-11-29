@@ -99,15 +99,17 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
 5. **Leases.** The key `_l/<resource>/`. A consistent read that finds a live holder answers held, and the same session
    acquiring again gets its grant back. Wait-for-release reads the key in blocking reads until it is absent, or until
    its deadline passes on the waiter's clock.
-6. **Semaphores.** `_m/<resource>/` holds the capacity, and each slot is `_m/<resource>/_<index>/`. An acquire reads the
-   semaphore in one consistent recursive read. A stored capacity that differs while a slot is live is a capacity
-   conflict, a slot the session holds is returned, all slots live is full, and otherwise the lowest free slot is
-   created in a transaction that checks the capacity key's index. Each slot's `CreateIndex` is its fencing token.
+6. **Semaphores.** `_m/<resource>/_capacity/` holds the capacity, and each slot is `_m/<resource>/_<index>/`. An acquire
+   reads both in one consistent recursive read of `_m/<resource>/_`, which no key below the resource's starts with
+   (ADR-1040 rule 1). A stored capacity that differs while a slot is live is a capacity conflict, a slot the session
+   holds is returned, all slots live is full, and otherwise the lowest free slot is created in a transaction that
+   checks the capacity key's index. Each slot's `CreateIndex` is its fencing token.
 7. **Elections.** The key `_e/<role>/` holds the leader's value, up to 65,536 bytes, and the term is its `CreateIndex`.
    Resigning deletes the key with `delete-cas` after the owner check.
-8. **Membership.** A member is `_g/<group>/<node id>/`, locked by its session, and holds the node id, address and
-   metadata. Joining checks the marker and that the key is absent or the session's own, and a key another live session
-   holds is node id taken. A view is one consistent recursive read of the group, at its `X-Consul-Index`.
+8. **Membership.** A member is `_g/<group>/_/<node id>/`, its node id written as a text segment (ADR-1040 rule 2),
+   locked by its session, and holds the node id, address and metadata. Joining checks the marker and that the key is
+   absent or the session's own, and a key another live session holds is node id taken. A view is one consistent
+   recursive read of `_g/<group>/_/`, at its `X-Consul-Index`.
 9. **Claims.** `_k/<name>/_<window start in Unix milliseconds>/` is created if absent, with the window's time to live as
    its deadline, in one transaction with its expiry entry (ADR-1013 rule 7,
    [ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)
