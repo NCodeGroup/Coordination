@@ -21,9 +21,10 @@ suites ([D17](#d17-conformance-kit)), the holder's local deadline ([D18](#d18-ho
 that verifies concurrent runs of every primitive ([D19](#d19-history-checker)), the recipes built on the primitives'
 contracts ([D20](#d20-recipes)), the hosting that ties a node's session to its host's lifetime ([D21](#d21-hosting)),
 and the RESP provider's client, atomic scripts, cluster slots, numbered notifications, largest count, record table,
-ownership state, subscriptions and proof ([D22](#d22-resp-client) to [D30](#d30-resp-proof)), and the PostgreSQL
+ownership state, subscriptions and proof ([D22](#d22-resp-client) to [D30](#d30-resp-proof)), the PostgreSQL
 provider's client, operations, tables and numbered notifications ([D31](#d31-postgresql-client) to
-[D34](#d34-postgresql-notifications)).
+[D34](#d34-postgresql-notifications)), and the Consul provider's landing, client, operations, keys and expiry,
+ownership, and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)).
 
 ## Goals and Non-Goals
 
@@ -172,7 +173,9 @@ plug in through a configurator of their own, an in-process provider, and one tes
 
 The core depends on the `Microsoft.Extensions` abstractions and the .NET runtime's `System.Threading.RateLimiting` only.
 The hosting package adds the `Microsoft.Extensions` options, logging and health checks packages.
-A provider depends on its protocol's client library, consumed as a permissively licensed package through its public API.
+A provider depends on its protocol's client library, consumed as a permissively licensed package through its public API,
+or speaks a protocol the .NET runtime carries, as the Consul provider speaks HTTP
+([ADR-1038](../decisions/1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
 
 ## Security Analysis
 
@@ -236,9 +239,12 @@ Every provider passes one conformance kit that checks recorded histories against
 
 The first stable release carries every primitive and recipe of the design, implemented by the in-process, RESP and
 PostgreSQL providers and verified by the conformance kit, and is cut after NCode.Identity runs on prerelease packages.
-The etcd and Consul providers, further vendor profiles and the native server follow as additive minor releases, and
-each contract is checked against etcd's and Consul's public API documentation while it is designed, so they fit it.
-[ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md)
+The etcd provider, further vendor profiles and the native server follow as additive minor releases, and
+each contract is checked against etcd's and Consul's public API documentation while it is designed, so both providers
+fit it. The Consul provider may ship in a prerelease before it, and the first stable release carries it once its
+foundation has landed and never waits for it.
+[ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
+[ADR-1037](../decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
 
 ### D9. Expiry clock
 
@@ -419,6 +425,42 @@ Each provider logs every failure its background work catches through the host's 
 its own, and goes on as before.
 [ADR-1035](../decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
 
+### D36. Consul landing
+
+The Consul provider's stories land as they are ready, and the first stable release carries the provider once its
+foundation has landed and never waits for it.
+[ADR-1037](../decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+
+### D37. Consul client
+
+The Consul provider speaks Consul's HTTP API through requests of its own over `HttpClient` and System.Text.Json, can
+use the host's `HttpClient`, and sends its ACL token in a header over TLS.
+[ADR-1038](../decisions/1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
+
+### D38. Consul operations
+
+An operation is one KV request, or one transaction whose checks guard its outcomes, repeated a bounded number of times
+when its writes depend on what it read; transactions are unsupported.
+[ADR-1039](../decisions/1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)
+
+### D39. Consul keys and expiry
+
+Every key is a KV path of escaped, typed segments, a revision is Consul's modify index, and every time to live but a
+session's is a deadline on the caller's clock, removed by a sweep.
+[ADR-1040](../decisions/1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
+
+### D40. Consul ownership
+
+A session is a Consul session that deletes the keys it locks when it ends, and a grant creates its key, whose creation
+index is its fencing token.
+[ADR-1041](../decisions/1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md)
+
+### D41. Consul notifications
+
+A topic's key holds its number and recent messages, and subscriptions and watches diff blocking reads and resync on a
+gap, an index that goes backwards or a failed request.
+[ADR-1042](../decisions/1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
+
 ## Open Questions
 
 - **Q1.** How NCode.Identity consumes the packages while both repositories change together: prerelease packages from a
@@ -437,22 +479,10 @@ its own, and goes on as before.
 
 1. **Foundation.** The repository, this design, the originality policy and the founding decisions.
 2. **Model.** The abstractions, the in-process provider and the conformance kit with its history checker, and the
-   license check [ORIGINALITY.md](../../ORIGINALITY.md) requires in CI, in eight plans:
-   the abstractions foundation with the CI checks ([#6](https://github.com/NCodeGroup/Coordination/issues/6)), the
-   primitives' contracts ([#7](https://github.com/NCodeGroup/Coordination/issues/7)), the composition
-   ([#8](https://github.com/NCodeGroup/Coordination/issues/8)), the in-process provider with the kit's contract tests
-   ([#9](https://github.com/NCodeGroup/Coordination/issues/9), [#10](https://github.com/NCodeGroup/Coordination/issues/10)),
-   the history checker ([#11](https://github.com/NCodeGroup/Coordination/issues/11)), the recipes
-   ([#12](https://github.com/NCodeGroup/Coordination/issues/12)) and hosting
-   ([#13](https://github.com/NCodeGroup/Coordination/issues/13)).
+   license check [ORIGINALITY.md](../../ORIGINALITY.md) requires in CI. Its stories are sub-issues of
+   [#4](https://github.com/NCodeGroup/Coordination/issues/4).
 3. **RESP.** The RESP provider with Valkey and Garnet profiles, covering every NCode.Identity need, with gap-detecting
-   notifications, in six plans: the provider foundation with the Valkey and Garnet profiles and a server test harness
-   ([#24](https://github.com/NCodeGroup/Coordination/issues/24)), occurrences, counters, sequences and sets
-   ([#25](https://github.com/NCodeGroup/Coordination/issues/25)), records and transactions
-   ([#26](https://github.com/NCodeGroup/Coordination/issues/26)), sessions, membership, leases, semaphores, elections
-   and claims ([#27](https://github.com/NCodeGroup/Coordination/issues/27)), notifications and watches with gap
-   detection and resync ([#28](https://github.com/NCodeGroup/Coordination/issues/28)), and concurrent conformance
-   runs, injected faults and cluster mode ([#29](https://github.com/NCodeGroup/Coordination/issues/29)).
+   notifications. Its stories are sub-issues of [#4](https://github.com/NCodeGroup/Coordination/issues/4).
 4. **PostgreSQL.** A provider that needs no infrastructure beyond the database a service already runs. NCode.Identity's
    hosted platform runs PostgreSQL as a managed three-node service in the cluster's datacenter
    ([hosting analysis](https://github.com/NCodeGroup/identity/blob/main/docs/hosting-analysis.md)), so the provider's
@@ -464,26 +494,33 @@ its own, and goes on as before.
    its tables
    ([ADR-1033](../decisions/1033-postgresql-state-lives-in-tables-the-provider-migrates-shared-by-every-keyspace-with-each-keyspaces-revision-on-its-row.md))
    and its notifications and watches
-   ([ADR-1034](../decisions/1034-postgresql-notifications-and-watches-are-numbered-in-the-writing-transaction-kept-in-a-bounded-log-and-woken-by-notify.md)),
-   in six plans: the provider foundation with the profiles, the schema's migrations and a server test harness
-   ([#41](https://github.com/NCodeGroup/Coordination/issues/41)), occurrences, counters, sequences and sets
-   ([#42](https://github.com/NCodeGroup/Coordination/issues/42)), records and transactions with the keyspace revision,
-   the change log and expiry ([#43](https://github.com/NCodeGroup/Coordination/issues/43)), sessions, membership,
-   leases, semaphores, elections and claims ([#44](https://github.com/NCodeGroup/Coordination/issues/44)),
-   notifications and watches with replay from the log, gap detection and resync
-   ([#45](https://github.com/NCodeGroup/Coordination/issues/45)), and concurrent conformance runs, injected faults and
-   failover ([#46](https://github.com/NCodeGroup/Coordination/issues/46)). Moving the provider to Npgsql 11 follows once
-   its hosts can ([#47](https://github.com/NCodeGroup/Coordination/issues/47)).
+   ([ADR-1034](../decisions/1034-postgresql-notifications-and-watches-are-numbered-in-the-writing-transaction-kept-in-a-bounded-log-and-woken-by-notify.md)).
+   Its stories, and the move to Npgsql 11 once its hosts can, are sub-issues of
+   [#4](https://github.com/NCodeGroup/Coordination/issues/4).
 5. **First-consumer adoption.** NCode.Identity depends on NCode.Coordination and retires its shared-state packages;
    its interval passes and refresh lease become claims and fenced leases. This phase is planned and landed in
    NCode.Identity, and the first stable release follows it ([D8](#d8-first-stable-release)). Its stories span both
    repositories, so its epic is [NCodeGroup/planning#4](https://github.com/NCodeGroup/planning/issues/4).
 6. **etcd and Consul.** Providers whose servers keep sessions, leases and watches natively, linearizable across
-   failover. On the first consumer's hosting, at least three small Kubernetes nodes in one datacenter whose first limit
+   failover. The etcd provider's stories are the sub-issues of
+   [#35](https://github.com/NCodeGroup/Coordination/issues/35), and the Consul provider's are the sub-issues of
+   [#77](https://github.com/NCodeGroup/Coordination/issues/77), built on six records: when it lands
+   ([ADR-1037](../decisions/1037-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),
+   its client
+   ([ADR-1038](../decisions/1038-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)),
+   its operations
+   ([ADR-1039](../decisions/1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)),
+   its keys, revisions and expiry
+   ([ADR-1040](../decisions/1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)),
+   its ownership
+   ([ADR-1041](../decisions/1041-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
+   and its notifications and watches
+   ([ADR-1042](../decisions/1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)).
+   On the first consumer's hosting, at least three small Kubernetes nodes in one datacenter whose first limit
    is memory, an etcd cluster adds three members, nodes with room for them and storage with a low sync latency,
-   measured before it is relied on. The phase follows a consumer's need for a guarantee that holds across failover,
-   and a distributed SQL database that speaks PostgreSQL's protocol, through the PostgreSQL provider, is the
-   alternative to weigh then.
+   measured before it is relied on. The etcd provider follows a consumer's need for a guarantee that holds across
+   failover, and a distributed SQL database that speaks PostgreSQL's protocol, through the PostgreSQL provider, is the
+   alternative to weigh then; the Consul provider lands as its stories do ([D8](#d8-first-stable-release)).
 7. **Native server, if needed.** A coordination server of the product's own, built from the published consensus
    literature, only for a need no provider meets.
 
