@@ -39,7 +39,7 @@ public sealed class RespPortsTests
     }
 
     [Fact]
-    public async Task StartOnFreePortsAsync_WhenDockerRefusesThePortsMoreThanThreeTimes_StartsAgainUntilItBindsThem()
+    public async Task StartOnFreePortsAsync_WhenDockerRefusesThePortsFourTimes_StartsAgainUntilItBindsThem()
     {
         const int refusals = 4;
         const string started = "started";
