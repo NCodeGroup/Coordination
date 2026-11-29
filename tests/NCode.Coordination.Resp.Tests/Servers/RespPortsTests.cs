@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Time.Testing;
+
 namespace NCode.Coordination.Resp.Tests.Servers;
 
 public sealed class RespPortsTests
@@ -62,24 +64,25 @@ public sealed class RespPortsTests
     }
 
     [Fact]
-    public async Task StartOnFreePortsAsync_WhenEveryStartFails_ThrowsAnAggregateOfEveryFailure()
+    public async Task StartOnFreePortsAsync_WhenEveryStartFailsUntilTheLimit_ThrowsAnAggregateOfEveryFailure()
     {
-        const int tries = 3;
+        var time = new FakeTimeProvider();
         var cancellationToken = TestContext.Current.CancellationToken;
         var attempts = 0;
         Func<IReadOnlyList<int>, CancellationToken, ValueTask<string>> start = (_, _) =>
         {
             attempts++;
+            time.Advance(RespPorts.StartLimit / 2);
             var failure = new InvalidOperationException($"The port is taken, try {attempts}.");
             return ValueTask.FromException<string>(failure);
         };
 
         var exception = await Assert.ThrowsAsync<AggregateException>(async () =>
-            await RespPorts.StartOnFreePortsAsync(1, start, cancellationToken)
+            await RespPorts.StartOnFreePortsAsync(1, start, time, cancellationToken)
         );
 
-        Assert.Equal(tries, attempts);
-        Assert.Equal(tries, exception.InnerExceptions.Count);
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, exception.InnerExceptions.Count);
     }
 
     [Fact]
