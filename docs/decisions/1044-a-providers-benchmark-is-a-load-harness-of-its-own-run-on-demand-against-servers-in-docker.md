@@ -37,8 +37,8 @@ whose results `docs/benchmarks/` records.**
 
 1. **One project per provider.** The benchmark is `benchmarks/NCode.Coordination.<Provider>.Benchmarks`, in the
    solution so the gate builds it, with `IsPackable` false. Its tests are
-   `tests/NCode.Coordination.<Provider>.Benchmarks.Tests`. It takes no dependency that the provider and its tests don't
-   already use.
+   `tests/NCode.Coordination.<Provider>.Benchmarks.Tests`. It adds no package that `Directory.Packages.props` doesn't
+   already pin, so the license check meets nothing new.
 2. **The consumer's path.** The benchmark registers the provider as a host does: `AddCoordination`, the provider's
    configurator and a binding, then takes the primitives' interfaces from dependency injection. It therefore measures
    the scripts or statements, the client, the routing and the telemetry together.
