@@ -247,7 +247,8 @@ internal class RespRecordWatchService(
             if (closing is { } resync)
             {
                 held.Clear();
-                yield return RecordChange.Resync(new Revision(resync.Number));
+                var closingRevision = new Revision(resync.Number);
+                yield return RecordChange.Resync(closingRevision);
             }
         }
     }

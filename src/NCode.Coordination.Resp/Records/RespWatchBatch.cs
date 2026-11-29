@@ -20,6 +20,24 @@ internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bo
     public const int MaxMessages = RespChannelFeed.Capacity;
 
     /// <summary>
+    /// Decodes the name of a record on a watch line to its key.
+    /// </summary>
+    /// <param name="keyspace">The keyspace of the record.</param>
+    /// <param name="name">The name on the line.</param>
+    /// <returns>The key, or null when the name is not one the provider wrote.</returns>
+    private static CoordinationKey? TryDecode(Keyspace keyspace, string name)
+    {
+        try
+        {
+            return RespKeys.DecodeName(keyspace, name);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Gets the keyspace of the watch.
     /// </summary>
     private Keyspace Keyspace { get; } =
@@ -68,24 +86,6 @@ internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bo
     public bool InDoubt { get; private set; }
 
     /// <summary>
-    /// Decodes the name of a record on a watch line to its key.
-    /// </summary>
-    /// <param name="keyspace">The keyspace of the record.</param>
-    /// <param name="name">The name on the line.</param>
-    /// <returns>The key, or null when the name is not one the provider wrote.</returns>
-    private static CoordinationKey? TryDecode(Keyspace keyspace, string name)
-    {
-        try
-        {
-            return RespKeys.DecodeName(keyspace, name);
-        }
-        catch (FormatException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
     /// Adds the covered changes of a message to the batch.
     /// </summary>
     /// <param name="item">The message item that the channel reader yielded.</param>
@@ -125,7 +125,8 @@ internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bo
                 continue;
             }
 
-            ChangeList.Add(new RespWatchChange(line.Kind, key, revision));
+            var change = new RespWatchChange(line.Kind, key, revision);
+            ChangeList.Add(change);
 
             if (line.Kind == 'w')
             {
