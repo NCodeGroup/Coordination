@@ -140,9 +140,19 @@ public sealed class InProcessDeadlinesTests : IDisposable
     public void Add_AfterDispose_NeverRunsTheDeadline()
     {
         var runs = 0;
-        Deadlines.Dispose();
+        var strictTime = new StrictTimerTimeProvider(Time);
+        var deadlines = new InProcessDeadlines(strictTime, Gate);
+        deadlines.Dispose();
         var expiry = Begin(TwoSeconds);
-        Add(expiry, () => runs++);
+
+        var exception = Record.Exception(() =>
+        {
+            using var scope = Gate.EnterScope();
+
+            deadlines.Add(expiry, () => runs++);
+        });
+
+        Assert.Null(exception);
 
         Time.Advance(ThreeSeconds);
 
@@ -240,4 +250,49 @@ public sealed class InProcessDeadlinesTests : IDisposable
     }
 
     #endregion
+
+    /// <summary>
+    /// A clock that shares the time of the one it wraps, and whose timers throw once they are disposed, as the
+    /// timers of the system clock do.
+    /// </summary>
+    private sealed class StrictTimerTimeProvider(TimeProvider inner) : TimeProvider
+    {
+        public override long TimestampFrequency => inner.TimestampFrequency;
+
+        public override DateTimeOffset GetUtcNow() => inner.GetUtcNow();
+
+        public override long GetTimestamp() => inner.GetTimestamp();
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period
+        ) => new StrictTimer(inner.CreateTimer(callback, state, dueTime, period));
+    }
+
+    private sealed class StrictTimer(ITimer inner) : ITimer
+    {
+        private bool IsDisposed { get; set; }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+            return inner.Change(dueTime, period);
+        }
+
+        public void Dispose()
+        {
+            IsDisposed = true;
+            inner.Dispose();
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            IsDisposed = true;
+
+            return inner.DisposeAsync();
+        }
+    }
 }
