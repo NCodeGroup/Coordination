@@ -139,6 +139,9 @@ internal sealed class RecordWatchWorkload : IWorkload
                 }
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // The workload stopped the watch.
+        }
     }
 }

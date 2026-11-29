@@ -102,6 +102,9 @@ internal sealed class NotificationWorkload : IWorkload
                 }
             }
         }
-        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // The workload stopped the subscription.
+        }
     }
 }
