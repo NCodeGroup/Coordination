@@ -29,9 +29,9 @@ maintainers say whether it fits.
 - **etcd and Consul.** Providers that keep sessions, leases and watches linearizable across failover, tracked in the
   epics [#35](https://github.com/NCodeGroup/Coordination/issues/35) and
   [#77](https://github.com/NCodeGroup/Coordination/issues/77); the etcd provider is built on
-  [ADR-1044](docs/decisions/1044-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+  [ADR-1046](docs/decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
   to
-  [ADR-1049](docs/decisions/1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
+  [ADR-1051](docs/decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
   and the Consul provider on
   [ADR-1038](docs/decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
   to

@@ -1,4 +1,4 @@
-# 1047. etcd state lives in keys of escaped segments, revised by the store's revision and expired by shared leases
+# 1049. etcd state lives in keys of escaped segments, revised by the store's revision and expired by shared leases
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -7,7 +7,7 @@
 ## Context
 
 The etcd provider runs each operation as one request, or a bounded loop of a read and a conditional transaction
-([ADR-1046](1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)).
+([ADR-1048](1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)).
 It has to decide where its state lives in etcd's key space, how a key becomes an etcd key, where a revision comes from,
 and how a time to live is kept:
 
@@ -106,7 +106,7 @@ to live is an etcd lease measured on etcd's clock, shared by writes whose deadli
    the increment creates it; later increments put with `ignore_lease`
    ([ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)
    rule 4). A session-bound key takes its session's lease
-   ([ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)).
+   ([ADR-1050](1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)).
 
 ## Options considered
 
@@ -139,7 +139,7 @@ to live is an etcd lease measured on etcd's clock, shared by writes whose deadli
 - A key may outlive its time to live by an eighth of it, at most a minute, which ADR-1008 rule 3's rounding up allows.
 - A busy instance holds a few leases per distinct time to live.
 - etcd deletes an expired key at a revision that a watch sees, so a watch reports an expiry as a deletion
-  ([ADR-1049](1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
+  ([ADR-1051](1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
 - Tests that exercise expiry wait for etcd's clock, with the kit's 2-second times to live.
 - You chose wrong if leases load etcd at a consumer's scale. Then a record that replaces this one weighs wider windows,
   or leases shared across instances.
@@ -157,11 +157,11 @@ to live is an etcd lease measured on etcd's clock, shared by writes whose deadli
   and
   [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
   the contracts and the RESP, PostgreSQL and Consul counterparts
-- [ADR-1046](1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
+- [ADR-1048](1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
   whose transactions write these keys,
-  [ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md),
+  [ADR-1050](1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md),
   whose sessions are leases, and
-  [ADR-1049](1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
+  [ADR-1051](1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
   whose watches read these revisions
 - `src/NCode.Coordination.Abstractions/Keys/`: the keyspace's and the key's limits
 - [etcd: API reference](https://etcd.io/docs/v3.7/dev-guide/api_reference_v3/), read 2026-11-29: the range, put and

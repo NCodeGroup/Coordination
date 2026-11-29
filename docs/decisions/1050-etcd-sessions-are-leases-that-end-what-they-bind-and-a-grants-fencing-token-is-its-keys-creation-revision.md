@@ -1,4 +1,4 @@
-# 1048. etcd sessions are leases that end what they bind, and a grant's fencing token is its key's creation revision
+# 1050. etcd sessions are leases that end what they bind, and a grant's fencing token is its key's creation revision
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -10,9 +10,9 @@
 gives sessions, membership, leases, semaphores, elections and claims their operations. A session's end ends everything
 bound to it, and every grant carries a fencing token greater than every earlier grant of its resource. Its rule 3 names
 the key's creation revision as etcd's fencing token. The etcd provider's operations are requests and transactions
-([ADR-1046](1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)),
+([ADR-1048](1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)),
 and its keys are escaped segments whose times to live are shared leases
-([ADR-1047](1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)).
+([ADR-1049](1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)).
 It has to decide what a session is, what binds to it and what a fencing token is.
 
 The forces:
@@ -65,26 +65,26 @@ grant's fencing token.**
 
 1. **Opening.** The time to live is rounded up to whole seconds; etcd grants at least 2, and the granted TTL is
    returned, never shorter than asked (ADR-1013 rule 1). One above etcd's maximum fails as `limit-exceeded`
-   ([ADR-1045](1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
+   ([ADR-1047](1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
    rule 5). The provider grants the lease, then creates the marker `_a/<lease id as 16 lowercase hex digits>/` with it
    in a `Txn` comparing `CREATE` 0, and revokes the lease before throwing when that fails. The session id is the
    keyspace and the lease id.
 2. **Renewing, closing and waiting.** A keep-alive sends one `/v3/lease/keepalive`: an answer with a `TTL` is renewed
    with it, and one without is ended. Close revokes, and a 404 means the lease had ended, so close is idempotent. A wait
    watches the marker until its deletion
-   ([ADR-1049](1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
+   ([ADR-1051](1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
    etcd may hold a lease longer than its TTL, as after a change of leader, so the TTL is a lower bound and the holder's
    own deadline decides when it stops (ADR-1018).
 3. **Binding.** Members, session-bound grants and session-bound records are keys put with the session's lease, in a
-   `Txn` comparing the marker's `VERSION` above 0, whose failure is session ended (ADR-1046 rule 2). When the lease
+   `Txn` comparing the marker's `VERSION` above 0, whose failure is session ended (ADR-1048 rule 2). When the lease
    ends, etcd deletes every key attached to it, the marker included, at one revision. A write that moves a key to
    another lifetime puts it with that lifetime's lease, or with none.
 4. **Grants.** A lease, semaphore slot or leadership creates its key with a `Txn` comparing `CREATE` 0. The fencing
    token is the key's `create_revision`, which grows with every write in the store, so it exceeds every earlier grant of
    the resource even after a deletion; renewals keep it, since a put to a present key keeps its creation revision. The
    owner token, 128 random bits in base64url, sits in the grant's envelope. Renewal and release read the key, check the
-   owner token and the creation revision, and send a `Txn` comparing the `MOD` they read (ADR-1046 rule 4). A grant with
-   a time to live takes a pooled lease (ADR-1047 rule 6), and a renewal moves it to another, so leases, semaphores and
+   owner token and the creation revision, and send a `Txn` comparing the `MOD` they read (ADR-1048 rule 4). A grant with
+   a time to live takes a pooled lease (ADR-1049 rule 6), and a renewal moves it to another, so leases, semaphores and
    elections declare `expiry.server-clock`.
 5. **Leases.** The key `_l/<resource>/`. The failure branch of an acquire ranges the key and the marker: another holder
    is held, the same session's grant is returned, and a missing marker is session ended. Wait-for-release watches the
@@ -92,7 +92,7 @@ grant's fencing token.**
 6. **Semaphores.** Each slot is `<semaphore key>_<index>/`, holding the capacity in its envelope. An acquire reads the
    slots in one range: a live slot of another capacity is a capacity conflict, a slot the session holds is returned, all
    slots live is full, and otherwise it creates the lowest free slot in a `Txn` comparing `MOD` below the read's
-   revision plus one over the slots' range (ADR-1046 rules 4 and 9). Each slot's creation revision is its fencing
+   revision plus one over the slots' range (ADR-1048 rules 4 and 9). Each slot's creation revision is its fencing
    token.
 7. **Elections.** The key `_e/<role>/` holds the leader's value, up to 65,536 bytes, and the term is its creation
    revision. Resigning deletes the key with a `Txn` comparing that revision after the owner check.
@@ -105,7 +105,7 @@ grant's fencing token.**
    [ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)
    rule 3). A present key is taken, since etcd deletes it when it expires.
 10. **The kit's timing.** The conformance target waits in real time, as the RESP and PostgreSQL targets do. A 2-second
-    time to live takes a 2-second lease of its own (ADR-1047 rule 6), whose key etcd deleted 2.1 to 2.6 seconds after
+    time to live takes a 2-second lease of its own (ADR-1049 rule 6), whose key etcd deleted 2.1 to 2.6 seconds after
     the grant, inside the kit's 3 seconds.
 
 ## Options considered
@@ -124,7 +124,7 @@ grant's fencing token.**
 - **The key's version.** Rejected: it starts at 1 again when the key is created again, so a later grant could carry a
   lower token than an earlier one.
 - **A counter key per resource.** Rejected: it is one more key to write and contend on for every grant.
-- **Keys with deadlines and no leases.** Rejected for the reasons of ADR-1047: etcd would not end a session's keys at
+- **Keys with deadlines and no leases.** Rejected for the reasons of ADR-1049: etcd would not end a session's keys at
   one revision, and a sweep would have to find what an ended session left.
 - **A lease per grant, kept alive by the holder.** Rejected: it is one more keep-alive per grant, when the session
   already proves the holder alive.
@@ -150,11 +150,11 @@ grant's fencing token.**
   and
   [ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md),
   the RESP, PostgreSQL and Consul counterparts
-- [ADR-1046](1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
+- [ADR-1048](1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
   whose transactions check the marker,
-  [ADR-1047](1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md),
+  [ADR-1049](1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md),
   whose keys and leases these grants use, and
-  [ADR-1049](1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
+  [ADR-1051](1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
   whose watches report a session's end
 - Burrows, "The Chubby lock service for loosely-coupled distributed systems", OSDI 2006
 - `src/NCode.Coordination.Testing/ProviderContractTests.cs`: the 2-second time to live and the waits of 1 and 2 seconds

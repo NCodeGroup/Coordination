@@ -26,7 +26,7 @@ provider's client, operations, tables and numbered notifications ([D31](#d31-pos
 [D34](#d34-postgresql-notifications)), the Consul provider's landing, client, operations, keys and expiry,
 ownership, and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)), and the
 etcd provider's landing, client, operations, keys and expiry, ownership, and notifications and watches
-([D42](#d42-etcd-landing) to [D47](#d47-etcd-notifications)).
+([D43](#d43-etcd-landing) to [D48](#d48-etcd-notifications)).
 
 ## Goals and Non-Goals
 
@@ -179,7 +179,7 @@ A provider depends on its protocol's client library, consumed as a permissively 
 or speaks a protocol the .NET runtime carries, as the Consul provider speaks HTTP
 ([ADR-1039](../decisions/1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md))
 and the etcd provider speaks etcd's JSON gateway over HTTP
-([ADR-1045](../decisions/1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
+([ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
 
 ## Security Analysis
 
@@ -249,7 +249,7 @@ providers may ship in a prerelease before the first stable release, which carrie
 and never waits for it.
 [ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
 [ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md),
-[ADR-1044](../decisions/1044-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+[ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
 
 ### D9. Expiry clock
 
@@ -467,42 +467,42 @@ A topic's key holds its number and recent messages, and subscriptions and watche
 gap, an index that goes backwards or a failed request.
 [ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
 
-### D42. etcd landing
+### D43. etcd landing
 
 The etcd provider's stories land as they are ready, and the first stable release carries the provider once its
 foundation has landed and never waits for it.
-[ADR-1044](../decisions/1044-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+[ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
 
-### D43. etcd client
+### D44. etcd client
 
 The etcd provider speaks etcd's JSON gateway through requests of its own over `HttpClient` and System.Text.Json, can use
 the host's `HttpClient`, and authenticates as a user over TLS.
-[ADR-1045](../decisions/1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
+[ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)
 
-### D44. etcd operations
+### D45. etcd operations
 
 An operation is one request, often one transaction whose compares guard its outcomes and whose failure branch reads why,
 repeated a bounded number of times when its writes depend on what it read, and no request exceeds the server's request
 limit.
-[ADR-1046](../decisions/1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)
+[ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)
 
-### D45. etcd keys and expiry
+### D46. etcd keys and expiry
 
 Every key is an etcd key of escaped, typed segments, a revision is etcd's store revision, and a time to live is an etcd
 lease shared by writes within a reuse window.
-[ADR-1047](../decisions/1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)
+[ADR-1049](../decisions/1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)
 
-### D46. etcd ownership
+### D47. etcd ownership
 
 A session is an etcd lease that deletes the keys attached to it when it ends, and a grant creates its key, whose
 creation revision is its fencing token.
-[ADR-1048](../decisions/1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)
+[ADR-1050](../decisions/1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)
 
-### D47. etcd notifications
+### D48. etcd notifications
 
 A topic numbers its messages by its key's version, and subscriptions and watches stream etcd's watches, resuming from
 the last revision delivered and resyncing when it was compacted.
-[ADR-1049](../decisions/1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)
+[ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)
 
 ## Open Questions
 
@@ -510,8 +510,8 @@ the last revision delivered and resyncing when it was compacted.
   feed, or a source dependency.
 - **Q2.** Whether the etcd provider takes a permissively licensed .NET client package or writes its own gRPC message
   definitions from the etcd API reference; copying etcd's own `.proto` files is ruled out, because they are another
-  project's files. Decided: [D43](#d43-etcd-client),
-  [ADR-1045](../decisions/1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md).
+  project's files. Decided: [D44](#d44-etcd-client),
+  [ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md).
 - **Q3.** Which capabilities beyond NCode.Identity's needs the first stable release carries, and which follow it.
   Decided: [D8](#d8-first-stable-release),
   [ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md).
@@ -548,17 +548,17 @@ the last revision delivered and resyncing when it was compacted.
 6. **etcd and Consul.** Providers whose servers keep sessions, leases and watches natively, linearizable across
    failover. The etcd provider's stories are the sub-issues of
    [#35](https://github.com/NCodeGroup/Coordination/issues/35), built on six records: when it lands
-   ([ADR-1044](../decisions/1044-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),
+   ([ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),
    its client
-   ([ADR-1045](../decisions/1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)),
+   ([ADR-1047](../decisions/1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)),
    its operations
-   ([ADR-1046](../decisions/1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)),
+   ([ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)),
    its keys, revisions and expiry
-   ([ADR-1047](../decisions/1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)),
+   ([ADR-1049](../decisions/1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)),
    its ownership
-   ([ADR-1048](../decisions/1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md))
+   ([ADR-1050](../decisions/1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md))
    and its notifications and watches
-   ([ADR-1049](../decisions/1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
+   ([ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
    The Consul provider's stories are the sub-issues of
    [#77](https://github.com/NCodeGroup/Coordination/issues/77), built on six records: when it lands
    ([ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)),

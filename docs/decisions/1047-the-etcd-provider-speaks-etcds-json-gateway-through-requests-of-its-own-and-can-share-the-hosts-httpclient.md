@@ -1,4 +1,4 @@
-# 1045. The etcd provider speaks etcd's JSON gateway through requests of its own, and can share the host's HttpClient
+# 1047. The etcd provider speaks etcd's JSON gateway through requests of its own, and can share the host's HttpClient
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -121,7 +121,7 @@ contract.**
    each field under the name the server writes, since the gateway writes some in lowerCamelCase.
 2. **The configurator.** `AddEtcdProvider`, bound by the name `etcd`
    ([ADR-1003](1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md) rule 3), takes
-   one or more endpoint URLs, an optional user name and password, the key prefix (ADR-1047) and options, or a factory
+   one or more endpoint URLs, an optional user name and password, the key prefix (ADR-1049) and options, or a factory
    returning the host's `HttpClient`, which the provider never disposes. Each endpoint uses `https`, or `http` to a
    loopback host, unless the option `AllowUnencryptedHttp` allows plain HTTP for local development
    ([Design: Security Analysis](../designs/coordination.md#security-analysis)). The provider authenticates with the
@@ -129,7 +129,7 @@ contract.**
    a log. A client certificate secures the transport through the host's client, but never authenticates a user, since
    the gateway doesn't support Common Name authentication. A client the provider builds uses `SocketsHttpHandler` with a
    bounded pooled-connection lifetime. A host's client's `Timeout` must be infinite, since watch streams stay open
-   (ADR-1049), or the start fails.
+   (ADR-1051), or the start fails.
 3. **One internal seam.** One internal layer builds every request, picks the endpoint, runs watch streams and
    keep-alives and classifies failures. No primitive builds a request.
 4. **Endpoints.** Requests go to the current endpoint. A request that fails as `unavailable` moves the next request to
@@ -138,12 +138,12 @@ contract.**
    - A request not sent (name resolution, connection, TLS) is `unavailable`, known not applied. A timeout or a dropped
      connection after sending is `unavailable`, unknown for a write.
    - 400 is `limit-exceeded`, known not applied: etcd answers 400 for a request over its operation, size or lease
-     limits, which ADR-1046's checks keep the provider from sending, so it means the server's limits are below the
+     limits, which ADR-1048's checks keep the provider from sending, so it means the server's limits are below the
      options'. A server that wants a user the provider wasn't given also answers 400; the probe (rule 8) finds it at
      the start.
    - 401 makes the seam authenticate again once and send the request again, since a refused token applied nothing
      (simple tokens last 300 seconds). A second 401 is `access-denied`. 403 is `access-denied`, known not applied.
-   - 404 means the lease the request names is gone, known not applied. ADR-1047 and ADR-1048 say what each operation
+   - 404 means the lease the request names is gone, known not applied. ADR-1049 and ADR-1050 say what each operation
      makes of it.
    - 429 is `unavailable`, known not applied: etcd refused it, as for a request over its gRPC limit or a space alarm.
    - 503, 504, 500 and every other status are `unavailable`, unknown for a write, since a write may commit after a
@@ -153,13 +153,13 @@ contract.**
      each mapping.
 6. **Consistency.** Every read is linearizable. None sets `serializable`, which answers from a member without a leader.
 7. **Timeouts.** Each request has a timeout from the options, 10 seconds by default, above the 7 seconds a member
-   without a leader took to refuse, so the server's answer comes first. Watch streams have none; ADR-1049's periodic
+   without a leader took to refuse, so the server's answer comes first. Watch streams have none; ADR-1051's periodic
    check finds one that stops answering.
 8. **Profiles and the probe.** `EtcdCluster` declares `consistency.linearizable-across-failover` and
    `durability.durable` for three or more voting members, which commit every write on a quorum; `EtcdSingleMember`
    declares `consistency.linearizable-until-failover` and `durability.durable` for one. Both declare
-   `expiry.server-clock` (ADR-1047), `atomicity.across-partitions` for counters and transactions (ADR-1046 rule 7) and
-   delivery per ADR-1049 rule 10. The probe (ADR-1003 rule 2) authenticates when it has a user, reads
+   `expiry.server-clock` (ADR-1049), `atomicity.across-partitions` for counters and transactions (ADR-1048 rule 7) and
+   delivery per ADR-1051 rule 10. The probe (ADR-1003 rule 2) authenticates when it has a user, reads
    `/v3/maintenance/status` and refuses a version below 3.5 and a member with `errors` or no `leader`, counts the voting
    members of a linearizable member list, learners left out, against the profile, writes and deletes a probe key under
    the prefix, and grants and revokes a lease.
@@ -224,11 +224,11 @@ contract.**
   [ADR-1039](1039-the-consul-provider-speaks-consuls-http-api-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md),
   the RESP, PostgreSQL and Consul counterparts, and
   [ADR-1035](1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
-- [ADR-1046](1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
-  [ADR-1047](1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md),
-  [ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)
+- [ADR-1048](1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
+  [ADR-1049](1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md),
+  [ADR-1050](1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)
   and
-  [ADR-1049](1049-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
+  [ADR-1051](1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
   whose rules the failures, profiles, key prefix and watch streams cite
 - [etcd: API reference](https://etcd.io/docs/v3.7/dev-guide/api_reference_v3/), read 2026-11-29: the services and each
   message's fields by name, type and meaning, without field numbers

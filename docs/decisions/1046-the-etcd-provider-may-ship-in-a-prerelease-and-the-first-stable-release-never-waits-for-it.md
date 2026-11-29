@@ -1,4 +1,4 @@
-# 1044. The etcd provider may ship in a prerelease, and the first stable release never waits for it
+# 1046. The etcd provider may ship in a prerelease, and the first stable release never waits for it
 
 - **Status:** Proposed
 - **Date:** 2026-11-29

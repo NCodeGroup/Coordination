@@ -1,4 +1,4 @@
-# 1046. The etcd provider runs each operation as one request, or a bounded loop of a read and a conditional transaction
+# 1048. The etcd provider runs each operation as one request, or a bounded loop of a read and a conditional transaction
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -8,7 +8,7 @@
 ## Context
 
 The etcd provider talks to etcd 3.5 to 3.7 through requests of its own to the JSON gateway
-([ADR-1045](1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
+([ADR-1047](1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
 Most of the contracts' operations are several steps that must apply as one:
 
 - A record write that names a revision checks the stored revision, and a write bound to a session checks that the
@@ -33,7 +33,7 @@ The forces:
   branch, and a request is at most 1.5 MiB, all by etcd's defaults.
 - **F4. Failures that say whether they took effect**
   ([ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md),
-  ADR-1045 rule 5).
+  ADR-1047 rule 5).
 - **F5. Round trips.** Each is an HTTP request, and the hot paths are occurrences, counters and renewals.
 
 What etcd offers (read 2026-11-29; sources under References):
@@ -63,7 +63,7 @@ number of times. No request exceeds the server's request limit.**
    acquiring a lease or leadership, publishing, and a session's keep-alive and close each take one request.
 2. **Outcomes in one response.** A `Txn` places its compares first: the session marker's `VERSION` above 0 for a write
    that binds a key to a session
-   ([ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)
+   ([ADR-1050](1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)
    rule 3), and `CREATE` 0, `MOD`, `VALUE` or `LEASE` for each key whose state it relies on. Its failure branch ranges
    every key whose compare can fail, so the operation tells session ended, conflict, not found, held, full, taken or
    node id taken from the one response, never a second read.
@@ -146,11 +146,11 @@ number of times. No request exceeds the server's request limit.**
   the contracts and the RESP, PostgreSQL and Consul counterparts
 - [ADR-1013](1013-ownership-is-granted-with-a-fencing-token-and-an-owner-token-and-bound-to-a-session-or-a-time-to-live.md),
   whose grants the transactions check
-- [ADR-1045](1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md),
+- [ADR-1047](1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md),
   whose seam classifies each failure, and
-  [ADR-1047](1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)
+  [ADR-1049](1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)
   and
-  [ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md),
+  [ADR-1050](1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md),
   whose keys and session markers the transactions compare
 - [etcd: API reference](https://etcd.io/docs/v3.7/dev-guide/api_reference_v3/), read 2026-11-29: the range, put,
   delete and transaction messages, their compares and `prev_kv`, `count_only` and `range_end`

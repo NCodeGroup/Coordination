@@ -1,4 +1,4 @@
-# 1049. etcd notifications are numbered by their topic key's version, and watches resume from the last revision delivered
+# 1051. etcd notifications are numbered by their topic key's version, and watches resume from the last revision delivered
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
@@ -23,13 +23,13 @@ Notifications and watches have to tell a subscriber when it may have missed some
 
 The etcd provider's earlier decisions constrain the answer. It speaks etcd's JSON gateway through requests of its own,
 and a watch is one long HTTP request
-([ADR-1045](1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
+([ADR-1047](1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md)).
 A write is a request or a conditional transaction
-([ADR-1046](1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)).
+([ADR-1048](1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)).
 A record's revision is the store's revision, and a time to live is a shared lease
-([ADR-1047](1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)).
+([ADR-1049](1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md)).
 A session's end deletes the keys attached to its lease
-([ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)).
+([ADR-1050](1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md)).
 
 The forces:
 
@@ -98,7 +98,7 @@ on a gap, and when the revision to resume from was compacted.**
    rule 2).
 7. **Election watches.** A role's watch emits its leader or none first, then each change of term or of presence.
 8. **Session waits.** A wait reads the session's marker and watches it until its deletion; an absent marker is an ended
-   session (ADR-1048 rule 2).
+   session (ADR-1050 rule 2).
 9. **The periodic check.** Every interval, 30 seconds by default and set in the options, the seam sends each stream's
    member a linearizable range of the watched key or prefix, with `count_only` and `min_mod_revision` one above the
    stream's last delivered or notified revision. A failed read, as from a member without a leader, or a count above 0
@@ -154,13 +154,13 @@ on a gap, and when the revision to resume from was compacted.**
   RESP, PostgreSQL and Consul counterparts
 - [ADR-1037](1037-a-resp-subscription-resyncs-on-a-restored-connection-only-in-doubt-and-otherwise-checks-its-channel.md),
   whose reading of a reconnect rule 5 follows
-- [ADR-1045](1045-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md),
+- [ADR-1047](1047-the-etcd-provider-speaks-etcds-json-gateway-through-requests-of-its-own-and-can-share-the-hosts-httpclient.md),
   whose requests carry the watch,
-  [ADR-1046](1046-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
+  [ADR-1048](1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
   whose put publishes,
-  [ADR-1047](1047-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md),
+  [ADR-1049](1049-etcd-state-lives-in-keys-of-escaped-segments-revised-by-the-store-revision-and-expired-by-shared-leases.md),
   whose revisions and leases watches report, and
-  [ADR-1048](1048-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md),
+  [ADR-1050](1050-etcd-sessions-are-leases-that-end-what-they-bind-and-a-grants-fencing-token-is-its-keys-creation-revision.md),
   whose session ends watches report
 - `src/NCode.Coordination.Abstractions/Records/IRecordWatchService.cs`: when a stream resyncs and what its view equals,
   and `src/NCode.Coordination.Testing/Checking/NotificationDeliveryChecker.cs`: what the kit accepts
