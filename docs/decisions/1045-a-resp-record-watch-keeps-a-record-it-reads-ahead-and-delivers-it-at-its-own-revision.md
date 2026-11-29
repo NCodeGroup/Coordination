@@ -13,11 +13,11 @@ record at a later revision is skipped, since a later event carries the change.
 
 Measured by the benchmark that
 [ADR-1044](1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
-describes, rule 5 alone costs this: with one caller writing one key back to back, the watch delivered 2,840 of 16,940
-writes on Valkey and 1,432 of 16,076 on Garnet, and with 32 callers almost none. Each read lands on a later revision
-than its event's, and the event of that revision reads a later one still, so while a key keeps changing faster than one
-read round trip the watch never delivers it. Its view of the key stays stale for as long, against the bounded staleness
-of
+describes, rule 5 alone costs this: in a run on 2026-11-29, Release build, with one caller writing one key back to back,
+the watch delivered 2,840 of 16,940 writes on Valkey and 1,432 of 16,076 on Garnet, and with 32 callers almost none.
+Each read lands on a later revision than its event's, and the event of that revision reads a later one still, so while
+a key keeps changing faster than one read round trip the watch never delivers it. Its view of the key stays stale for as
+long, against the bounded staleness of
 [ADR-1025](1025-resp-notifications-and-watches-are-numbered-in-the-writing-script-published-over-pubsub-and-resync-on-any-doubt.md).
 
 ## Decision

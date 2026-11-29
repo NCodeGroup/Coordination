@@ -92,8 +92,9 @@ Concurrency 1, warm-up 2 s and 10 s measured per workload.
   delivered on Valkey, with 170 resyncs, and 3,316 of 194,817 on Garnet, with 106. The watch reads each written record
   from the keyspace one at a time, so with 32 callers writing about 25,000 records a second on Valkey and 16,000 on
   Garnet into one keyspace its 1,024-signal feed fills and it resyncs, 170 times on Valkey and 106 on Garnet in the
-  10-second window. That is ADR-1029's condition that resyncs from a full queue are common, met at this load, where
-  ADR-1029 has a record that supersedes it weigh values in events or a larger queue.
+  10-second window. That is ADR-1029's condition that resyncs from a full queue are common, met at this load:
+  [#89](https://github.com/NCodeGroup/Coordination/issues/89) chooses between the designs that record names, values in
+  each event or a larger queue, and reading the records of several queued events in one call.
 - **A keyspace's growth ([ADR-1027](../decisions/1027-resp-records-live-in-one-table-per-keyspace-indexed-by-digests-of-their-segments.md) and [ADR-1028](../decisions/1028-resp-ownership-state-lives-in-fixed-keys-per-keyspace-bound-to-sessions-through-one-index.md)).**
   Each run holds one record or session per caller, at most 32, so these numbers don't speak to a keyspace grown past
   what a script reads in bounded time.
