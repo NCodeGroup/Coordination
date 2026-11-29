@@ -133,7 +133,8 @@ Transactions are declared unsupported.**
 
 ## Consequences
 
-- An increment is a read and a transaction, and one counter's writers contend, which the benchmark after #84 measures.
+- An increment is a read and a transaction, and one counter's writers contend, which the benchmark after
+  [#84](https://github.com/NCodeGroup/Coordination/issues/84) measures.
 - Contention past the limit surfaces as `unavailable` with `OutcomeUnknown` false, so a caller may retry it.
 - A feature that requires transactions binds another provider
   ([ADR-1016](1016-a-host-binds-providers-by-primitive-and-keyspace-and-its-start-fails-on-every-requirement-a-binding-cannot-keep.md)).

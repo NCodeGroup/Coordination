@@ -7,7 +7,9 @@
 ## Context
 
 `NCode.Coordination.Consul` is the provider the design's package list gives last, after the RESP, PostgreSQL and etcd
-providers ([Design: Packages](../designs/coordination.md#packages)), and its stories, #79 to #84 under
+providers ([Design: Packages](../designs/coordination.md#packages)), and its stories,
+[#79](https://github.com/NCodeGroup/Coordination/issues/79) to
+[#84](https://github.com/NCodeGroup/Coordination/issues/84) under
 [#77](https://github.com/NCodeGroup/Coordination/issues/77), are built on the client that carries its requests. The
 counterparts are the RESP provider's
 ([ADR-1022](1022-the-resp-provider-speaks-through-stackexchange-redis-and-can-share-the-hosts-connection.md)) and the
@@ -143,7 +145,8 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
 - **The `Consul` package.** Rejected: it fails F2 and F8, since it is a `netstandard2.0` library on reflection-based
   Newtonsoft.Json, which the product bans and which every host would carry, and it answers F4 only through its own
   exceptions.
-- **No Consul provider.** Rejected: the design lists it, and #77 builds it (G3).
+- **No Consul provider.** Rejected: the design lists it, and
+  [#77](https://github.com/NCodeGroup/Coordination/issues/77) builds it (G3).
 
 ## Consequences
 
@@ -151,7 +154,8 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
   with the provider.
 - A change in Consul's API changes the seam, and the rest of the provider stays as it is. Rule 3 keeps that true, and
   review holds the primitives to it.
-- The failure mapping is tested in the conformance run (#84), against real servers with injected faults, not left to
+- The failure mapping is tested in the conformance run
+  ([#84](https://github.com/NCodeGroup/Coordination/issues/84)), against real servers with injected faults, not left to
   review.
 - You chose wrong if keeping the requests current costs more than a package would, or a status proves to mean more than
   one thing. Then a record that replaces this one weighs a package.
