@@ -20,12 +20,10 @@ public sealed class SubscriberTallyTests
         tally.CountDelivery();
 
         var canceled = new CancellationToken(canceled: true);
+        var quiet = TimeSpan.FromSeconds(2);
+        var timeout = TimeSpan.FromSeconds(10);
 
-        await tally.WaitForDeliveriesAsync(
-            TimeSpan.FromSeconds(2),
-            TimeSpan.FromSeconds(10),
-            canceled
-        );
+        await tally.WaitForDeliveriesAsync(quiet, timeout, canceled);
     }
 
     [Fact]
@@ -37,17 +35,15 @@ public sealed class SubscriberTallyTests
         tally.CountDelivery();
 
         var quiet = TimeSpan.FromMilliseconds(100);
+        var timeout = TimeSpan.FromSeconds(10);
+        var limit = TimeSpan.FromSeconds(5);
         var started = Stopwatch.GetTimestamp();
 
-        await tally.WaitForDeliveriesAsync(
-            quiet,
-            TimeSpan.FromSeconds(10),
-            TestContext.Current.CancellationToken
-        );
+        await tally.WaitForDeliveriesAsync(quiet, timeout, TestContext.Current.CancellationToken);
 
         var elapsed = Stopwatch.GetElapsedTime(started);
         Assert.True(elapsed >= quiet);
-        Assert.True(elapsed < TimeSpan.FromSeconds(5));
+        Assert.True(elapsed < limit);
     }
 
     #endregion

@@ -13,21 +13,20 @@ public sealed class MarkdownReportTests
     [Fact]
     public void Format_Rows_WritesTheTable()
     {
-        var settings = new LoadSettings(32, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
-        var latency = new LatencyStatistics(
-            TimeSpan.FromMilliseconds(0.5),
-            TimeSpan.FromMilliseconds(1),
-            TimeSpan.FromMilliseconds(2.25),
-            TimeSpan.FromMilliseconds(10)
-        );
-        var withoutSubscriber = new WorkloadResult(
-            new LoadResult(2_000, 1, TimeSpan.FromSeconds(2), latency),
-            null
-        );
-        var withSubscriber = new WorkloadResult(
-            new LoadResult(2_000, 0, TimeSpan.FromSeconds(2), latency),
-            new SubscriberCounts(1_500, 1_499, 1)
-        );
+        var warmup = TimeSpan.FromSeconds(2);
+        var duration = TimeSpan.FromSeconds(10);
+        var settings = new LoadSettings(32, warmup, duration);
+        var p50 = TimeSpan.FromMilliseconds(0.5);
+        var p90 = TimeSpan.FromMilliseconds(1);
+        var p99 = TimeSpan.FromMilliseconds(2.25);
+        var max = TimeSpan.FromMilliseconds(10);
+        var latency = new LatencyStatistics(p50, p90, p99, max);
+        var elapsed = TimeSpan.FromSeconds(2);
+        var failing = new LoadResult(2_000, 1, elapsed, latency);
+        var clean = new LoadResult(2_000, 0, elapsed, latency);
+        var counts = new SubscriberCounts(1_500, 1_499, 1);
+        var withoutSubscriber = new WorkloadResult(failing, null);
+        var withSubscriber = new WorkloadResult(clean, counts);
         BenchmarkRow[] rows =
         [
             new("valkey", "counter", withoutSubscriber),

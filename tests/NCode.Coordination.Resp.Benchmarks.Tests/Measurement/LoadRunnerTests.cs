@@ -43,12 +43,14 @@ public sealed class LoadRunnerTests
     [Fact]
     public async Task RunAsync_CoordinationFailure_CountsAnError()
     {
+        var calls = 0L;
         var settings = CreateSettings(concurrency: 2, warmup: TimeSpan.Zero);
 
         var result = await LoadRunner.RunAsync(
             settings,
             async (_, _, _) =>
             {
+                Interlocked.Increment(ref calls);
                 await Task.Yield();
                 throw new CoordinationException(
                     CoordinationErrorCodes.Unavailable,
@@ -59,8 +61,11 @@ public sealed class LoadRunnerTests
             TestContext.Current.CancellationToken
         );
 
+        var total = Interlocked.Read(ref calls);
+
         Assert.Equal(0, result.Operations);
         Assert.True(result.Errors > 0);
+        Assert.True(result.Errors <= total);
     }
 
     [Fact]

@@ -212,10 +212,10 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
 
     private static async Task AssertRecordReadAheadIsDeliveredAtItsEventAsync(
         string endpoint,
-        RespProfile profile
+        RespProfile profile,
+        CancellationToken cancellationToken
     )
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
         await using var multiplexer = await ConnectAsync(endpoint, cancellationToken);
         var hour = TimeSpan.FromHours(1);
         var timeToLive = new TimeToLive(hour);
@@ -267,11 +267,19 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
 
     [RespServerFact]
     public Task WatchKeyAsync_Valkey_WhenTheKeyIsWrittenAgainBeforeEachRead_DeliversTheRecordReadAhead() =>
-        AssertRecordReadAheadIsDeliveredAtItsEventAsync(servers.Valkey, RespProfiles.Valkey);
+        AssertRecordReadAheadIsDeliveredAtItsEventAsync(
+            servers.Valkey,
+            RespProfiles.Valkey,
+            TestContext.Current.CancellationToken
+        );
 
     [RespServerFact]
     public Task WatchKeyAsync_Garnet_WhenTheKeyIsWrittenAgainBeforeEachRead_DeliversTheRecordReadAhead() =>
-        AssertRecordReadAheadIsDeliveredAtItsEventAsync(servers.Garnet, RespProfiles.Garnet);
+        AssertRecordReadAheadIsDeliveredAtItsEventAsync(
+            servers.Garnet,
+            RespProfiles.Garnet,
+            TestContext.Current.CancellationToken
+        );
 
     #endregion
 

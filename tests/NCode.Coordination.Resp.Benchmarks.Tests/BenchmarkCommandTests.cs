@@ -7,8 +7,6 @@ namespace NCode.Coordination.Resp.Benchmarks.Tests;
 
 public sealed class BenchmarkCommandTests
 {
-    private const string ServersVariable = "NCODE_COORDINATION_RESP_SERVERS";
-
     #region RunAsync Tests
 
     [Fact]
@@ -64,15 +62,9 @@ public sealed class BenchmarkCommandTests
         Assert.Contains(BenchmarkOptions.Usage, text);
     }
 
-    [Fact]
+    [BenchmarkServerFact]
     public async Task RunAsync_AgainstDocker_ReportsEveryWorkloadOnEachServer()
     {
-        var mode = Environment.GetEnvironmentVariable(ServersVariable);
-        Assert.SkipUnless(
-            mode == "docker",
-            $"Set {ServersVariable}=docker to run the benchmark against Valkey and Garnet in Docker."
-        );
-
         string[] servers = ["valkey", "garnet"];
         string[] workloads =
         [
