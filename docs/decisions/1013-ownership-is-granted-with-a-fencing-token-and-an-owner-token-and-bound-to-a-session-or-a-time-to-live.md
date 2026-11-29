@@ -1,6 +1,6 @@
 # 1013. Ownership is granted with a fencing token and an owner token, and bound to a session or a time to live
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1041)
 - **Date:** 2026-11-25
 - **Deciders:** NCode Group
 
