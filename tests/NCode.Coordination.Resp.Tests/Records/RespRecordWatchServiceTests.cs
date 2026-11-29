@@ -792,5 +792,71 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         Assert.Equal<CoordinationKey>([a], call);
     }
 
+    [Fact]
+    public async Task ReadChangesAsync_WhenAMessageMakesTheBatchWrite64Keys_EndsTheBatchThere()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = CreateKeyspace();
+        var value = "v"u8.ToArray();
+        const int count = RespRecordService.MaxReadKeys + 1;
+        var keys = new List<CoordinationKey>(count);
+        var revisions = new List<Revision>(count);
+        var found = new Dictionary<CoordinationKey, StoredRecord>();
+        var texts = new List<string>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var key = keyspace.CreateKey("k", index);
+            var name = RespKeys.Name(key);
+            var number = 8 + index;
+            var revision = new Revision(number);
+            var text = $"{number}\nw{name}";
+            keys.Add(key);
+            revisions.Add(revision);
+            found[key] = new StoredRecord(key, value, revision);
+            texts.Add(text);
+        }
+
+        var reader = new CannedRecordReader(found);
+        var logger = NullLogger<RespRecordWatchService>.Instance;
+        var watches = CreateWatches(reader, logger);
+        var (channelReader, signals) = CreateChannelReader(7);
+        var stream = watches.ReadChangesAsync(
+            channelReader,
+            keyspace,
+            _ => true,
+            cancellationToken
+        );
+        await using var enumerator = stream.GetAsyncEnumerator(cancellationToken);
+        var start = await NextAsync(enumerator, cancellationToken);
+        Assert.Equal(RecordChangeKind.Resync, start.Kind);
+        foreach (var text in texts)
+        {
+            await WriteAsync(signals, text, cancellationToken);
+        }
+
+        var first = await NextAsync(enumerator, cancellationToken);
+
+        Assert.Equal(RecordChangeKind.Written, first.Kind);
+        Assert.Equal(keys[0], first.Key);
+        Assert.Equal(revisions[0], first.Revision);
+        Assert.Single(reader.Calls);
+        for (var index = 1; index < count; index++)
+        {
+            var change = await NextAsync(enumerator, cancellationToken);
+
+            Assert.Equal(RecordChangeKind.Written, change.Kind);
+            Assert.Equal(keys[index], change.Key);
+            Assert.Equal(revisions[index], change.Revision);
+        }
+
+        Assert.Equal(2, reader.Calls.Count);
+        var firstCall = reader.Calls[0];
+        var secondCall = reader.Calls[1];
+        Assert.Equal(RespRecordService.MaxReadKeys, firstCall.Count);
+        Assert.Equal(keys[RespRecordService.MaxReadKeys - 1], firstCall[^1]);
+        var onlyKey = Assert.Single(secondCall);
+        Assert.Equal(keys[RespRecordService.MaxReadKeys], onlyKey);
+    }
+
     #endregion
 }
