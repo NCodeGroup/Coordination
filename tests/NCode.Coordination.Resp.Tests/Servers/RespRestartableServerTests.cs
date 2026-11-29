@@ -14,9 +14,9 @@ public sealed class RespRestartableServerTests
     [RespServerFact]
     public async Task StartAgainAsync_WhenAnotherContainerHoldsThePort_StartsOnceItIsReleased()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
         const string ping = "PING";
         const string pong = "PONG";
+        var cancellationToken = TestContext.Current.CancellationToken;
         await using var server = await RespRestartableServer.StartAsync(
             RespServers.ValkeyImage,
             [],
