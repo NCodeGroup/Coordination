@@ -172,7 +172,7 @@ removed by a sweep.**
   404 for an absent key, `recurse`, `keys` and `separator`, the index of a recursive read, an entry's indexes and
   `Flags`, and `cas`
 - [Consul: Session HTTP API](https://developer.hashicorp.com/consul/api-docs/session), read 2026-11-29: the time to
-  live's range and the `delete` behavior
+  live's range, a session reaped up to twice its time to live late, and the `delete` behavior
 - [Consul: Sessions and distributed locks overview](https://developer.hashicorp.com/consul/docs/automate/session), read
   2026-11-29: the time to live as a lower bound that restarts on a leader failover, and the advice to keep sessions few
 - [Consul: Blocking queries](https://developer.hashicorp.com/consul/api-docs/features/blocking), read 2026-11-29:

@@ -179,11 +179,11 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
   `lock`, `unlock`, `check-session`, `check-index`, `check-not-exists` and `delete-cas`, and the indexes a result
   gives for each written key
 - [Consul: Session HTTP API](https://developer.hashicorp.com/consul/api-docs/session), read 2026-11-29: `LockDelay`,
-  `Node`, `NodeChecks`, `Behavior`, the time to live's range, the idempotent destroy, the info that answers `[]` and
-  blocks, and the renewal's longer time to live
+  `Node`, `NodeChecks`, `Behavior`, the time to live's range, a session reaped up to twice its time to live late,
+  the idempotent destroy, the info that answers `[]` and blocks, and the renewal's longer time to live
 - [Consul: Sessions and distributed locks overview](https://developer.hashicorp.com/consul/docs/automate/session), read
-  2026-11-29: what ends a session, the time to live as a lower bound up to twice late that restarts on a leader
-  failover, the `delete` behavior, the lock delay's range, and what a session without health checks keeps and gives up
+  2026-11-29: what ends a session, the time to live as a lower bound that restarts on a leader failover, the `delete`
+  behavior, the lock delay's range, and what a session without health checks keeps and gives up
 - A test run on 2026-11-29 with `Invoke-WebRequest` against `hashicorp/consul:2.1.0` and `2.0.4`, one server each, on
   Docker Desktop for Windows: the 2-second time to live refused, the `0s` lock delay and the acquire answered `false`
   within one, a destroyed session's deleted keys and refusals, a write without `acquire` over a held key, and the

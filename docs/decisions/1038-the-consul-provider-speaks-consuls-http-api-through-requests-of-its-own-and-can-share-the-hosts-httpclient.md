@@ -116,8 +116,9 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
    permission fails the start. A dev-mode agent keeps state in memory; a host on one registers a profile of its own that
    declares `durability.volatile` (ADR-1003 rule 4).
 8. **Versions.** The provider supports Consul 2.0 and later: 1.22's support ends on 2026-10-31 and 2.y.x is supported
-   to 2028-04-30. Its tests run the oldest and the newest supported release, 2.0.4 and 2.1.0, as one server and as a
-   cluster of three; a later release joins the tests as its support begins.
+   to 2028-04-30. 1.21.x is supported to 2027-04-30 only as a Consul Enterprise long-term support release, and the
+   provider is built and tested on the community releases. Its tests run the oldest and the newest supported release,
+   2.0.4 and 2.1.0, as one server and as a cluster of three; a later release joins the tests as its support begins.
 9. **The ACL policy.** `key_prefix "<prefix>" { policy = "write" }` and `session_prefix "" { policy = "write" }`, which
    cover every request of rule 1; the package's readme gives it.
 10. **Logging.** Event ids 6000 to 6999
@@ -169,6 +170,9 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
   [ADR-1035](1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
 - [ADR-1040](1040-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
   whose key prefix the configurator takes
+- [ADR-1039](1039-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)
+  and [ADR-1042](1042-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
+  whose rules the failures, profiles and blocking reads cite
 - [Consul: KV store HTTP API](https://developer.hashicorp.com/consul/api-docs/kv), read 2026-11-29: value size, 404 for
   an absent key, `recurse`, the entry's indexes and `Flags`, `cas`, and the index of a recursive read
 - [Consul: Transactions HTTP API](https://developer.hashicorp.com/consul/api-docs/txn), read 2026-11-29: all or
@@ -192,6 +196,8 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
   2026-11-29: the request limiter's modes
 - [Consul 2.0.x release notes](https://developer.hashicorp.com/consul/docs/release-notes/consul/v2_0_x), read
   2026-11-29: the version scheme and the end-of-support dates
+- [Consul: Long Term Support](https://developer.hashicorp.com/consul/docs/upgrade/lts), read 2026-11-29: long-term
+  support releases are Consul Enterprise's alone
 - [HashiCorp releases API](https://api.releases.hashicorp.com/v1/releases/consul), read 2026-11-29: the community
   releases and their dates
 - [nuget.org](https://www.nuget.org/) APIs, read 2026-11-29: the `Consul` package's version, date, license, downloads,
