@@ -12,10 +12,9 @@ namespace NCode.Coordination.PostgreSql.Tests.Servers;
 internal static class PgPorts
 {
     /// <summary>
-    /// The number of times a server start tries freshly reserved ports before it fails: a whole run starts many
-    /// containers at once, and each can take a port between another start's reservation and its bind.
+    /// Gets how long a server start goes on trying freshly reserved ports, from its first try.
     /// </summary>
-    private const int StartAttempts = 10;
+    public static TimeSpan StartLimit { get; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// Reserves host ports that are free at the moment, for containers that publish a port as itself.
@@ -46,24 +45,28 @@ internal static class PgPorts
     }
 
     /// <summary>
-    /// Starts a server on freshly reserved host ports, and on new ones when the start fails, since another container
-    /// can take a port between its reservation and the bind.
+    /// Starts a server on freshly reserved host ports, and on new ones after each failed start until
+    /// <see cref="StartLimit"/> has passed: Docker binds a port in its own network namespace, a virtual machine on
+    /// Docker Desktop, where another process can hold or take a port that was free when it was reserved.
     /// </summary>
     /// <typeparam name="T">The type of the started server.</typeparam>
     /// <param name="count">The number of distinct ports to reserve for each try.</param>
     /// <param name="start">The start that takes the reserved ports and disposes what it built when it fails.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started server.</returns>
-    /// <exception cref="AggregateException">Thrown when every try failed; it holds each failure.</exception>
+    /// <exception cref="AggregateException">Thrown when no try succeeded within the start limit; it holds each failure.</exception>
     public static async ValueTask<T> StartOnFreePortsAsync<T>(
         int count,
         Func<IReadOnlyList<int>, CancellationToken, ValueTask<T>> start,
         CancellationToken cancellationToken
     )
     {
+        var timeProvider = TimeProvider.System;
+        var startedAt = timeProvider.GetTimestamp();
         List<Exception> failures = [];
-        for (var attempt = 1; attempt <= StartAttempts; attempt++)
+        do
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var ports = Reserve(count);
             try
             {
@@ -73,10 +76,10 @@ internal static class PgPorts
             {
                 failures.Add(exception);
             }
-        }
+        } while (timeProvider.GetElapsedTime(startedAt) < StartLimit);
 
         throw new AggregateException(
-            "The server did not start on any of the host ports reserved for it.",
+            "The server did not start on any of the host ports reserved for it within the start limit.",
             failures
         );
     }
