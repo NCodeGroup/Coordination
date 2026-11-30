@@ -21,7 +21,9 @@ public sealed class PgTransportTests
     [InlineData("/var/run/postgresql")]
     public void IsLocalHost_LocalHost_ReturnsTrue(string host)
     {
-        Assert.True(PgTransport.IsLocalHost(host));
+        var result = PgTransport.IsLocalHost(host);
+
+        Assert.True(result);
     }
 
     [Theory]
@@ -35,7 +37,9 @@ public sealed class PgTransportTests
     [InlineData("")]
     public void IsLocalHost_RemoteHost_ReturnsFalse(string host)
     {
-        Assert.False(PgTransport.IsLocalHost(host));
+        var result = PgTransport.IsLocalHost(host);
+
+        Assert.False(result);
     }
 
     [Fact]
@@ -59,7 +63,9 @@ public sealed class PgTransportTests
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
 
-        Assert.True(PgTransport.IsProtected(builder));
+        var result = PgTransport.IsProtected(builder);
+
+        Assert.True(result);
     }
 
     [Theory]
@@ -72,7 +78,9 @@ public sealed class PgTransportTests
     {
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
 
-        Assert.False(PgTransport.IsProtected(builder));
+        var result = PgTransport.IsProtected(builder);
+
+        Assert.False(result);
     }
 
     [Fact]

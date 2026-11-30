@@ -8,6 +8,8 @@ namespace NCode.Coordination.Resp.Server.Tests;
 
 public sealed class RespTransportTests
 {
+    private const int Port = 6379;
+
     #region IsLocal Tests
 
     [Theory]
@@ -17,7 +19,11 @@ public sealed class RespTransportTests
     [InlineData("::1")]
     public void IsLocal_LocalHostName_ReturnsTrue(string host)
     {
-        Assert.True(RespTransport.IsLocal(new DnsEndPoint(host, 6379)));
+        var endPoint = new DnsEndPoint(host, Port);
+
+        var result = RespTransport.IsLocal(endPoint);
+
+        Assert.True(result);
     }
 
     [Theory]
@@ -26,7 +32,11 @@ public sealed class RespTransportTests
     [InlineData("10.0.0.1")]
     public void IsLocal_RemoteHostName_ReturnsFalse(string host)
     {
-        Assert.False(RespTransport.IsLocal(new DnsEndPoint(host, 6379)));
+        var endPoint = new DnsEndPoint(host, Port);
+
+        var result = RespTransport.IsLocal(endPoint);
+
+        Assert.False(result);
     }
 
     [Theory]
@@ -35,7 +45,12 @@ public sealed class RespTransportTests
     [InlineData("::1")]
     public void IsLocal_LoopbackAddress_ReturnsTrue(string text)
     {
-        Assert.True(RespTransport.IsLocal(new IPEndPoint(IPAddress.Parse(text), 6379)));
+        var address = IPAddress.Parse(text);
+        var endPoint = new IPEndPoint(address, Port);
+
+        var result = RespTransport.IsLocal(endPoint);
+
+        Assert.True(result);
     }
 
     [Theory]
@@ -44,13 +59,22 @@ public sealed class RespTransportTests
     [InlineData("2001:db8::1")]
     public void IsLocal_RemoteAddress_ReturnsFalse(string text)
     {
-        Assert.False(RespTransport.IsLocal(new IPEndPoint(IPAddress.Parse(text), 6379)));
+        var address = IPAddress.Parse(text);
+        var endPoint = new IPEndPoint(address, Port);
+
+        var result = RespTransport.IsLocal(endPoint);
+
+        Assert.False(result);
     }
 
     [Fact]
     public void IsLocal_UnixDomainSocket_ReturnsTrue()
     {
-        Assert.True(RespTransport.IsLocal(new UnixDomainSocketEndPoint("/var/run/valkey.sock")));
+        var endPoint = new UnixDomainSocketEndPoint("/var/run/valkey.sock");
+
+        var result = RespTransport.IsLocal(endPoint);
+
+        Assert.True(result);
     }
 
     [Fact]
