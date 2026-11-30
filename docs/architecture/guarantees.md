@@ -57,3 +57,65 @@ does not list is unsupported.
 A guarantee declared for a primitive holds for every operation of that primitive whose definition lists the guarantee's
 dimension; the [operations](operations.md) page names the dimensions each operation carries. A provider never emulates a
 primitive with weaker guarantees than it declares.
+
+## Requirements
+
+A feature of an application states what it needs as a requirement:
+`new FeatureRequirement(feature, primitive, guarantees) { Keyspace = … }`, added to the composition with
+`ICoordinationBuilder.Require`. A requirement that lists no guarantees asks for the primitive alone. A requirement
+without a keyspace is checked against the default binding only; one with a keyspace is checked against the binding that
+serves that keyspace.
+
+Two helpers add requirements for a known need. `RequireRecipe` adds one requirement per need of a recipe (see
+[recipes](recipes.md)). `RequireHostSession` requires `session` with `consistency.linearizable-until-failover` and
+`membership` with no guarantee. The composition checks every requirement as the host starts, and the start fails
+listing every unmet one (see [composition](composition.md)).
+
+`UseSingleNode()` declares that every caller is in one process. It lets `consistency.linearizable-within-process` meet a
+requirement of either stronger consistency, and relaxes nothing else.
+
+## Defining a Guarantee
+
+A guarantee is a `new Guarantee(name)`. A name is lowercase letters and digits with a single `.` or `-` between them,
+and at most 128 characters. A guarantee is described by `new GuaranteeDefinition(guarantee, dimension, description)
+{ Implies = [...] }`, which names its dimension, says what a provider that keeps it promises and lists the guarantees it
+implies.
+
+A provider supplies definitions in `ProviderDeclaration.Definitions`, and a host supplies its own with
+`ICoordinationBuilder.Define`. Two definitions of one name that agree count as one. Definitions that give a name
+different meanings fail the start, and so does a name that a declaration or a requirement uses but nothing defines.
+
+## What the Providers Declare
+
+Each built provider declares the guarantees below for the primitives it serves. A state primitive here is any primitive
+except a sequence, a record watch and a notification. Each provider lists its declaration in the code named in its
+bullet.
+
+- In-process (`InProcessProvider.CreateDeclaration` in `src/NCode.Coordination/InProcess/InProcessProvider.cs`): every
+  state primitive declares `consistency.linearizable-within-process`, `durability.volatile` and `expiry.server-clock`;
+  a transaction and a counter also declare `atomicity.across-partitions`. A sequence declares
+  `consistency.linearizable-within-process` and `durability.volatile`. A record watch declares
+  `consistency.linearizable-within-process` and `delivery.at-most-once-with-gap-detection`. A notification declares
+  `delivery.at-most-once-with-gap-detection`.
+- RESP (`SupportedPrimitives` in `src/NCode.Coordination.Resp/RespProvider.cs`): every state primitive declares
+  `consistency.linearizable-until-failover`, `durability.volatile` and `expiry.server-clock`; a transaction and a
+  counter also declare `atomicity.across-partitions`. A sequence declares `consistency.linearizable-until-failover`
+  and `durability.volatile`. A record watch declares `consistency.linearizable-until-failover` and
+  `delivery.at-most-once-with-gap-detection`. A notification declares `delivery.at-most-once-with-gap-detection`.
+- PostgreSQL (`Declare` in `src/NCode.Coordination.PostgreSql/PostgreSqlProvider.cs`): the same as RESP, with the
+  durability of the profile in place of `durability.volatile`. The profile is named in
+  `src/NCode.Coordination.PostgreSql/PostgreSqlProfiles.cs`: `postgresql-standalone` and `postgresql-synchronous`
+  declare `durability.durable`, and `postgresql-asynchronous`, the default, declares
+  `durability.replicated-asynchronously`.
+
+No built provider declares `consistency.linearizable-across-failover`. The etcd
+([#35](https://github.com/NCodeGroup/Coordination/issues/35)) and Consul
+([#77](https://github.com/NCodeGroup/Coordination/issues/77)) providers are planned for servers that keep it. Each new
+provider adds its bullet to this list; the [providers](providers.md) page describes how a provider is written.
+
+## Related Decisions
+
+- [ADR-1002](../decisions/1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md): Primitives declare guarantees, and the composition refuses a requirement no provider meets
+- [ADR-1003](../decisions/1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md): Providers are named for the protocol they speak and carry a profile per vendor
+- [ADR-1012](../decisions/1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md): Each primitive is an interface whose operations are named with the guarantee dimensions they carry
+- [ADR-1016](../decisions/1016-a-host-binds-providers-by-primitive-and-keyspace-and-its-start-fails-on-every-requirement-a-binding-cannot-keep.md): A host binds providers by primitive and keyspace, and its start fails on every requirement a binding cannot keep
