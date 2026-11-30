@@ -4,6 +4,8 @@ Issues and discussion are welcome, and code is by invitation while the design se
 
 ## Prerequisites
 
+A GitHub Codespace or a dev container has all of these: [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs them when it is created. Without one, install:
+
 - Git, and PowerShell 7 (`pwsh`): every command here runs from the repository root in PowerShell 7.
 - The .NET SDK that [global.json](global.json) selects, and the runtime of each older .NET a test project targets, which `./build/Get-TestRuntimes.ps1` names. `./build/Install-Dotnet.ps1` installs both beside the .NET that runs `dotnet`, or into the folder `-InstallDir` names; run it as an administrator, or with `sudo`, when .NET is installed system-wide.
 - Docker, running, for the gate: `./build/env.ps1` points the RESP and PostgreSQL tests at servers Testcontainers starts in Docker, and without them the gate's Coverage stage fails.
@@ -24,7 +26,7 @@ Once in each clone, run `git config core.hooksPath .githooks`. It turns on `.git
 | Only the tests a filter matches | `./build/dod.ps1 -Fast -Filter 'FullyQualifiedName~OrderStore'` |
 | Format C# | `dotnet csharpier format .` |
 | Check the dependencies' licenses | `./build/Test-Licenses.ps1` |
-| Check the Markdown links and heading anchors | `./build/Test-Docs.ps1 -Path (git -c core.quotePath=false ls-files -- '*.md' ':!docs/decisions/project-template/')` |
+| Check the Markdown links and heading anchors | `node .template/check-markdown.mjs` |
 | Benchmark the RESP provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.Resp.Benchmarks` |
 | Benchmark the PostgreSQL provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.PostgreSql.Benchmarks` |
 

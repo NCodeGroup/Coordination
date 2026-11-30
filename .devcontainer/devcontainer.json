@@ -1,0 +1,16 @@
+{
+  "name": "NCode.Coordination",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/powershell:2.0.4": {},
+    "ghcr.io/devcontainers/features/docker-in-docker:4.1.3": {}
+  },
+  "remoteUser": "vscode",
+  "remoteEnv": {
+    "DOTNET_ROOT": "/home/vscode/.dotnet",
+    "PATH": "/home/vscode/.dotnet:${containerEnv:PATH}"
+  },
+  "postCreateCommand": "pwsh -NoProfile -File .template/Initialize-DevContainer.ps1"
+}
