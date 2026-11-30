@@ -85,8 +85,9 @@ an implication or a requirement names and the registry doesn't define is one of 
 defined twice with different meanings is another; two definitions that agree count as one.
 
 Once the composition is valid, the startup check calls each provider's `ProbeAsync` in registration order, so a provider
-verifies that its server keeps what it declares. An invalid composition probes no server, and a probe's exception stops
-the start as it is. A provider factory's exception stops the composition and is rethrown as it was thrown.
+checks its server's vendor, version and the settings it can see against what it declares. An invalid composition probes
+no server, and a probe's exception stops the start as it is. A provider factory's exception stops the composition and is
+rethrown as it was thrown.
 
 Outside a host, the exception is thrown the first time a primitive service resolves a binding, and nothing probes the
 providers. A failed composition stays failed for the life of the container.

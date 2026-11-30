@@ -11,9 +11,10 @@ the factory its configurator adds, as an `ICoordinationProvider`:
 - `Declaration` is what the provider declares: its primitives, their guarantees and the guarantees it defines.
 - `GetPrimitiveService(Type)` returns the provider's implementation of a primitive's interface, such as
   `IOccurrenceService`, or null when it has none.
-- `ProbeAsync` verifies that the server keeps what the provider declares. The composition calls it once, as the host
-  starts and before any hosted service starts, and a server that does not keep a declaration fails it with a
-  `CoordinationException`.
+- `ProbeAsync` checks the server against what the provider declares: the vendor, the version and the server settings it
+  can see. The composition calls it once, as the host starts and before any hosted service starts, and a check that
+  doesn't hold fails it with a `CoordinationException`. A setting the probe can't see rests on the host, as Profiles and
+  Probes says.
 
 A provider is named for the protocol it speaks, not for a vendor, and carries a profile per vendor that states that
 vendor's guarantees, settings and requirements. A provider declares each primitive either as supported, with the
@@ -26,8 +27,12 @@ shows how a host registers providers and binds them to primitives and keyspaces.
 
 A provider whose protocol several servers speak carries a profile per vendor. `ProviderDeclaration.Profile` names the
 profile, and the profile states the guarantees the vendor keeps and the server settings they need. The probe runs once,
-as the host starts, and checks the vendor, the version and each setting that a declared guarantee depends on. A server
-that does not match its profile fails the start, so a host learns of a mismatch before any primitive runs.
+as the host starts, and checks the vendor, the version and each server setting it can see that a declared guarantee
+depends on; when one doesn't hold, it fails the start, so a host learns of the mismatch before any primitive runs. A
+setting the probe can't see rests on the host: nothing at startup can tell a Garnet started without
+`--lua-transaction-mode`, and the replication behind a host's own PostgreSQL profile is the host's to make true, as the
+[RESP](../../src/NCode.Coordination.Resp/README.md#profiles) and
+[PostgreSQL](../../src/NCode.Coordination.PostgreSql/README.md#profiles) READMEs say.
 
 The RESP provider has two profiles:
 
@@ -81,8 +86,9 @@ A provider meets this contract, and adds one entry to the "What the Providers De
 - It is a package named for its protocol, whose configurator is an `ICoordinationBuilder` extension and which needs only
   NCode.Coordination.Abstractions.
 - It declares each primitive, with the full names of the guarantees it keeps, or as unsupported with a reason.
-- Its probe fails the start when the server cannot keep what the provider declares, checking the vendor, the version and
-  every setting a declared guarantee needs.
+- Its probe checks the vendor, the version and every server setting it can see that a declared guarantee needs, and
+  fails the start when one doesn't hold; its README names each such setting the probe can't see, which rests on the
+  host.
 - Its start fails when its connection doesn't use TLS, unless every endpoint it names is `localhost`, an address in
   127.0.0.0/8, `::1` or a Unix-domain socket, or the host sets the provider's `AllowUnencryptedConnections`
   ([ADR-1054](../decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md)).
