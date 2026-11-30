@@ -80,3 +80,26 @@ Concurrency 1, warm-up 2 s and 10 s measured per workload.
 | postgresql-15 | record-swap | 596 | 1.61 | 1.96 | 2.42 | 7.43 | 0 | - | - |
 | postgresql-15 | notification | 1,308 | 0.73 | 0.90 | 1.20 | 7.69 | 0 | 15,845 of 15,845 | 0 |
 | postgresql-15 | record-watch | 562 | 1.72 | 2.04 | 2.58 | 9.56 | 0 | 6,683 of 6,683 | 0 |
+
+## Reading
+
+- **A keyspace's watched writes ([ADR-1032](../decisions/1032-the-postgresql-provider-runs-each-operation-as-one-statement-or-one-short-transaction-of-constant-sql.md)).**
+  With 32 callers in one keyspace, `record-swap` runs at 744 operations a second on PostgreSQL 19 and 717 on
+  PostgreSQL 15; `record-swap-spread`, with a keyspace per caller, runs at 4,426 and 4,267, so one keyspace sustains
+  17% and 17% of what the same callers sustain across keyspaces. With one caller, a swap takes 1.65 ms at the median on
+  PostgreSQL 19 and 1.61 ms on PostgreSQL 15, 580 and 596 swaps a second. Every change a watch can see in a keyspace
+  waits for the one before it to commit and release the keyspace's row, so a keyspace's watched writes are limited by
+  how long each transaction holds that row, as ADR-1032 expects; it estimates the limit at the order of a thousand such
+  writes a second, and this run measures 744 on PostgreSQL 19. Its condition is a consumer that needs more than that on
+  one keyspace; such a consumer spreads its writes across keyspaces, as `record-swap-spread` does.
+- **Notifying changes ([ADR-1034](../decisions/1034-postgresql-notifications-and-watches-are-numbered-in-the-writing-transaction-kept-in-a-bounded-log-and-woken-by-notify.md)).**
+  With a keyspace and a watcher per caller, `record-watch-spread` commits 2,634 notifying changes a second on
+  PostgreSQL 19 and 2,578 on PostgreSQL 15, 60% and 60% of the same writes with no watcher in `record-swap-spread`. The
+  watchers receive 31,477 of 31,477 and 30,625 of 30,625, and one topic's subscriber receives 39,307 of 39,307 and
+  36,518 of 36,518 of the messages published at 3,260 and 3,028 a second, with no resync on either server, so the
+  change log and the wake-ups keep every subscriber current and ADR-1034's condition that resyncs dominate a
+  subscriber's work isn't met. The run measures the database's notifying commits, not what the log's rows and wake-ups
+  take from a consumer's other work on the same database, the record's other condition.
+- **A keyspace's growth ([ADR-1033](../decisions/1033-postgresql-state-lives-in-tables-the-provider-migrates-shared-by-every-keyspace-with-each-keyspaces-revision-on-its-row.md)).**
+  Each run holds one record or session per caller, at most 32, and each log holds at most one run's entries, so these
+  numbers don't speak to tables grown large or to a log near its retention.
