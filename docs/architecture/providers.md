@@ -2,3 +2,125 @@
 
 What a provider is, the providers that are built, and how to write one. It is one of the concept pages of the
 [architecture](../architecture.md).
+
+## What a Provider Is
+
+A provider is the implementation of the primitives over one server or one process. The composition creates it once, from
+the factory its configurator adds, as an `ICoordinationProvider`:
+
+- `Declaration` is what the provider declares: its primitives, their guarantees and the guarantees it defines.
+- `GetPrimitiveService(Type)` returns the provider's implementation of a primitive's interface, such as
+  `IOccurrenceService`, or null when it has none.
+- `ProbeAsync` verifies that the server keeps what the provider declares. The composition calls it once, as the host
+  starts and before any hosted service starts, and a server that does not keep a declaration fails it with a
+  `CoordinationException`.
+
+A provider is named for the protocol it speaks, not for a vendor, and carries a profile per vendor that states that
+vendor's guarantees, settings and requirements. A provider declares each primitive either as supported, with the
+guarantees it keeps, or as unsupported, with a reason. It never emulates a primitive with weaker guarantees than it
+declares: a feature that requires a guarantee no bound provider declares is refused when the host starts. The
+[guarantees](guarantees.md) page lists what each built provider declares, and the [composition](composition.md) page
+shows how a host registers providers and binds them to primitives and keyspaces.
+
+## Profiles and Probes
+
+A provider whose protocol several servers speak carries a profile per vendor. `ProviderDeclaration.Profile` names the
+profile, and the profile states the guarantees the vendor keeps and the server settings they need. The probe runs once,
+as the host starts, and checks the vendor, the version and each setting that a declared guarantee depends on. A server
+that does not match its profile fails the start, so a host learns of a mismatch before any primitive runs.
+
+The RESP provider has two profiles:
+
+- `valkey`, the default, for Valkey 7.2 or later.
+- `garnet`, for Garnet 2.2.13 or later, started with `--lua --lua-transaction-mode`.
+
+The PostgreSQL provider, for PostgreSQL 15 or later, has a profile per replication of its deployment:
+
+- `postgresql-standalone`, for one server whose commits reach disk.
+- `postgresql-asynchronous`, the default, for a primary whose standbys copy commits after it acknowledges them.
+- `postgresql-synchronous`, for a primary that waits for a standby before it acknowledges a commit.
+
+A host whose service replicates in a way the probe cannot see passes a `PostgreSqlProfile` of its own. The provider
+READMEs list what each profile declares and the settings its probe checks.
+
+## The Built-in Providers
+
+| Provider | Name | Package | Added with | Server and client |
+| --- | --- | --- | --- | --- |
+| In-process | `in-process` | NCode.Coordination | `AddInProcessProvider` | The process's memory, for one node or a test; its watches replay the last 1,024 changes of a keyspace |
+| RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
+| PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
+
+The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
+[NCode.Coordination](../../src/NCode.Coordination/README.md),
+[NCode.Coordination.Resp](../../src/NCode.Coordination.Resp/README.md) and
+[NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md) give each provider's options,
+profiles, primitives and limits, and the [RESP benchmarks](../benchmarks/resp.md) measure the RESP provider.
+
+## Planned Providers
+
+Two providers are planned and not built:
+
+- etcd, tracked by [#35](https://github.com/NCodeGroup/Coordination/issues/35), with stories
+  [#71](https://github.com/NCodeGroup/Coordination/issues/71) to
+  [#76](https://github.com/NCodeGroup/Coordination/issues/76).
+- Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), with stories
+  [#79](https://github.com/NCodeGroup/Coordination/issues/79) to
+  [#84](https://github.com/NCodeGroup/Coordination/issues/84).
+
+Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
+stable release does not wait for either (ADR-1038, ADR-1046). Neither package exists, and no page of this
+documentation describes what either declares.
+
+## Writing a Provider
+
+A provider meets this contract, and adds one entry to the "What the Providers Declare" list of the
+[guarantees](guarantees.md) page:
+
+- It is a package named for its protocol, whose configurator is an `ICoordinationBuilder` extension and which needs only
+  NCode.Coordination.Abstractions.
+- It declares each primitive, with the full names of the guarantees it keeps, or as unsupported with a reason.
+- Its probe fails the start when the server cannot keep what the provider declares, checking the vendor, the version and
+  every setting a declared guarantee needs.
+- It runs every operation in one atomic server step wherever the built providers do: one command or one Lua script on
+  RESP ([ADR-1023](../decisions/1023-the-resp-provider-runs-each-operation-as-one-command-or-one-lua-script-and-never-as-a-client-side-transaction.md)),
+  and one statement or one short transaction of constant SQL on PostgreSQL
+  ([ADR-1032](../decisions/1032-the-postgresql-provider-runs-each-operation-as-one-statement-or-one-short-transaction-of-constant-sql.md)).
+- It reports every failure as a `CoordinationException` and states `OutcomeUnknown` honestly, so a caller can tell a
+  call that did not apply from one that may have.
+- It logs each failure its background work catches, with an event id from a band of its own: 1000 to 1999 for
+  NCode.Coordination, 2000 to 2999 for hosting, 3000 to 3999 for RESP and 4000 to 4999 for PostgreSQL. No entry
+  carries a keyspace, key, topic or secret, since they can name a tenant or hold a credential.
+- Its test project derives a sealed class from every contract suite of the conformance kit that its declarations call
+  for (see Proving a Provider).
+- Its dependencies are permissively licensed and used through their public API, as [ORIGINALITY](../../ORIGINALITY.md)
+  requires.
+
+## Proving a Provider
+
+`NCode.Coordination.Testing` holds a contract suite per primitive, from `SessionContractTests` to
+`NotificationContractTests`, and `ProviderContractTests` for the provider itself. A provider's test project derives a
+sealed class from each suite and gives it a `ConformanceTarget`: the provider under test, a way to advance its clock and
+a `DropConnections` delegate that ends its connections. The last two are optional, and a test that needs one is skipped
+when the target has none.
+
+- Each suite covers its primitive's operations, edge cases and expiry, and skips what the provider declares unsupported.
+- Concurrent runs race three clients on each primitive, record every call and return as a history, and a checker
+  searches each key's history for a linearization against the primitive's sequential specification.
+- Delivery checkers hold notifications and record watches to their declared guarantee, at most once with gap
+  detection or at most once.
+- Fault runs pause a lease holder and drop connections.
+- Each run checks only the guarantees the provider declares, so a provider ships only what the kit verifies for it.
+
+The [README of NCode.Coordination.Testing](../../src/NCode.Coordination.Testing/README.md) shows a derived suite.
+
+## Related Decisions
+
+- [ADR-1002](../decisions/1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md): Primitives declare guarantees, and the composition refuses a requirement no provider meets
+- [ADR-1003](../decisions/1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md): Providers are named for the protocol they speak and carry a profile per vendor
+- [ADR-1006](../decisions/1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md): Every provider passes one conformance kit that checks recorded histories against each guarantee
+- [ADR-1017](../decisions/1017-the-conformance-kit-is-a-set-of-xunit-contract-classes-a-providers-tests-derive-from.md): The conformance kit is a set of xUnit contract classes a provider's tests derive from
+- [ADR-1019](../decisions/1019-concurrent-runs-record-histories-and-a-checker-searches-each-keys-history-for-a-linearization.md): Concurrent runs record histories, and a checker searches each key's history for a linearization
+- [ADR-1035](../decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md): The providers log every failure their background work catches, with event ids of their own
+- [ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md): The Consul provider may ship in a prerelease, and the first stable release never waits for it
+- [ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md): The etcd provider may ship in a prerelease, and the first stable release never waits for it
