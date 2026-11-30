@@ -64,9 +64,9 @@ terms.
   never reset. A pause can last past a grant's expiry, between a holder's check and its write, so no time bound
   prevents a stale write. A resource that takes writes from holders compares the token of each write with the greatest
   it has seen and accepts the write only with a token at least that great. A fencing token is as strong as the
-  provider's declared consistency: under `consistency.linearizable-until-failover`, which every built provider declares,
-  a failover can lose grants the old primary acknowledged, and a later grant can carry the token of a lost one
-  ([guarantees](guarantees.md)).
+  provider's declared consistency. The RESP and PostgreSQL providers declare `consistency.linearizable-until-failover`,
+  under which a failover can lose grants the old primary acknowledged, and a later grant can carry the token of a lost
+  one. The in-process provider declares `consistency.linearizable-within-process` ([guarantees](guarantees.md)).
 
 Acquisition never blocks. A caller that acquires and finds the resource held gets that outcome at once.
 
