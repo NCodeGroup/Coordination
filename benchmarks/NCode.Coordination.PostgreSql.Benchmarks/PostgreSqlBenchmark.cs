@@ -14,6 +14,11 @@ namespace NCode.Coordination.PostgreSql.Benchmarks;
 internal static class PostgreSqlBenchmark
 {
     /// <summary>
+    /// The name of the connection string flag's value in the help of each server.
+    /// </summary>
+    private const string ConnectionStringValue = "connection-string";
+
+    /// <summary>
     /// The name of the database that each started server creates and the benchmark uses.
     /// </summary>
     private const string Database = "postgres";
@@ -28,7 +33,7 @@ internal static class PostgreSqlBenchmark
             [
                 new BenchmarkServerDefinition(
                     "postgresql-19",
-                    "connection-string",
+                    ConnectionStringValue,
                     "a running PostgreSQL 19 to use instead of starting one",
                     (connectionString, cancellationToken) =>
                         StartAsync(
@@ -40,7 +45,7 @@ internal static class PostgreSqlBenchmark
                 ),
                 new BenchmarkServerDefinition(
                     "postgresql-15",
-                    "connection-string",
+                    ConnectionStringValue,
                     "a running PostgreSQL 15 to use instead of starting one",
                     (connectionString, cancellationToken) =>
                         StartAsync(
@@ -92,7 +97,8 @@ internal static class PostgreSqlBenchmark
         try
         {
             await container.StartAsync(cancellationToken);
-            return CreateServer(container.GetConnectionString(), container);
+            var address = container.GetConnectionString();
+            return CreateServer(address, container);
         }
         catch
         {

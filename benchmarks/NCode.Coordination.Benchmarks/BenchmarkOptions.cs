@@ -58,7 +58,7 @@ internal sealed class BenchmarkOptions
     /// <summary>
     /// The text every flag starts with.
     /// </summary>
-    private const string FlagPrefix = "--";
+    internal const string FlagPrefix = "--";
 
     /// <summary>
     /// The flag that sets the number of callers.

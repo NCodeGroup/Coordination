@@ -13,11 +13,6 @@ namespace NCode.Coordination.Benchmarks;
 public sealed partial class BenchmarkProvider
 {
     /// <summary>
-    /// The text every flag starts with.
-    /// </summary>
-    private const string FlagPrefix = "--";
-
-    /// <summary>
     /// Initializes a new instance of the <see cref="BenchmarkProvider"/> class.
     /// </summary>
     /// <param name="project">The path of the benchmark's project, for the help text.</param>
@@ -109,7 +104,7 @@ public sealed partial class BenchmarkProvider
                 );
             }
 
-            if (BenchmarkOptions.IsOwnFlag(FlagPrefix + name))
+            if (BenchmarkOptions.IsOwnFlag(BenchmarkOptions.FlagPrefix + name))
             {
                 throw new ArgumentException(
                     $"The server name '{name}' is a flag the benchmark reads itself.",
@@ -161,13 +156,12 @@ public sealed partial class BenchmarkProvider
                 );
             }
 
-            builder.Add(
-                BenchmarkWorkloads.Find(name)
-                    ?? throw new ArgumentException(
-                        $"The workload '{name}' is not one the harness has.",
-                        nameof(workloads)
-                    )
-            );
+            var workload = BenchmarkWorkloads.Find(name)
+                ?? throw new ArgumentException(
+                    $"The workload '{name}' is not one the harness has.",
+                    nameof(workloads)
+                );
+            builder.Add(workload);
         }
 
         resolved = builder.MoveToImmutable();

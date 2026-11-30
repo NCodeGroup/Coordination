@@ -15,6 +15,11 @@ namespace NCode.Coordination.Resp.Benchmarks;
 internal static class RespBenchmark
 {
     /// <summary>
+    /// The name of the endpoint flag's value in the help of each server.
+    /// </summary>
+    private const string EndpointValue = "host:port";
+
+    /// <summary>
     /// The line that a Valkey or Garnet server logs when it accepts connections, which the container's wait strategy
     /// watches for.
     /// </summary>
@@ -35,7 +40,7 @@ internal static class RespBenchmark
             [
                 new BenchmarkServerDefinition(
                     "valkey",
-                    "host:port",
+                    EndpointValue,
                     "a running Valkey to use instead of starting one",
                     (endpoint, cancellationToken) =>
                         StartAsync(
@@ -48,7 +53,7 @@ internal static class RespBenchmark
                 ),
                 new BenchmarkServerDefinition(
                     "garnet",
-                    "host:port",
+                    EndpointValue,
                     "a running Garnet to use instead of starting one (started with --lua --lua-transaction-mode)",
                     (endpoint, cancellationToken) =>
                         StartAsync(
@@ -98,7 +103,8 @@ internal static class RespBenchmark
         try
         {
             await container.StartAsync(cancellationToken);
-            return CreateServer(GetEndpoint(container), profile, container);
+            var address = GetEndpoint(container);
+            return CreateServer(address, profile, container);
         }
         catch
         {
