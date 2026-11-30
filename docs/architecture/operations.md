@@ -82,10 +82,9 @@ records.
 
 An operation returns every expected outcome in a result, and the result's status enum names each one: a lost
 compare-and-swap, a lease that another node holds, a duplicate occurrence and an ended session are statuses, not
-exceptions. A status enum is appended to and never reordered, so a caller that switches on a status keeps its meaning
-from one version to the next. Absence on a read is `null`, never an exception. An operation that returns a plain `bool`
-or a number, such as `RenewAsync` or `IncrementAsync`, has one expected outcome besides a failure, and the answer is the
-value.
+exceptions. A status enum is appended to and never reordered. Absence on a read is `null`, never an exception. An
+operation that returns a plain `bool` or a number, such as `RenewAsync` or `IncrementAsync`, has one expected outcome
+besides a failure, and the answer is the value.
 
 | Status | Returned by | Page |
 | --- | --- | --- |
@@ -134,10 +133,10 @@ Four more rules complete the contract:
 
 `unsupported` covers what a declaration for a whole primitive cannot express: a transaction across partitions on a
 provider that keeps atomicity within a partition only, an extension that the provider does not honor, or a key that no
-binding covers. A primitive that a provider does not support at all is refused when the host starts, not when a call
-runs, as the [composition](composition.md) page describes. `limit-exceeded` covers a call past a limit of the server,
-such as a set past 10,000 members, a RESP count past 9,007,199,254,740,991, a PostgreSQL count past `bigint`, or a time
-to live above a server's maximum.
+binding covers. A binding that lists a primitive its provider does not support, and a requirement that no binding
+serves, fail the host's start instead, as the [composition](composition.md) page describes. `limit-exceeded` covers a
+call past a limit of the server, such as a set past 10,000 members, a RESP count past 9,007,199,254,740,991, a
+PostgreSQL count past `bigint`, or a time to live above a server's maximum.
 
 ## Options and Extensions
 
