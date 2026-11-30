@@ -83,7 +83,9 @@ internal class RespRecordWatchService(
     /// Reads the records of several keys, reporting a failure instead of throwing it so that a stream can survive it.
     /// </summary>
     /// <param name="keyspace">The keyspace of the keys.</param>
-    /// <param name="keys">The keys to read, read in calls of at most <see cref="RespRecordService.MaxReadKeys" />.</param>
+    /// <param name="keys">
+    /// The keys to read, read in calls of at most <see cref="RespRecordService.MaxReadKeys" />.
+    /// </param>
     /// <param name="cancellationToken">The token that cancels the read.</param>
     /// <returns>
     /// Whether every call succeeded, and the records the successful calls read by key, where a key that is absent has

@@ -19,8 +19,8 @@ namespace NCode.Coordination.Resp.Records.Tests;
 public sealed class RespRecordWatchServiceTests(RespServers servers)
 {
     /// <summary>
-    /// A record reader that writes a record again before each of its first reads, so that a watch which reads the record
-    /// finds it at a later revision than the one that woke the watch.
+    /// A record reader that writes a record again before each of its first reads, so that a watch which reads the
+    /// record finds it at a later revision than the one that woke the watch.
     /// </summary>
     /// <param name="inner">The record service that every read delegates to.</param>
     /// <param name="lifetime">The lifetime that each rewrite gives the record.</param>

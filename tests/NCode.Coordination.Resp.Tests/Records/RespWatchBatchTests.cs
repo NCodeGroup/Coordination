@@ -20,11 +20,14 @@ public sealed class RespWatchBatchTests
     private static RespChannelItem CreateTextItem(long revision, string text) =>
         RespChannelItem.ForMessage(revision, (RedisValue)text);
 
-    private static RespChannelItem CreateItem(long revision, params string[] lines) =>
-        CreateTextItem(
-            revision,
-            string.Join('\n', [revision.ToString(CultureInfo.InvariantCulture), .. lines])
-        );
+    private static RespChannelItem CreateItem(long revision, params string[] lines)
+    {
+        var number = revision.ToString(CultureInfo.InvariantCulture);
+        string[] parts = [number, .. lines];
+        var text = string.Join('\n', parts);
+
+        return CreateTextItem(revision, text);
+    }
 
     private static string Write(CoordinationKey key) => $"w{RespKeys.Name(key)}";
 
