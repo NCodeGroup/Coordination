@@ -83,6 +83,9 @@ A provider meets this contract, and adds one entry to the "What the Providers De
 - It declares each primitive, with the full names of the guarantees it keeps, or as unsupported with a reason.
 - Its probe fails the start when the server cannot keep what the provider declares, checking the vendor, the version and
   every setting a declared guarantee needs.
+- Its start fails when its connection doesn't use TLS, unless every endpoint it names is `localhost`, an address in
+  127.0.0.0/8, `::1` or a Unix-domain socket, or the host sets the provider's `AllowUnencryptedConnections`
+  ([ADR-1054](../decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md)).
 - It runs every operation in one atomic server step wherever the built providers do: one command or one Lua script on
   RESP ([ADR-1023](../decisions/1023-the-resp-provider-runs-each-operation-as-one-command-or-one-lua-script-and-never-as-a-client-side-transaction.md)),
   and one statement or one short transaction of constant SQL on PostgreSQL
@@ -125,3 +128,4 @@ The [README of NCode.Coordination.Testing](../../src/NCode.Coordination.Testing/
 - [ADR-1035](../decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md): The providers log every failure their background work catches, with event ids of their own
 - [ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md): The Consul provider may ship in a prerelease, and the first stable release never waits for it
 - [ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md): The etcd provider may ship in a prerelease, and the first stable release never waits for it
+- [ADR-1054](../decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md): A provider refuses a connection without TLS unless its endpoints are local or the host allows it
