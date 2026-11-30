@@ -24,7 +24,7 @@ The pages below explain the fundamentals and are read in this order, with the gl
 | Page | Covers |
 | --- | --- |
 | [Keys and Keyspaces](architecture/keys-and-keyspaces.md) | How state is addressed: keyspaces, typed keys, partitions and prefixes, and how a key reaches its provider. |
-| [Primitives](architecture/primitives.md) | The fourteen primitives, grouped by what they hold (ownership, state and signals), and how to choose one. |
+| [Primitives](architecture/primitives.md) | The fourteen primitives, each with the page that covers it by what it holds (ownership, state or signals), and how to choose one. |
 | [Operations, Outcomes and Failures](architecture/operations.md) | The shape of an operation, the named operations, and the outcomes, failures, options and limits that come with them. |
 | [Guarantees and Requirements](architecture/guarantees.md) | The guarantee vocabulary, how a provider declares guarantees and a caller requires them, and what each built provider declares. |
 | [Expiry and Time](architecture/expiry-and-time.md) | Durations, time to live, the expiry authority, time windows, the holder's deadline and sliding expiry. |
