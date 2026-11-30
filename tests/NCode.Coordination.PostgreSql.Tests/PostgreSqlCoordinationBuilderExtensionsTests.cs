@@ -11,8 +11,10 @@ namespace NCode.Coordination.PostgreSql.Tests;
 public sealed class PostgreSqlCoordinationBuilderExtensionsTests : IDisposable
 {
     private const string ConnectionString = PgOfflineServer.ConnectionString;
+
+    // The broadcast address isn't local, so the TLS rule refuses it, and a connection to it fails on this machine.
     private const string RemoteConnectionString =
-        "Host=192.0.2.1;Port=1;Database=coordination;Username=u;Password=p;Timeout=1";
+        "Host=255.255.255.255;Port=1;Database=coordination;Username=u;Password=p;Timeout=1";
 
     private static Func<IServiceProvider, ICoordinationProvider> AnyFactory =>
         It.IsAny<Func<IServiceProvider, ICoordinationProvider>>();

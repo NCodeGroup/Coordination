@@ -13,6 +13,9 @@ namespace NCode.Coordination.Tests;
 
 public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
 {
+    // The broadcast address isn't local, so the TLS rule refuses it, and a connection to it fails on this machine.
+    private const string RemoteConfiguration = "255.255.255.255:1,connectTimeout=1000";
+
     private MockRepository Mocks { get; } = new(MockBehavior.Strict);
 
     public void Dispose() => Mocks.Verify();
@@ -192,9 +195,7 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
             .Returns(builder.Object)
             .Verifiable();
         await using var services = new ServiceCollection().BuildServiceProvider();
-        builder.Object.AddRespProvider(options =>
-            options.Configuration = "valkey.invalid:6379,connectTimeout=1000"
-        );
+        builder.Object.AddRespProvider(options => options.Configuration = RemoteConfiguration);
         Assert.NotNull(factory);
         var provider = factory(services);
         await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
@@ -221,7 +222,7 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
         await using var services = new ServiceCollection().BuildServiceProvider();
         builder.Object.AddRespProvider(options =>
         {
-            options.Configuration = "valkey.invalid:6379,connectTimeout=1000";
+            options.Configuration = RemoteConfiguration;
             options.AllowUnencryptedConnections = true;
         });
         Assert.NotNull(factory);

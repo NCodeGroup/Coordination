@@ -8,6 +8,10 @@ namespace NCode.Coordination.PostgreSql.Schema.Tests;
 
 public sealed class PgProbeTests
 {
+    // The broadcast address isn't local, so the TLS rule refuses it, and a connection to it fails on this machine.
+    private const string UnencryptedRemoteConnectionString =
+        "Host=255.255.255.255;Port=1;Timeout=1";
+
     #region RunAsync Tests
 
     [Fact]
@@ -48,7 +52,7 @@ public sealed class PgProbeTests
     [Fact]
     public async Task RunAsync_UnencryptedRemoteHost_ThrowsUnsupportedBeforeConnecting()
     {
-        await using var source = PgSource.FromConnectionString("Host=192.0.2.1;Port=1;Timeout=1");
+        await using var source = PgSource.FromConnectionString(UnencryptedRemoteConnectionString);
         var server = new PgServer(source, PgSettings.Default);
         var probe = new PgProbe(server, source, PostgreSqlProfiles.Standalone, PgSettings.Default);
 
@@ -65,7 +69,7 @@ public sealed class PgProbeTests
     public async Task RunAsync_UnencryptedRemoteHostAllowed_TriesToConnect()
     {
         var settings = PgSettings.Default with { AllowUnencryptedConnections = true };
-        await using var source = PgSource.FromConnectionString("Host=192.0.2.1;Port=1;Timeout=1");
+        await using var source = PgSource.FromConnectionString(UnencryptedRemoteConnectionString);
         var server = new PgServer(source, settings);
         var probe = new PgProbe(server, source, PostgreSqlProfiles.Standalone, settings);
 
