@@ -6,8 +6,9 @@ using Npgsql;
 
 namespace NCode.Coordination.PostgreSql.Server;
 
+// ADR-1054.
 /// <summary>
-/// Tells whether a PostgreSQL connection is encrypted or reaches only the local machine, which ADR-1054 asks of every
+/// Tells whether a PostgreSQL connection is encrypted or reaches only the local machine, as the provider asks of every
 /// connection the host doesn't allow without TLS.
 /// </summary>
 internal static class PgTransport

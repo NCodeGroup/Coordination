@@ -7,8 +7,9 @@ using StackExchange.Redis;
 
 namespace NCode.Coordination.Resp.Server;
 
+// ADR-1054.
 /// <summary>
-/// Refuses a RESP connection that is neither encrypted nor limited to the local machine, as ADR-1054 asks of every
+/// Refuses a RESP connection that is neither encrypted nor limited to the local machine, as the provider asks of every
 /// connection the host doesn't allow without TLS.
 /// </summary>
 internal static class RespTransport
