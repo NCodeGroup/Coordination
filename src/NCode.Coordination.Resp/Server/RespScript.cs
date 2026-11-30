@@ -74,6 +74,11 @@ internal sealed class RespScript(string name, string text)
     public static RespScript RecordRead { get; } = LoadKeyspace("record-read");
 
     /// <summary>
+    /// Gets the record-read-many script: it reads several live records in one call.
+    /// </summary>
+    public static RespScript RecordReadMany { get; } = LoadKeyspace("record-read-many");
+
+    /// <summary>
     /// Gets the record-swap script: it replaces a record's value when its revision matches.
     /// </summary>
     public static RespScript RecordSwap { get; } = LoadKeyspace("record-swap");

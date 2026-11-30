@@ -186,6 +186,53 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
         Assert.False(exists);
     }
 
+    private static async Task AssertReadManyReturnsEachRecordOrNullInOrderAsync(
+        string endpoint,
+        RespProfile profile
+    )
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var multiplexer = await ConnectAsync(endpoint, cancellationToken);
+        var service = CreateService(multiplexer, profile);
+        var keyspace = CreateKeyspace();
+        var a = keyspace.CreateKey("a");
+        var b = keyspace.CreateKey("b");
+        var c = keyspace.CreateKey("c");
+        var valueA = "a"u8.ToArray();
+        var valueC = "c"u8.ToArray();
+        var createdA = await service.CreateAsync(
+            a,
+            valueA,
+            RecordLifetime.Persistent,
+            null,
+            cancellationToken
+        );
+        var createdC = await service.CreateAsync(
+            c,
+            valueC,
+            RecordLifetime.Persistent,
+            null,
+            cancellationToken
+        );
+        Assert.True(createdA.IsWritten);
+        Assert.True(createdC.IsWritten);
+
+        var records = await service.ReadManyAsync(keyspace, [a, b, c], cancellationToken);
+
+        Assert.Equal(3, records.Count);
+        var first = Assert.IsType<StoredRecord>(records[0]);
+        var actualA = first.Value.ToArray();
+        Assert.Equal(a, first.Key);
+        Assert.Equal(valueA, actualA);
+        Assert.Equal(createdA.Revision, first.Revision);
+        Assert.Null(records[1]);
+        var third = Assert.IsType<StoredRecord>(records[2]);
+        var actualC = third.Value.ToArray();
+        Assert.Equal(c, third.Key);
+        Assert.Equal(valueC, actualC);
+        Assert.Equal(createdC.Revision, third.Revision);
+    }
+
     private static async Task AssertCreateKeepsTheTableAnHourPastTheLastDeadlineAsync(
         string endpoint,
         RespProfile profile
@@ -464,6 +511,191 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
     [RespServerFact]
     public Task ReadAsync_Garnet_DeletesAtMost64ExpiredRecordsAtOnce() =>
         AssertReadDeletesAtMost64ExpiredRecordsAsync(servers.Garnet, RespProfiles.Garnet);
+
+    #endregion
+
+    #region ReadManyAsync Tests
+
+    [RespServerFact]
+    public Task ReadManyAsync_Valkey_ReturnsEachRecordOrNullInOrder() =>
+        AssertReadManyReturnsEachRecordOrNullInOrderAsync(servers.Valkey, RespProfiles.Valkey);
+
+    [RespServerFact]
+    public Task ReadManyAsync_Garnet_ReturnsEachRecordOrNullInOrder() =>
+        AssertReadManyReturnsEachRecordOrNullInOrderAsync(servers.Garnet, RespProfiles.Garnet);
+
+    [Fact]
+    public async Task ReadManyAsync_WhenThereAreNoKeys_ReturnsEmptyWithoutACall()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+
+        var records = await service.ReadManyAsync(keyspace, [], cancellationToken);
+
+        Assert.Empty(records);
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenThereAreMoreThan64Keys_ThrowsArgumentOutOfRangeException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+        var keys = Enumerable
+            .Range(0, RespRecordService.MaxReadKeys + 1)
+            .Select(index => keyspace.CreateKey("k", index))
+            .ToArray();
+
+        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await service.ReadManyAsync(keyspace, keys, cancellationToken)
+        );
+
+        Assert.Equal("keys", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenAKeyIsInAnotherKeyspace_ThrowsArgumentException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var other = new Keyspace("other");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+        CoordinationKey[] keys = [keyspace.CreateKey("a"), other.CreateKey("b")];
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await service.ReadManyAsync(keyspace, keys, cancellationToken)
+        );
+
+        Assert.Equal("keys", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenAKeyIsNull_ThrowsArgumentException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = new Keyspace("prod");
+        var server = CreateUnreachableServer();
+        var service = CreateService(server);
+        CoordinationKey?[] keys = [keyspace.CreateKey("a"), null];
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await service.ReadManyAsync(keyspace, keys!, cancellationToken)
+        );
+
+        Assert.Equal("keys", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenTheReplyHasTheWrongNumberOfFields_ThrowsCoordinationException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (server, database) = CreateServer();
+        var keyspace = new Keyspace("prod");
+        var status = RedisResult.Create((RedisValue)0, ResultType.Integer);
+        var revision = RedisResult.Create((RedisValue)"5");
+        var value = RedisResult.Create((RedisValue)"v");
+        var reply = RedisResult.Create([status, revision, value]);
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    CommandFlags.None
+                )
+            )
+            .ReturnsAsync(reply)
+            .Verifiable();
+        var service = CreateService(server);
+        CoordinationKey[] keys = [keyspace.CreateKey("a"), keyspace.CreateKey("b")];
+
+        await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await service.ReadManyAsync(keyspace, keys, cancellationToken)
+        );
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenTheReplyStatusIsNotZero_ThrowsCoordinationException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (server, database) = CreateServer();
+        var keyspace = new Keyspace("prod");
+        var status = RedisResult.Create((RedisValue)1, ResultType.Integer);
+        var revision = RedisResult.Create((RedisValue)"5");
+        var value = RedisResult.Create((RedisValue)"v");
+        var reply = RedisResult.Create([status, revision, value]);
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    CommandFlags.None
+                )
+            )
+            .ReturnsAsync(reply)
+            .Verifiable();
+        var service = CreateService(server);
+        CoordinationKey[] keys = [keyspace.CreateKey("a")];
+
+        await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await service.ReadManyAsync(keyspace, keys, cancellationToken)
+        );
+    }
+
+    [Fact]
+    public async Task ReadManyAsync_WhenThereAre64Keys_ReadsThemInOneCall()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (server, database) = CreateServer();
+        var keyspace = new Keyspace("prod");
+        var status = RedisResult.Create((RedisValue)0, ResultType.Integer);
+        var absent = RedisResult.Create((RedisValue)0, ResultType.Integer);
+        var empty = RedisResult.Create((RedisValue)"");
+        var items = new RedisResult[1 + 2 * RespRecordService.MaxReadKeys];
+        items[0] = status;
+        for (var index = 0; index < RespRecordService.MaxReadKeys; index++)
+        {
+            items[1 + 2 * index] = absent;
+            items[2 + 2 * index] = empty;
+        }
+
+        var reply = RedisResult.Create(items);
+        RedisValue[]? values = null;
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    CommandFlags.None
+                )
+            )
+            .Callback<string, RedisKey[]?, RedisValue[]?, CommandFlags>(
+                (_, _, v, _) =>
+                {
+                    values = v;
+                }
+            )
+            .ReturnsAsync(reply)
+            .Verifiable();
+        var service = CreateService(server);
+        var keys = Enumerable
+            .Range(0, RespRecordService.MaxReadKeys)
+            .Select(index => keyspace.CreateKey("k", index))
+            .ToArray();
+
+        var records = await service.ReadManyAsync(keyspace, keys, cancellationToken);
+
+        Assert.Equal(RespRecordService.MaxReadKeys, records.Count);
+        Assert.All(records, record => Assert.Null(record));
+        Assert.NotNull(values);
+        Assert.Equal(3 + RespRecordService.MaxReadKeys, values.Length);
+    }
 
     #endregion
 

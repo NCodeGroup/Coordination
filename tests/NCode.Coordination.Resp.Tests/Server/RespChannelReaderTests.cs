@@ -462,4 +462,77 @@ public sealed class RespChannelReaderTests
     }
 
     #endregion
+
+    #region TryReadQueuedAsync Tests
+
+    [Fact]
+    public async Task TryReadQueuedAsync_WhenNothingIsQueued_ReturnsNull()
+    {
+        var seven = Number(7);
+        var (reader, _, _) = Create(seven);
+        await using var items = Open(reader);
+        await NextAsync(items);
+
+        var item = await reader
+            .TryReadQueuedAsync(TestContext.Current.CancellationToken)
+            .AsTask()
+            .WaitAsync(Timeout, TestContext.Current.CancellationToken);
+
+        Assert.Null(item);
+    }
+
+    [Fact]
+    public async Task TryReadQueuedAsync_WhenMessagesAreQueued_ReturnsThemInOrderThenNull()
+    {
+        var seven = Number(7);
+        var (reader, signals, _) = Create(seven);
+        await using var items = Open(reader);
+        await NextAsync(items);
+        await WriteAsync(signals, "8");
+        await WriteAsync(signals, "9");
+
+        var first = await reader.TryReadQueuedAsync(TestContext.Current.CancellationToken);
+        var second = await reader.TryReadQueuedAsync(TestContext.Current.CancellationToken);
+        var third = await reader.TryReadQueuedAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(first);
+        AssertMessage(first.Value, 8);
+        Assert.NotNull(second);
+        AssertMessage(second.Value, 9);
+        Assert.Null(third);
+    }
+
+    [Fact]
+    public async Task TryReadQueuedAsync_WhenAQueuedNumberIsSkipped_ReturnsAResync()
+    {
+        var seven = Number(7);
+        var twelve = Number(12);
+        var (reader, signals, _) = Create(seven, twelve);
+        await using var items = Open(reader);
+        await NextAsync(items);
+        await WriteAsync(signals, "9");
+
+        var item = await reader.TryReadQueuedAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(item);
+        AssertResync(item.Value, 12);
+    }
+
+    [Fact]
+    public async Task TryReadQueuedAsync_WhenASignalYieldsNothing_ReturnsTheNextItem()
+    {
+        var seven = Number(7);
+        var (reader, signals, _) = Create(seven);
+        await using var items = Open(reader);
+        await NextAsync(items);
+        await signals.Writer.WriteAsync(RespSignal.Failed, TestContext.Current.CancellationToken);
+        await WriteAsync(signals, "8");
+
+        var item = await reader.TryReadQueuedAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(item);
+        AssertMessage(item.Value, 8);
+    }
+
+    #endregion
 }

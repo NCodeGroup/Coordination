@@ -60,6 +60,14 @@ public sealed class RespScriptTests
     }
 
     [Fact]
+    public void RecordReadMany_Always_StartsWithThePrelude()
+    {
+        var prelude = RespScript.Load("keyspace-prelude").Text;
+
+        Assert.StartsWith(prelude, RespScript.RecordReadMany.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void KeyspaceRevision_Always_StartsWithThePreludeAndReadsTheRevision()
     {
         var prelude = RespScript.Load("keyspace-prelude").Text;
