@@ -43,4 +43,12 @@ public sealed class RespProviderOptions
     /// millisecond and less than one hour, and 5 seconds by default.
     /// </summary>
     public TimeSpan CheckInterval { get; set; } = RespSubscriptions.DefaultCheckInterval;
+
+    /// <summary>
+    /// Gets or sets a value that says whether the provider may connect without TLS to an endpoint that isn't local:
+    /// one other than <c>localhost</c>, an address in 127.0.0.0/8, <c>::1</c> or a Unix-domain socket. It is false
+    /// by default, and the host's start then fails when the configuration, or the host connection's own, doesn't set
+    /// <c>ssl=true</c> and names such an endpoint.
+    /// </summary>
+    public bool AllowUnencryptedConnections { get; set; }
 }

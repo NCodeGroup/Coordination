@@ -13,9 +13,52 @@ namespace NCode.Coordination.Tests;
 
 public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
 {
+    // An endpoint that isn't local. Each test either has the TLS rule refuse it before anything connects or hands it
+    // to a mock multiplexer, so no test resolves or reaches it.
+    private const string RemoteConfiguration = "valkey.internal:6379";
+
     private MockRepository Mocks { get; } = new(MockBehavior.Strict);
 
     public void Dispose() => Mocks.Verify();
+
+    private Mock<IConnectionMultiplexer> CreateProbedMultiplexer(string configuration)
+    {
+        var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
+        var reply = RedisResult.Create(info);
+        RedisResult[] noDenied = [];
+        var permissions = RedisResult.Create(noDenied);
+        var database = Mocks.Create<IDatabase>();
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.Is<string>(s => s == RespScript.Probe.Text),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    It.IsAny<CommandFlags>()
+                )
+            )
+            .ReturnsAsync(reply)
+            .Verifiable();
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.Is<string>(s => s == RespScript.ProbeCommands.Text),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    It.IsAny<CommandFlags>()
+                )
+            )
+            .ReturnsAsync(permissions)
+            .Verifiable();
+        var multiplexer = Mocks.Create<IConnectionMultiplexer>();
+        multiplexer
+            .Setup(x => x.GetDatabase(It.IsAny<int>(), It.IsAny<object?>()))
+            .Returns(database.Object)
+            .Verifiable();
+        multiplexer.Setup(x => x.Configuration).Returns(configuration).Verifiable();
+
+        return multiplexer;
+    }
 
     #region AddRespProvider Tests
 
@@ -129,38 +172,7 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
             .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
             .Returns(builder.Object)
             .Verifiable();
-        var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var reply = RedisResult.Create(info);
-        RedisResult[] noDenied = [];
-        var permissions = RedisResult.Create(noDenied);
-        var database = Mocks.Create<IDatabase>();
-        database
-            .Setup(x =>
-                x.ScriptEvaluateAsync(
-                    It.Is<string>(s => s == RespScript.Probe.Text),
-                    It.IsAny<RedisKey[]?>(),
-                    It.IsAny<RedisValue[]?>(),
-                    It.IsAny<CommandFlags>()
-                )
-            )
-            .ReturnsAsync(reply)
-            .Verifiable();
-        database
-            .Setup(x =>
-                x.ScriptEvaluateAsync(
-                    It.Is<string>(s => s == RespScript.ProbeCommands.Text),
-                    It.IsAny<RedisKey[]?>(),
-                    It.IsAny<RedisValue[]?>(),
-                    It.IsAny<CommandFlags>()
-                )
-            )
-            .ReturnsAsync(permissions)
-            .Verifiable();
-        var multiplexer = Mocks.Create<IConnectionMultiplexer>();
-        multiplexer
-            .Setup(x => x.GetDatabase(It.IsAny<int>(), It.IsAny<object?>()))
-            .Returns(database.Object)
-            .Verifiable();
+        var multiplexer = CreateProbedMultiplexer("localhost:6379");
         await using var services = new ServiceCollection().BuildServiceProvider();
         IServiceProvider? received = null;
 
@@ -178,6 +190,102 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
         await provider.ProbeAsync(cancellationToken);
         await disposable.DisposeAsync();
         Assert.Same(services, received);
+    }
+
+    [Fact]
+    public async Task AddRespProvider_UnencryptedRemoteConfiguration_ProbeThrowsUnsupported()
+    {
+        var builder = Mocks.Create<ICoordinationBuilder>();
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        builder
+            .Setup(x => x.AddProvider(It.IsAny<Func<IServiceProvider, ICoordinationProvider>>()))
+            .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
+            .Returns(builder.Object)
+            .Verifiable();
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        builder.Object.AddRespProvider(options => options.Configuration = RemoteConfiguration);
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(RespTransport.UnencryptedMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task AddRespProvider_UnencryptedRemoteHostConnection_ProbeThrowsUnsupported()
+    {
+        var builder = Mocks.Create<ICoordinationBuilder>();
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        builder
+            .Setup(x => x.AddProvider(It.IsAny<Func<IServiceProvider, ICoordinationProvider>>()))
+            .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
+            .Returns(builder.Object)
+            .Verifiable();
+        var multiplexer = Mocks.Create<IConnectionMultiplexer>();
+        multiplexer.Setup(x => x.Configuration).Returns(RemoteConfiguration).Verifiable();
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        builder.Object.AddRespProvider(options => options.Connection = _ => multiplexer.Object);
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal(RespTransport.UnencryptedMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task AddRespProvider_UnencryptedRemoteHostConnectionAllowed_ProbePasses()
+    {
+        var builder = Mocks.Create<ICoordinationBuilder>();
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        builder
+            .Setup(x => x.AddProvider(It.IsAny<Func<IServiceProvider, ICoordinationProvider>>()))
+            .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
+            .Returns(builder.Object)
+            .Verifiable();
+        var multiplexer = CreateProbedMultiplexer(RemoteConfiguration);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        builder.Object.AddRespProvider(options =>
+        {
+            options.Connection = _ => multiplexer.Object;
+            options.AllowUnencryptedConnections = true;
+        });
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+
+        await provider.ProbeAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task AddRespProvider_EncryptedRemoteHostConnection_ProbePasses()
+    {
+        var builder = Mocks.Create<ICoordinationBuilder>();
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        builder
+            .Setup(x => x.AddProvider(It.IsAny<Func<IServiceProvider, ICoordinationProvider>>()))
+            .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
+            .Returns(builder.Object)
+            .Verifiable();
+        const string configuration = RemoteConfiguration + ",ssl=true";
+        var multiplexer = CreateProbedMultiplexer(configuration);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        builder.Object.AddRespProvider(options => options.Connection = _ => multiplexer.Object);
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+
+        await provider.ProbeAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]

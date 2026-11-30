@@ -12,6 +12,10 @@ public sealed class PostgreSqlCoordinationBuilderExtensionsTests : IDisposable
 {
     private const string ConnectionString = PgOfflineServer.ConnectionString;
 
+    // The broadcast address isn't local, so the TLS rule refuses it before the probe opens a connection.
+    private const string RemoteConnectionString =
+        "Host=255.255.255.255;Port=1;Database=coordination;Username=u;Password=p;Timeout=1";
+
     private static Func<IServiceProvider, ICoordinationProvider> AnyFactory =>
         It.IsAny<Func<IServiceProvider, ICoordinationProvider>>();
 
@@ -275,6 +279,45 @@ public sealed class PostgreSqlCoordinationBuilderExtensionsTests : IDisposable
         await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
         Assert.Equal("postgresql", provider.Declaration.Provider);
         Assert.Equal("postgresql-asynchronous", provider.Declaration.Profile);
+    }
+
+    [Fact]
+    public async Task AddPostgreSqlProvider_UnencryptedRemoteHost_ProbeThrowsUnsupported()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+
+        builder.Object.AddPostgreSqlProvider(options =>
+            options.ConnectionString = RemoteConnectionString
+        );
+
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(cancellationToken)
+        );
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal(PgProbe.UnencryptedMessage, exception.Message);
+    }
+
+    [Fact]
+    public void AddPostgreSqlProvider_UnencryptedConnectionsAllowed_SettlesTheSetting()
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+
+        builder.Object.AddPostgreSqlProvider(options =>
+        {
+            options.ConnectionString = ConnectionString;
+            options.AllowUnencryptedConnections = true;
+        });
+
+        Assert.NotNull(factory);
+        var settled = Assert.IsType<PgProviderFactory>(factory.Target);
+        Assert.True(settled.Settings.AllowUnencryptedConnections);
     }
 
     [Fact]

@@ -46,7 +46,7 @@ that is not valid throws before any requirement is added.
 
 ```csharp
 builder.Services.AddCoordination(coordination => coordination
-    .AddRespProvider(resp => resp.Configuration = "valkey.internal:6379")
+    .AddRespProvider(resp => resp.Configuration = "valkey.internal:6379,ssl=true")
     .Bind(new ProviderBinding(RespCoordinationBuilderExtensions.ProviderName))
     .RequireRecipe(CoordinationRecipes.Lock, "invoicing"));
 ```

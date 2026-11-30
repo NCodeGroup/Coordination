@@ -8,6 +8,10 @@ namespace NCode.Coordination.PostgreSql.Schema.Tests;
 
 public sealed class PgProbeTests
 {
+    // The broadcast address isn't local, so the TLS rule refuses it before the probe opens a connection.
+    private const string UnencryptedRemoteConnectionString =
+        "Host=255.255.255.255;Port=1;Timeout=1";
+
     #region RunAsync Tests
 
     [Fact]
@@ -43,6 +47,22 @@ public sealed class PgProbeTests
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(PgProbe.NoKeepAliveMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task RunAsync_UnencryptedRemoteHost_ThrowsUnsupportedBeforeConnecting()
+    {
+        await using var source = PgSource.FromConnectionString(UnencryptedRemoteConnectionString);
+        var server = new PgServer(source, PgSettings.Default);
+        var probe = new PgProbe(server, source, PostgreSqlProfiles.Standalone, PgSettings.Default);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await probe.RunAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(PgProbe.UnencryptedMessage, exception.Message);
     }
 
     #endregion

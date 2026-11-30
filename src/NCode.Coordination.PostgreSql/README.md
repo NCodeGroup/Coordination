@@ -28,12 +28,19 @@ and never disposes. Exactly one of the two is set.
 - No connection enlists in an ambient `TransactionScope`: the provider opens each one outside any ambient
   transaction, and a connection string it builds turns `Enlist` off.
 - A connection string it builds keeps its `Keep Alive` setting, or sets 15 seconds when the string leaves it at 0.
+- The connection uses TLS, `SSL Mode` set to `Require`, `VerifyCA` or `VerifyFull`, unless every host it names is
+  `localhost`, an address in 127.0.0.0/8, `::1` or a Unix-domain socket's directory, a path that starts with `/`.
+  Otherwise the probe fails the start as `unsupported` before it opens a connection. `VerifyFull` also checks the
+  server's certificate and host name. Set `AllowUnencryptedConnections`, false by default, to connect without TLS to
+  any host, such as inside a network the host trusts
+  ([ADR-1054](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md)).
 
 ## The role
 
 With `ApplyMigrations` on, the default, the role creates the schema, or owns it. Otherwise the role needs `USAGE` on
-the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on its tables. The role is never a superuser, and the probe
-refuses a role that lacks a privilege it needs.
+the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on its tables. The provider needs no superuser role, so the
+host runs it as a role without one, as least privilege asks, and the probe refuses a role that lacks a privilege it
+needs.
 
 ## Profiles
 

@@ -15,6 +15,13 @@ Set `Configuration`, a StackExchange.Redis configuration string, and the provide
 set `Connection` to a factory that returns the host's own `IConnectionMultiplexer`, which the provider uses and never
 disposes.
 
+The connection uses TLS, `ssl=true` in the configuration, unless every endpoint it names is `localhost`, an address in
+127.0.0.0/8, `::1` or a Unix-domain socket. Otherwise the host's start fails as `unsupported`, and a connection the
+provider opens is refused before it connects; a host's own connection is checked the same way, from its `Configuration`.
+Set `AllowUnencryptedConnections`, false by default, to connect without TLS to any endpoint, such as inside a network
+the host trusts. See
+[ADR-1054](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md).
+
 A shared connection keeps its own settings. The provider runs on its default database, reads RESP2 and RESP3 alike,
 and works with any backlog policy, reporting a call that times out as possibly applied. Its command map must keep
 `EVAL` and `EVALSHA`, or the host's start fails.

@@ -26,7 +26,8 @@ public static class RespCoordinationBuilderExtensions
         /// <see cref="ProviderName"/>. The provider connects on first use.
         /// </summary>
         /// <param name="configure">Sets exactly one of <see cref="RespProviderOptions.Configuration"/> and
-        /// <see cref="RespProviderOptions.Connection"/>, and optionally the profile and the check interval.</param>
+        /// <see cref="RespProviderOptions.Connection"/>, and optionally the profile, the check interval and
+        /// whether a connection without TLS is allowed.</param>
         /// <returns>The builder, for chaining.</returns>
         /// <exception cref="ArgumentNullException">The builder or <paramref name="configure"/> is null, or the
         /// profile is null.</exception>
@@ -45,6 +46,7 @@ public static class RespCoordinationBuilderExtensions
             var configuration = options.Configuration;
             var factory = options.Connection;
             var profile = options.Profile;
+            var allowUnencrypted = options.AllowUnencryptedConnections;
 
             async Task<IConnectionMultiplexer> StartConnectAsync(
                 CancellationToken cancellationToken
@@ -53,6 +55,8 @@ public static class RespCoordinationBuilderExtensions
                 cancellationToken.ThrowIfCancellationRequested();
 
                 ArgumentException.ThrowIfNullOrWhiteSpace(configuration);
+
+                RespTransport.Check(configuration, allowUnencrypted);
 
                 return await ConnectionMultiplexer
                     .ConnectAsync(configuration)
@@ -66,6 +70,8 @@ public static class RespCoordinationBuilderExtensions
                     _ =>
                     {
                         var multiplexer = factory(services);
+                        RespTransport.Check(multiplexer.Configuration, allowUnencrypted);
+
                         return ValueTask.FromResult(multiplexer);
                     },
                     owned: false

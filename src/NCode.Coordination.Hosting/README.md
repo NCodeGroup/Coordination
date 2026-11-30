@@ -8,7 +8,7 @@ long as its host runs and joins its cluster's membership with it.
 ```csharp
 builder.Services.AddCoordinationHosting(builder.Configuration.GetSection(CoordinationHostOptions.SectionName));
 builder.Services.AddCoordination(coordination => coordination
-    .AddRespProvider(resp => resp.Configuration = "valkey.internal:6379")
+    .AddRespProvider(resp => resp.Configuration = "valkey.internal:6379,ssl=true")
     .Bind(new ProviderBinding(RespCoordinationBuilderExtensions.ProviderName))
     .RequireHostSession());
 builder.Services.AddHealthChecks().AddCoordinationCheck();

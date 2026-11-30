@@ -64,6 +64,32 @@ public sealed class RespConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAsync_ConnectRefusesCredentials_ThrowsAccessDeniedNotApplied()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var failure = new RedisConnectionException(
+            ConnectionFailureType.AuthenticationFailure,
+            CommandFlags.None,
+            "auth",
+            null,
+            CommandStatus.Unknown
+        );
+        await using var connection = new RespConnection(
+            _ => ValueTask.FromException<IConnectionMultiplexer>(failure),
+            owned: false
+        );
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await connection.GetAsync(cancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Same(failure, exception.InnerException);
+        Assert.Equal("The RESP provider could not connect to its server: auth", exception.Message);
+    }
+
+    [Fact]
     public async Task GetAsync_AfterFailedConnect_ConnectsAgain()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

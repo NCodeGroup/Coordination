@@ -49,6 +49,12 @@ internal sealed class PgProbe(
         "The provider's data source has no Keep Alive, which its listening connection needs to notice a server that went away; set Keep Alive, such as 15 seconds.";
 
     /// <summary>
+    /// The message that refuses a connection without TLS to a host that isn't local.
+    /// </summary>
+    internal const string UnencryptedMessage =
+        "The provider's connection doesn't use TLS and names a host that isn't local; set SSL Mode to Require, VerifyCA or VerifyFull, or set PostgreSqlProviderOptions.AllowUnencryptedConnections.";
+
+    /// <summary>
     /// The statement that reads the server's version, role and durability settings.
     /// </summary>
     private const string ServerSql = """
@@ -301,6 +307,11 @@ internal sealed class PgProbe(
         if (connectionString.KeepAlive == 0)
         {
             throw Unsupported(NoKeepAliveMessage);
+        }
+
+        if (!PgTransport.IsAllowed(connectionString, Settings.AllowUnencryptedConnections))
+        {
+            throw Unsupported(UnencryptedMessage);
         }
 
         await CheckServerAsync(cancellationToken).ConfigureAwait(false);

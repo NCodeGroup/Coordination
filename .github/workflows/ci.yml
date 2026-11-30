@@ -56,12 +56,13 @@ jobs:
       # for this template release; the next one makes a gap fail.
       - name: Check the README layout
         run: ./.template/Test-Readme.ps1 -WarnOnly
-      # The architecture pages' relative links and heading anchors resolve, as build/Test-Docs.ps1 checks; its own tests
-      # run first, so a checker that misses a broken link fails here.
+      # The relative links and heading anchors of every tracked Markdown file resolve, as build/Test-Docs.ps1 checks,
+      # except the template's decision records in docs/decisions/project-template/; its own tests run first, so a
+      # checker that misses a broken link fails here.
       - name: Test the documentation check
         run: ./build/Test-Docs.Tests.ps1
-      - name: Check the architecture pages
-        run: ./build/Test-Docs.ps1 -Path (@('docs/architecture.md', 'docs/README.md') + (Get-ChildItem docs/architecture -Filter *.md).FullName)
+      - name: Check the Markdown links
+        run: ./build/Test-Docs.ps1 -Path (git -c core.quotePath=false ls-files -- '*.md' ':!docs/decisions/project-template/')
       # The Definition of Done builds, tests and, for a library, packs, as build/dod.ps1 says.
       - name: Definition of Done
         if: hashFiles('**/*.csproj', '**/*.sln', '**/*.slnx') != ''
