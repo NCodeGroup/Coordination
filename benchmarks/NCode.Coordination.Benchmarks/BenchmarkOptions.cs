@@ -51,7 +51,7 @@ internal sealed class BenchmarkOptions
     private const double DefaultDurationSeconds = 10;
 
     /// <summary>
-    /// The width of the column that holds each flag in the help text.
+    /// The least width of the column that holds each flag in the help text.
     /// </summary>
     private const int OptionColumnWidth = 24;
 
@@ -136,68 +136,51 @@ internal sealed class BenchmarkOptions
             .Append('\n')
             .Append('\n');
 
-        AppendOption(
-            builder,
-            ConcurrencyFlag + " <n>",
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"callers, {MinConcurrency} to {MaxConcurrency}, default {DefaultConcurrency}"
-            )
+        var concurrencyHelp = string.Create(
+            CultureInfo.InvariantCulture,
+            $"callers, {MinConcurrency} to {MaxConcurrency}, default {DefaultConcurrency}"
         );
-        AppendOption(
-            builder,
-            WarmupFlag + " <seconds>",
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"0 to {MaxWarmupSeconds}, default {DefaultWarmupSeconds}"
-            )
+        var warmupHelp = string.Create(
+            CultureInfo.InvariantCulture,
+            $"0 to {MaxWarmupSeconds}, default {DefaultWarmupSeconds}"
         );
-        AppendOption(
-            builder,
-            DurationFlag + " <seconds>",
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"above 0 up to {MaxDurationSeconds}, default {DefaultDurationSeconds}"
-            )
+        var durationHelp = string.Create(
+            CultureInfo.InvariantCulture,
+            $"above 0 up to {MaxDurationSeconds}, default {DefaultDurationSeconds}"
         );
-        AppendOption(
-            builder,
-            WorkloadFlag + " <name>",
-            "repeatable: " + string.Join(", ", provider.Workloads)
-        );
-        AppendOption(
-            builder,
-            ServerFlag + " <name>",
-            "repeatable: " + string.Join(", ", provider.Servers.Select(server => server.Name))
-        );
+        var workloadNames = string.Join(", ", provider.Workloads);
+        var serverNames = provider.Servers.Select(server => server.Name);
+        var serverChoices = string.Join(", ", serverNames);
+
+        List<(string Left, string Help)> options =
+        [
+            (ConcurrencyFlag + " <n>", concurrencyHelp),
+            (WarmupFlag + " <seconds>", warmupHelp),
+            (DurationFlag + " <seconds>", durationHelp),
+            (WorkloadFlag + " <name>", "repeatable: " + workloadNames),
+            (ServerFlag + " <name>", "repeatable: " + serverChoices),
+        ];
 
         foreach (var server in provider.Servers)
         {
-            AppendOption(
-                builder,
-                FlagPrefix + server.Name + " <" + server.EndpointValue + ">",
-                server.EndpointHelp
+            options.Add(
+                (FlagPrefix + server.Name + " <" + server.EndpointValue + ">", server.EndpointHelp)
             );
         }
 
-        AppendOption(builder, OutputFlag + " <file>", "writes the Markdown report to the file");
-        AppendOption(builder, HelpFlag, "prints this text");
+        options.Add((OutputFlag + " <file>", "writes the Markdown report to the file"));
+        options.Add((HelpFlag, "prints this text"));
+
+        var longest = options.Max(option => option.Left.Length);
+        var width = Math.Max(OptionColumnWidth, longest);
+        foreach (var (left, help) in options)
+        {
+            var padded = left.PadRight(width);
+            builder.Append("  ").Append(padded).Append(' ').Append(help).Append('\n');
+        }
+
         return builder.ToString();
     }
-
-    /// <summary>
-    /// Appends one line of the help text, the flag padded to a column and then its description.
-    /// </summary>
-    /// <param name="builder">The builder that receives the line.</param>
-    /// <param name="left">The flag and its value, as the help shows them.</param>
-    /// <param name="help">The description of the flag.</param>
-    private static void AppendOption(StringBuilder builder, string left, string help) =>
-        builder
-            .Append("  ")
-            .Append(left.PadRight(OptionColumnWidth))
-            .Append(' ')
-            .Append(help)
-            .Append('\n');
 
     /// <summary>
     /// Reads the options from the command line.

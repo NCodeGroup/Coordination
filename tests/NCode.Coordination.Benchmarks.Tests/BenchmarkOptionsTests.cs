@@ -279,5 +279,34 @@ public sealed class BenchmarkOptionsTests
         );
     }
 
+    [Fact]
+    public void FormatUsage_LongFlag_AlignsEveryDescription()
+    {
+        var server = CreateServer("postgresql-19", "connection-string");
+        var provider = new BenchmarkProvider(
+            "benchmarks/Fake",
+            "Runs fake.",
+            [server],
+            [BenchmarkWorkloadNames.Counter]
+        );
+        const string expected =
+            "Usage: dotnet run -c Release --project benchmarks/Fake -- [options]\n"
+            + "\n"
+            + "Runs fake.\n"
+            + "\n"
+            + "  --concurrency <n>                   callers, 1 to 1024, default 32\n"
+            + "  --warmup <seconds>                  0 to 600, default 2\n"
+            + "  --duration <seconds>                above 0 up to 3600, default 10\n"
+            + "  --workload <name>                   repeatable: counter\n"
+            + "  --server <name>                     repeatable: postgresql-19\n"
+            + "  --postgresql-19 <connection-string> a running server\n"
+            + "  --output <file>                     writes the Markdown report to the file\n"
+            + "  --help                              prints this text\n";
+
+        var usage = BenchmarkOptions.FormatUsage(provider);
+
+        Assert.Equal(expected, usage);
+    }
+
     #endregion
 }
