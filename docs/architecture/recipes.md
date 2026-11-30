@@ -124,3 +124,82 @@ cancelled when the role shows another term or none, or when the call is cancelle
 
 A former leader's work can still be finishing when the next leader starts, so a resource checks the term, which is the
 leadership's fencing token. A singleton promises no fairness among candidates.
+
+## Partition Ownership
+
+`IPartitionOwnershipService` assigns the partitions of a workload to the live members of a group, built on membership.
+`ReadAsync` returns the current assignment, and `WatchAsync` streams the current assignment first and then one for each
+later membership view. Both return a `PartitionAssignment`, which holds:
+
+- `Group`, the group the assignment is of.
+- `Revision`, the revision of the membership the assignment was computed from.
+- `PartitionCount`, from 1 to 4,096, which is `PartitionAssignment.MaxPartitions`.
+- `GetOwner(partition)`, the member that owns a partition, or `null` when the group had no members.
+- `GetPartitions(nodeId)`, the partitions a node owns, in ascending order.
+
+Each partition goes to the live member with the highest rendezvous score for it. The score is the first 8 bytes,
+big-endian, of the SHA-256 hash of the member's node id in UTF-8 followed by the partition as a 4-byte big-endian
+integer. A tie goes to the member with the ordinally smaller node id. A partition moves only when its owner leaves or a
+joining member outscores it, so a change in membership moves as few partitions as it can.
+
+The assignment is advisory: two nodes can each believe they own a partition for a moment, so work that must be
+exclusive also takes a lease on the partition ([sessions and ownership](sessions-and-ownership.md)). For that reason
+the recipe needs membership with no particular guarantee.
+
+## Single-Flight
+
+`ISingleFlightService.GetOrFetchAsync` returns the value stored under a key, or fetches and stores it when it is
+absent, so that one caller fetches while every other caller for the key waits. Its terms, a `SingleFlightTerms`, give
+how long the value lives and how long a fetch holds its turn.
+
+A caller that finds no value takes the lease `<key>/fetch` for the fetch's time to live, fetches, writes the value for
+its own time to live, and then releases the lease. The other callers wait for the release and read the value. A failed
+fetch releases the lease, so the next waiting caller fetches. A fetch that outlives its time to live in the terms may
+overlap another. The value is at most `CoordinationLimits.MaxValueLength` bytes, and the call returns the
+`StoredRecord` that holds it. The keys under the key belong to the service, so the key has at most 15 segments.
+
+## Rate Limiters
+
+`IRateLimiterFactory` creates a limiter for a key with `CreateFixedWindowLimiter`, `CreateSlidingWindowLimiter` or
+`CreateTokenBucketLimiter`. Each returns a `System.Threading.RateLimiting.RateLimiter`, so a host passes it to ASP.NET
+Core's rate limiting middleware through `RateLimitPartition.Get`. The counts live on the coordination provider, so
+every node that creates a limiter on the same key shares them. A key serves one kind of limit.
+
+- **Fixed window.** One counter for each window, aligned to the Unix epoch ([expiry and time](expiry-and-time.md)). An
+  attempt over the limit still counts. The key has at most 15 segments, since the limiter keeps a counter under it for
+  each window.
+- **Sliding window.** The window splits into 1 to 16 segments, each a counter, and the limiter adds the counts of the
+  earlier segments to the current one's.
+- **Token bucket.** The limiter keeps its tokens and the time of its last replenishment in one record at the key,
+  changed by compare-and-swap and replenished on the caller's clock. A key with no record is a full bucket.
+
+A window or a period is at most 180 days. State lives until it stops counting, plus one minute for clock skew. The
+windows and the refill depend on the clocks of the callers agreeing within the window.
+
+A limiter does not queue and does not fail open:
+
+- `AttemptAcquire` answers not acquired, since it cannot reach the provider without blocking.
+- `AcquireAsync` never queues, and when it denies a request the lease it returns carries a retry-after.
+- A provider failure throws, since a limiter cannot tell whether it guards capacity or abuse.
+
+## Cache Invalidation
+
+`ICacheInvalidationService` tells the cache of every node which entries changed, over a notification topic. An
+invalidation names an entry and carries no data. `InvalidateAsync` publishes the entry on a topic, and the entry is at
+most `CoordinationLimits.MaxPayloadLength` bytes.
+
+`RunAsync` keeps an `ICacheInvalidationHandler`, the cache the application keeps, free of stale entries until its token
+is cancelled or the provider fails. The handler has two methods, `InvalidateAsync(entry)` and `ClearAsync`, and both may
+run while the application reads the cache. `RunAsync`:
+
+- clears the cache when the subscription starts;
+- invalidates the entry of every message;
+- clears the cache on a resync, which tells the subscriber that it may have missed an invalidation
+  ([notifications and watches](notifications-and-watches.md));
+- clears the cache once more when it stops, so a cache that stops hearing invalidations is empty.
+
+## Related Decisions
+
+- [ADR-1015](../decisions/1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md): Occurrences fail closed, windows align to the epoch, and notifications number each topic's messages
+- [ADR-1018](../decisions/1018-a-holders-local-deadline-starts-before-its-request-and-ends-an-allowance-for-drift-before-the-time-to-live.md): A holder's local deadline starts before its request and ends an allowance for drift before the time to live
+- [ADR-1020](../decisions/1020-recipes-use-only-the-primitives-contracts-declare-the-guarantees-they-rely-on-and-wait-on-releases-and-watches.md): Recipes use only the primitives' contracts, declare the guarantees they rely on, and wait on releases and watches
