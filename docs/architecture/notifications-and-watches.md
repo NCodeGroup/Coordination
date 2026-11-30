@@ -8,8 +8,8 @@ one of the concept pages of the [architecture](../architecture.md).
 A notification is a coordination signal: it names what changed, and a subscriber reads the state from where it lives.
 The product carries no durable queues, routing or consumer groups. Work that must run is a job for a dispatcher or a
 message for a broker, and coordination supplies only the claim or lease that keeps two nodes from running it, as the
-[recipes](recipes.md) show. A cache kept by notifications is stale for at most the time to the next notification or
-resync, never indefinitely.
+[recipes](recipes.md) show. With `delivery.at-most-once-with-gap-detection`, a cache kept by notifications is stale for
+at most the time to the next notification or resync, never indefinitely.
 
 ## Notifications
 
