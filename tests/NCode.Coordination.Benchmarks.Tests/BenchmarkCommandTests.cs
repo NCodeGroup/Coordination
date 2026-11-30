@@ -188,11 +188,58 @@ public sealed class BenchmarkCommandTests
                 .ToList();
             Assert.Equal(AllWorkloads.Length, rows.Count);
 
+            var subscribedWorkloads = new List<string>();
+
             foreach (var row in rows)
             {
                 var cells = row.Split('|', StringSplitOptions.TrimEntries);
                 Assert.Equal("0", cells[8]);
+
+                var delivered = cells[9];
+                var resyncs = cells[10];
+                if (delivered == "-")
+                {
+                    Assert.Equal("-", resyncs);
+                    continue;
+                }
+
+                subscribedWorkloads.Add(cells[2]);
+
+                var parts = delivered.Split(" of ");
+                Assert.Equal(2, parts.Length);
+
+                var deliveredCount = long.Parse(
+                    parts[0],
+                    NumberStyles.AllowThousands,
+                    CultureInfo.InvariantCulture
+                );
+                var sentCount = long.Parse(
+                    parts[1],
+                    NumberStyles.AllowThousands,
+                    CultureInfo.InvariantCulture
+                );
+                var resyncCount = long.Parse(
+                    resyncs,
+                    NumberStyles.AllowThousands,
+                    CultureInfo.InvariantCulture
+                );
+
+                Assert.True(deliveredCount > 0, $"{cells[2]} delivered nothing.");
+                if (resyncCount == 0)
+                {
+                    Assert.Equal(sentCount, deliveredCount);
+                }
             }
+
+            string[] expectedSubscribedWorkloads =
+            [
+                BenchmarkWorkloadNames.Notification,
+                BenchmarkWorkloadNames.RecordWatch,
+                BenchmarkWorkloadNames.RecordWatchSpread,
+            ];
+            var expectedOrdered = expectedSubscribedWorkloads.Order(StringComparer.Ordinal);
+            var actualOrdered = subscribedWorkloads.Order(StringComparer.Ordinal);
+            Assert.Equal(expectedOrdered, actualOrdered);
         }
         finally
         {
