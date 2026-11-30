@@ -77,3 +77,105 @@ the guarantee's dimension. So a provider's `durability` declaration for `record`
 
 The composition traces and measures every operation by its name; the [metrics catalog](../metrics.md) lists what it
 records.
+
+## Outcomes
+
+An operation returns every expected outcome in a result, and the result's status enum names each one: a lost
+compare-and-swap, a lease that another node holds, a duplicate occurrence and an ended session are statuses, not
+exceptions. A status enum is appended to and never reordered, so a caller that switches on a status keeps its meaning
+from one version to the next. Absence on a read is `null`, never an exception. An operation that returns a plain `bool`
+or a number, such as `RenewAsync` or `IncrementAsync`, has one expected outcome besides a failure, and the answer is the
+value.
+
+| Status | Returned by | Page |
+| --- | --- | --- |
+| `LeaseAcquireStatus` | `ILeaseService.TryAcquireAsync`, in a `LeaseAcquireResult` | [sessions-and-ownership](sessions-and-ownership.md) |
+| `SemaphoreAcquireStatus` | `ISemaphoreService.TryAcquireAsync`, in a `SemaphoreAcquireResult` | [sessions-and-ownership](sessions-and-ownership.md) |
+| `ElectionStatus` | `IElectionService.TryLeadAsync`, in an `ElectionResult` | [sessions-and-ownership](sessions-and-ownership.md) |
+| `ClaimStatus` | `IClaimService.TryClaimAsync` | [sessions-and-ownership](sessions-and-ownership.md) |
+| `MembershipJoinStatus` | `IMembershipService.JoinAsync` | [sessions-and-ownership](sessions-and-ownership.md) |
+| `KeepAliveStatus` | `ISessionService.KeepAliveAsync`, in a `KeepAliveResult` | [sessions-and-ownership](sessions-and-ownership.md) |
+| `RecordWriteStatus` | `IRecordService.CreateAsync` and `CompareAndSwapAsync`, in a `RecordWriteResult` | [records-and-state](records-and-state.md) |
+| `RecordDeleteStatus` | `IRecordService.CompareAndDeleteAsync` | [records-and-state](records-and-state.md) |
+| `TransactionStatus` | `ITransactionService.ExecuteAsync`, in a `TransactionResult` | [records-and-state](records-and-state.md) |
+| `OccurrenceStatus` | `IOccurrenceService.TryRecordAsync` | [records-and-state](records-and-state.md) |
+| `NotificationKind` | `INotificationService.SubscribeAsync`, as the `Kind` of each `Notification` | [notifications-and-watches](notifications-and-watches.md) |
+| `RecordChangeKind` | `IRecordWatchService.WatchKeyAsync` and `WatchPrefixAsync`, as the `Kind` of each `RecordChange` | [notifications-and-watches](notifications-and-watches.md) |
+
+## Failures
+
+An operation that cannot be carried out throws a `CoordinationException`. Its `Code` says what failed, and a caller
+branches on the code and never on the message text. Its `OutcomeUnknown` says whether the operation may have taken
+effect.
+
+`CoordinationErrorCodes` holds the known codes:
+
+| Code | Meaning |
+| --- | --- |
+| `unavailable` | The provider could not be reached or did not answer in time. |
+| `unsupported` | The provider does not support what the call asks. |
+| `limit-exceeded` | The call exceeds a limit of the provider's server. |
+| `access-denied` | The server refused the provider's credentials. |
+
+The vocabulary is open: a provider may add codes of its own, under the same naming rule as every other vocabulary name,
+so a caller treats a code it does not know as a failure of a kind it has no branch for.
+
+`OutcomeUnknown` is true when the request may have reached the server and applied, and false only when the provider
+knows that it did not. The RESP provider reports a timed-out call as possibly applied, and the PostgreSQL provider's
+statement timeout fails as `unavailable` and says whether the statement may have taken effect. The history checker
+of the conformance kit records an operation with an unknown outcome as indeterminate.
+
+Four more rules complete the contract:
+
+- Invalid arguments throw `ArgumentException` or `ArgumentNullException` before anything is sent.
+- Cancellation throws `OperationCanceledException`, and the outcome of a cancelled write is unknown.
+- Guards fail closed: an occurrence, a lease or a claim never reports success when the provider cannot answer.
+- Waits and streams end only by cancellation or failure.
+
+`unsupported` covers what a declaration for a whole primitive cannot express: a transaction across partitions on a
+provider that keeps atomicity within a partition only, an extension that the provider does not honor, or a key that no
+binding covers. A primitive that a provider does not support at all is refused when the host starts, not when a call
+runs, as the [composition](composition.md) page describes. `limit-exceeded` covers a call past a limit of the server,
+such as a set past 10,000 members, a RESP count past 9,007,199,254,740,991, a PostgreSQL count past `bigint`, or a time
+to live above a server's maximum.
+
+## Options and Extensions
+
+`OperationOptions` is the second-to-last parameter of every method. An option that every provider understands is a
+property of `OperationOptions`. A setting that one provider understands is an extension: `OperationOptions.Extensions`
+maps a provider-prefixed name, such as `<provider>.<setting>`, to a text value in the invariant culture, with at most 32
+entries and at most 1,024 characters for each value. A provider honors each extension it knows and refuses any other as
+`unsupported`, never ignoring one, so a caller that sets an extension on a provider that does not know it learns of that
+at the first call. No built provider defines an extension.
+
+## Limits
+
+`CoordinationLimits` holds what every provider accepts, as public constants:
+
+| Constant | Value | Applies to |
+| --- | --- | --- |
+| `MaxTokenLength` | 128 | The longest owner token, session token or node id, in characters. |
+| `MaxContinuationTokenLength` | 1,024 | The longest continuation token of a listing, in characters. |
+| `MaxValueLength` | 65,536 | The longest value of a record or of a leader, in bytes. |
+| `MaxPayloadLength` | 4,096 | The longest payload of a notification, in bytes. |
+| `MaxAddressLength` | 256 | The longest address of a member, in characters. |
+| `MaxMetadataEntries` | 64 | The most metadata entries of a member. |
+| `MaxMetadataValueLength` | 512 | The longest value of a metadata entry, in characters. |
+| `MaxExtensions` | 32 | The most extensions in the options of one call. |
+| `MaxExtensionValueLength` | 1,024 | The longest value of an extension, in characters. |
+| `MaxPageSize` | 1,000 | The most records in one page of a listing. |
+| `MaxTransactionConditions` | 64 | The most conditions of a transaction. |
+| `MaxTransactionWrites` | 64 | The most writes of one branch of a transaction. |
+| `MaxBatchIncrements` | 16 | The most increments of one counter batch. |
+| `MaxSemaphoreCapacity` | 1,024 | The greatest capacity of a semaphore. |
+| `MaxSequenceBlock` | 65,536 | The most numbers one sequence reservation takes. |
+| `MaxSetMembers` | 10,000 | The most members of a set. |
+
+A provider whose server keeps less than a limit declares the primitive unsupported. The limits on keys are on the
+[keys-and-keyspaces](keys-and-keyspaces.md) page, and the longest time to live is on the
+[expiry-and-time](expiry-and-time.md) page.
+
+## Related Decisions
+
+- [ADR-1011](../decisions/1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md): An operation returns its outcome, and throws a coded failure that says whether it may have taken effect
+- [ADR-1012](../decisions/1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md): Each primitive is an interface whose operations are named with the guarantee dimensions they carry
