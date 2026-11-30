@@ -1,4 +1,8 @@
+<!-- template:package-header -->
 # NCode.Coordination.PostgreSql
+
+[![CI](https://github.com/NCodeGroup/Coordination/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NCodeGroup/Coordination/actions/workflows/ci.yml?query=branch%3Amain) [![Target framework](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FNCodeGroup%2FCoordination%2Fmain%2Fsrc%2FNCode.Coordination.PostgreSql%2FNCode.Coordination.PostgreSql.csproj&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4)](https://www.nuget.org/packages/NCode.Coordination.PostgreSql#supportedframeworks-body-tab) [![License](https://img.shields.io/github/license/NCodeGroup/Coordination)](https://github.com/NCodeGroup/Coordination/blob/main/LICENSE.txt)
+<!-- /template:package-header -->
 
 The PostgreSQL provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over
 PostgreSQL 15 or later, through Npgsql, in tables of one schema that it migrates.
