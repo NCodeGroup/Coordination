@@ -95,7 +95,7 @@ internal sealed class RespConnection(
     /// <param name="cancellationToken">A token that cancels the wait for the connection.</param>
     /// <returns>The multiplexer.</returns>
     /// <exception cref="ObjectDisposedException">This instance is disposed.</exception>
-    /// <exception cref="CoordinationException">The server could not be reached; the code is <c>unavailable</c> and the call did not apply.</exception>
+    /// <exception cref="CoordinationException">The server could not be reached, and the code is <c>unavailable</c>, or it refused the provider's credentials, and the code is <c>access-denied</c>; the call did not apply.</exception>
     public async ValueTask<IConnectionMultiplexer> GetAsync(CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Disposed, this);
@@ -123,8 +123,16 @@ internal sealed class RespConnection(
             }
             catch (Exception e) when (RespFailures.IsClientFailure(e))
             {
+                var code = e
+                    is RedisConnectionException
+                    {
+                        FailureType: ConnectionFailureType.AuthenticationFailure
+                    }
+                    ? CoordinationErrorCodes.AccessDenied
+                    : CoordinationErrorCodes.Unavailable;
+
                 throw new CoordinationException(
-                    CoordinationErrorCodes.Unavailable,
+                    code,
                     false,
                     "The RESP provider could not connect to its server: " + e.Message,
                     e
