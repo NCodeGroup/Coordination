@@ -4,7 +4,7 @@ This document records the PostgreSQL provider's throughput and latency under con
 measured by `benchmarks/NCode.Coordination.PostgreSql.Benchmarks` as
 [ADR-1044](../decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
 and
-[ADR-1052](../decisions/1052-provider-benchmarks-share-one-harness-and-each-providers-benchmark-describes-only-its-servers.md)
+[ADR-1053](../decisions/1053-provider-benchmarks-share-one-harness-and-each-providers-benchmark-describes-only-its-servers.md)
 describe. The numbers describe one machine and compare only with runs on it.
 
 ## How to run it

@@ -53,6 +53,16 @@ internal sealed class RespHeldRecords
     }
 
     /// <summary>
+    /// Tells whether the record held for a key is at or above a revision, so that the writes of the key up to that
+    /// revision need no read.
+    /// </summary>
+    /// <param name="key">The key of the written record.</param>
+    /// <param name="revision">The revision of the last write of the key that needs no read.</param>
+    /// <returns>True when a record is held for the key at or above the revision; otherwise false.</returns>
+    public bool Covers(CoordinationKey key, Revision revision) =>
+        Records.TryGetValue(key, out var held) && held.Revision >= revision;
+
+    /// <summary>
     /// Keeps a record under its key, replacing the one held for it.
     /// </summary>
     /// <param name="record">The record that the watch read at a later revision than its event's.</param>

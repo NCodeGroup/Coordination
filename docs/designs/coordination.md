@@ -379,11 +379,14 @@ and a claim is one `SET` with `NX` and the caller's time to live.
 ### D29. RESP subscriptions
 
 Each notification subscription and watch reads its channel through one ordered queue and checks its number every
-interval; a record watch reads each written record from the table and delivers it at the event's revision; and a
-membership change names its group in the keyspace's event, so a membership watch lists its group only when it
-changes. A restored connection resyncs a subscription only when it is in doubt, and runs its check otherwise.
+interval; a record watch reads the records the events queued for it wrote in one call, delivers each at its event's
+revision and keeps a record it reads ahead until its event; and a membership change names its group in the keyspace's
+event, so a membership watch lists its group only when it changes. A restored connection resyncs a subscription only
+when it is in doubt, and runs its check otherwise.
 [ADR-1029](../decisions/1029-resp-watches-read-each-written-record-from-the-table-and-membership-events-name-their-group.md),
-[ADR-1037](../decisions/1037-a-resp-subscription-resyncs-on-a-restored-connection-only-in-doubt-and-otherwise-checks-its-channel.md)
+[ADR-1037](../decisions/1037-a-resp-subscription-resyncs-on-a-restored-connection-only-in-doubt-and-otherwise-checks-its-channel.md),
+[ADR-1045](../decisions/1045-a-resp-record-watch-keeps-a-record-it-reads-ahead-and-delivers-it-at-its-own-revision.md),
+[ADR-1052](../decisions/1052-a-resp-record-watch-reads-the-records-of-the-events-queued-for-it-in-one-call.md)
 
 ### D30. RESP proof
 
@@ -476,7 +479,7 @@ records its results. The benchmarks share one harness, `benchmarks/NCode.Coordin
 options, the closed loop, the workloads and the report, so each provider's benchmark describes only its servers and the
 workloads it runs.
 [ADR-1044](../decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md),
-[ADR-1052](../decisions/1052-provider-benchmarks-share-one-harness-and-each-providers-benchmark-describes-only-its-servers.md)
+[ADR-1053](../decisions/1053-provider-benchmarks-share-one-harness-and-each-providers-benchmark-describes-only-its-servers.md)
 
 ### D43. etcd landing
 

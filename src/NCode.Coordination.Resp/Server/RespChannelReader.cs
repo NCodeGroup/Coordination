@@ -113,6 +113,26 @@ internal sealed class RespChannelReader(
     /// </summary>
     public void MarkInDoubt() => InDoubt = true;
 
+    /// <summary>
+    /// Handles the signals already queued, without waiting for another, until one yields an item.
+    /// </summary>
+    /// <param name="cancellationToken">The token that ends the stream.</param>
+    /// <returns>The item, or null when no queued signal yields one.</returns>
+    public async ValueTask<RespChannelItem?> TryReadQueuedAsync(CancellationToken cancellationToken)
+    {
+        while (Signals.TryRead(out var signal))
+        {
+            EndReachedGrace();
+            var item = await HandleAsync(signal, cancellationToken).ConfigureAwait(false);
+            if (item is not null)
+            {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
     /// <inheritdoc />
     public ValueTask DisposeAsync() => Feed?.DisposeAsync() ?? ValueTask.CompletedTask;
 
@@ -166,10 +186,7 @@ internal sealed class RespChannelReader(
     /// <returns>The item to yield, or null when there is none.</returns>
     private async ValueTask<RespChannelItem?> NextItemAsync(CancellationToken cancellationToken)
     {
-        if (Target is { } target && Last >= target)
-        {
-            Target = null;
-        }
+        EndReachedGrace();
 
         if (Target is null)
         {
@@ -192,6 +209,17 @@ internal sealed class RespChannelReader(
         // Every signal that arrived within the grace has been handled.
         Target = null;
         return await ResyncAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Ends a pending grace once the messages have reached the number the check found.
+    /// </summary>
+    private void EndReachedGrace()
+    {
+        if (Target is { } target && Last >= target)
+        {
+            Target = null;
+        }
     }
 
     /// <summary>

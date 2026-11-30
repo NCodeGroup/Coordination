@@ -1,4 +1,4 @@
-# 1052. Provider benchmarks share one harness, and each provider's benchmark describes only its servers
+# 1053. Provider benchmarks share one harness, and each provider's benchmark describes only its servers
 
 - **Status:** Proposed
 - **Date:** 2026-11-29
