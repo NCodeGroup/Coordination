@@ -114,3 +114,72 @@ Atomicity across partitions depends on the provider. Two keys share a partition 
 above 0 and equal leading segments to that depth, or are the same key (see [keys and keyspaces](keys-and-keyspaces.md)).
 A provider that keeps only `atomicity.within-partition` refuses a transaction across partitions with the code
 `unsupported` (see [guarantees](guarantees.md)).
+
+## Occurrences
+
+An occurrence is a key recorded at most once until it expires. `IOccurrenceService.TryRecordAsync(key, ttl)` records the
+key for a time to live (see [expiry and time](expiry-and-time.md)): the first caller for the key is told it was
+recorded, and every other is told it is a duplicate until the key expires. A typical use is a one-time token id or a
+nonce that is accepted once.
+
+`TryRecordAsync` returns an `OccurrenceStatus`.
+
+| Outcome | Meaning |
+| --- | --- |
+| `Recorded` | The key had not been recorded, and the call recorded it. |
+| `Duplicate` | The key was already recorded and has not expired. |
+
+An occurrence fails closed: when the provider cannot answer, the operation throws a `CoordinationException` and never
+answers `Recorded`, so a caller refuses what the occurrence guards. Occurrences are separate from records because the
+operation is the hottest path and fails closed.
+
+## Sets
+
+A set holds members under a key, each with its own time to live. `ISetService` holds its operations. A member is a
+`KeySegment`, which is text, a number or a UUID (see [keys and keyspaces](keys-and-keyspaces.md)).
+
+- `AddAsync` adds a member with a time to live. It returns true when the member was absent, and false when it was
+  already present, in which case it replaces the member's expiry.
+- `RemoveAsync` removes a member and returns whether it was present.
+- `ListAsync` returns the live members, in no order, and an empty array when there are none.
+- `ClearAsync` removes every member.
+
+A set holds at most 10,000 members, and an add beyond that fails with the code `limit-exceeded`.
+
+## Counters
+
+A counter is a count under a key that spans one window. `ICounterService` holds its operations.
+
+- `IncrementAsync` adds an amount of at least 1 and returns the count after it. Its time to live applies when the
+  increment creates the counter, so a window's counter ends with its window.
+- `ReadAsync` returns the count, or 0 when the counter is absent.
+- `ResetAsync` deletes the counter.
+- `IncrementBatchAsync` applies 1 to 16 increments in one atomic step, all in one keyspace.
+
+A counter names its window with `TimeWindow.Segment`, so each window has a counter of its own (see
+[expiry and time](expiry-and-time.md)).
+
+A batch is a list of `CounterIncrement`s. Each has a `Key`, an `Amount`, a `Limit` and a `TimeToLive`: the limit is the
+count above which the increment is reported as exceeded, and the time to live is how long a counter that increment
+creates lasts. The batch applies the increments in order and stops after the first whose count then exceeds its limit.
+That increment stays applied with the earlier ones, and the later ones are not applied. A `CounterBatchResult` has the
+`Counts` after each applied increment, in order, and the `ExceededIndex` of the increment that exceeded its limit, or
+`null` when none did. Across partitions a batch behaves as a transaction does (see Transactions above).
+
+## Sequences
+
+A sequence is a series of unique numbers that increase across every caller and never reset. `ISequenceService` holds its
+operations.
+
+- `NextAsync` returns one number.
+- `ReserveAsync` returns a `SequenceBlock` of 1 to 65,536 consecutive numbers. A `SequenceBlock` has the `First` number,
+  the `Count` of numbers and the `Last` number.
+
+Numbers start at 1. A number a caller reserves and does not use is never handed out again, so a sequence can skip
+numbers but never repeats one. A sequence has no expiry.
+
+## Related Decisions
+
+- [ADR-1011](../decisions/1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md): An operation returns its outcome, and throws a coded failure that says whether it may have taken effect
+- [ADR-1014](../decisions/1014-records-carry-a-keyspace-wide-revision-and-watches-and-transactions-are-written-in-it.md): Records carry a keyspace-wide revision, and watches and transactions are written in it
+- [ADR-1015](../decisions/1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md): Occurrences fail closed, windows align to the epoch, and notifications number each topic's messages
