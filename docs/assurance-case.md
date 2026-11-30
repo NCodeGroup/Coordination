@@ -112,7 +112,37 @@ The threats come from [the design's Security Analysis](designs/coordination.md#s
 [//]: # "Maintainers: say how the design applies economy of mechanism, fail-safe defaults, complete mediation, least
 privilege and open design."
 
-Not written yet.
+- **Economy of mechanism.** Each operation is one atomic server step: one command or one Lua script on RESP
+  ([ADR-1023](decisions/1023-the-resp-provider-runs-each-operation-as-one-command-or-one-lua-script-and-never-as-a-client-side-transaction.md)),
+  one statement or one short transaction of constant SQL on PostgreSQL
+  ([ADR-1032](decisions/1032-the-postgresql-provider-runs-each-operation-as-one-statement-or-one-short-transaction-of-constant-sql.md)).
+  The recipes use only the primitives' contracts
+  ([ADR-1020](decisions/1020-recipes-use-only-the-primitives-contracts-declare-the-guarantees-they-rely-on-and-wait-on-releases-and-watches.md)),
+  and the core depends only on the `Microsoft.Extensions` abstractions and `System.Threading.RateLimiting`
+  ([packages](designs/coordination.md#packages)).
+- **Fail-safe defaults.** Guards fail closed (R1). A primitive a declaration doesn't list is unsupported
+  ([declarations](architecture/guarantees.md#how-a-declaration-applies)), a provider refuses an extension it doesn't
+  know as `unsupported` instead of ignoring it
+  ([options](architecture/operations.md#options-and-extensions)), a guarantee name nothing defines fails the start, and
+  the hosting refuses options that aren't valid
+  ([a node's session](architecture/sessions-and-ownership.md#a-nodes-session)).
+- **Complete mediation.** Every operation goes through its primitive's one registered service, which resolves the
+  binding for the key's keyspace; a provider exposes its implementations only to the composition
+  ([routed services](architecture/composition.md#routed-services)). Every requirement and every probe is checked before
+  any hosted service starts (R2), every argument before anything is sent (R6), and every fenced write at the resource
+  (R3).
+- **Least privilege.** The PostgreSQL provider's role is never a superuser, and its probe refuses a role that lacks a
+  privilege it needs. With `ApplyMigrations` on, the default, the role creates its schema or owns it; with
+  `ApplyMigrations` off and the host applying the migrations, it needs only `USAGE` on its schema and `SELECT`,
+  `INSERT`, `UPDATE` and `DELETE` on its tables
+  ([the role](../src/NCode.Coordination.PostgreSql/README.md#the-role)). The RESP provider's user needs only Lua
+  scripts and the commands the provider sends, which its probe checks
+  ([profiles](../src/NCode.Coordination.Resp/README.md#profiles)).
+- **Open design.** The design, every decision record, the conformance kit and this page are public, and security rests
+  on the server's credentials, TLS and fencing tokens compared at the resource, never on a secret mechanism; anyone can
+  verify a provider's declarations with the kit
+  ([proving a provider](architecture/providers.md#proving-a-provider),
+  [ADR-1006](decisions/1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md)).
 
 ## Common Weaknesses Countered
 
