@@ -135,9 +135,8 @@ privilege and open design."
 - **Complete mediation.** Every operation goes through its primitive's one registered service, which resolves the
   binding for the key's keyspace; a provider exposes its implementations only to the composition
   ([routed services](architecture/composition.md#routed-services)). Every requirement and every probe is checked before
-  any hosted service starts (R2), every argument before anything is sent (R6), and every fenced write at the resource
-  (R3).
-- **Least privilege.** The PostgreSQL provider's role is never a superuser, and its probe refuses a role that lacks a
+  any hosted service starts (R2), and every argument before anything is sent (R6).
+- **Least privilege.** The PostgreSQL provider needs no superuser role, and its probe refuses a role that lacks a
   privilege it needs. With `ApplyMigrations` on, the default, the role creates its schema or owns it; with
   `ApplyMigrations` off and the host applying the migrations, it needs only `USAGE` on its schema and `SELECT`,
   `INSERT`, `UPDATE` and `DELETE` on its tables
