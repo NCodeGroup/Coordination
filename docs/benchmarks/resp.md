@@ -19,8 +19,8 @@ and the measured window, the workloads and servers to run, and the addresses of 
 
 ## Workloads
 
-Each workload runs in a keyspace of its own, created for the run, and every record, occurrence and counter it writes
-expires soon after the run ends.
+Each workload runs in keyspaces created for the run, one that every caller shares or one for each caller, as its row
+says, and every record, occurrence and counter it writes expires soon after the run ends.
 
 | Workload | Each operation | What it measures |
 | --- | --- | --- |
