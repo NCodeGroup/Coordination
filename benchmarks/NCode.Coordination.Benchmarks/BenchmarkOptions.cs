@@ -192,6 +192,8 @@ internal sealed class BenchmarkOptions
     /// <returns><see langword="true"/> when every argument is valid; otherwise, <see langword="false"/>.</returns>
     /// <remarks>
     /// The names of the workloads are not checked here; the command checks them against the workloads it has.
+    /// When the arguments select servers with <c>--server</c>, an endpoint flag of a server they leave out is
+    /// refused, because no run would use its address.
     /// </remarks>
     public static bool TryParse(
         IReadOnlyList<string> arguments,
@@ -292,6 +294,21 @@ internal sealed class BenchmarkOptions
                 default:
                     endpoints[flag[FlagPrefix.Length..]] = value;
                     break;
+            }
+        }
+
+        if (servers.Count > 0)
+        {
+            foreach (var name in endpoints.Keys)
+            {
+                if (!servers.Contains(name))
+                {
+                    error = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{FlagPrefix}{name} names a server that {ServerFlag} leaves out."
+                    );
+                    return false;
+                }
             }
         }
 

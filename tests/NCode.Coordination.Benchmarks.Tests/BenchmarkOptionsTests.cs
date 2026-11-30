@@ -7,17 +7,6 @@ public sealed class BenchmarkOptionsTests
 {
     private static readonly string[] AlphaBeta = ["alpha", "beta"];
 
-    private static BenchmarkServerDefinition CreateServer(
-        string name,
-        string endpointValue = "host:port",
-        string endpointHelp = "a running server"
-    ) =>
-        new(name, endpointValue, endpointHelp, (_, _) =>
-            ValueTask.FromException<BenchmarkServer>(
-                new InvalidOperationException("Nothing starts a server in these tests.")
-            )
-        );
-
     #region TryParse Tests
 
     [Fact]
@@ -243,6 +232,54 @@ public sealed class BenchmarkOptionsTests
         Assert.Equal("Unknown argument '--gamma'.", error);
     }
 
+    [Fact]
+    public void TryParse_EndpointOfServerLeftOut_ReturnsError()
+    {
+        var parsed = BenchmarkOptions.TryParse(
+            ["--alpha", "host:1", "--server", "beta"],
+            AlphaBeta,
+            out var options,
+            out var error
+        );
+
+        Assert.False(parsed);
+        Assert.Null(options);
+        Assert.Equal("--alpha names a server that --server leaves out.", error);
+    }
+
+    [Fact]
+    public void TryParse_EndpointOfServerSelected_ReturnsTrue()
+    {
+        var parsed = BenchmarkOptions.TryParse(
+            ["--alpha", "host:1", "--server", "alpha"],
+            AlphaBeta,
+            out var options,
+            out var error
+        );
+
+        Assert.True(parsed);
+        Assert.Null(error);
+        Assert.NotNull(options);
+        Assert.Equal("host:1", options.Endpoints["alpha"]);
+    }
+
+    [Fact]
+    public void TryParse_UnknownServerOfOne_NamesTheOne()
+    {
+        string[] serverNames = ["alpha"];
+
+        var parsed = BenchmarkOptions.TryParse(
+            ["--server", "beta"],
+            serverNames,
+            out var options,
+            out var error
+        );
+
+        Assert.False(parsed);
+        Assert.Null(options);
+        Assert.Equal("--server takes alpha.", error);
+    }
+
     #endregion
 
     #region FormatUsage Tests
@@ -250,8 +287,8 @@ public sealed class BenchmarkOptionsTests
     [Fact]
     public void FormatUsage_Provider_WritesEveryOption()
     {
-        var alpha = CreateServer("alpha", "host:port", "a running Alpha");
-        var beta = CreateServer("beta");
+        var alpha = TestServers.CreateUnstartable("alpha", "host:port", "a running Alpha");
+        var beta = TestServers.CreateUnstartable("beta");
         var provider = new BenchmarkProvider(
             "benchmarks/Fake",
             "Runs fake.",
@@ -286,7 +323,7 @@ public sealed class BenchmarkOptionsTests
     [Fact]
     public void FormatUsage_LongFlag_AlignsEveryDescription()
     {
-        var server = CreateServer("postgresql-19", "connection-string");
+        var server = TestServers.CreateUnstartable("postgresql-19", "connection-string");
         var provider = new BenchmarkProvider(
             "benchmarks/Fake",
             "Runs fake.",
