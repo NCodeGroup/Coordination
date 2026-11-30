@@ -57,8 +57,9 @@ public sealed class PostgreSqlBenchmarkTests
             var lines = report.Split('\n');
             var rows = lines
                 .Where(line =>
-                    line.StartsWith("| postgresql-19", StringComparison.Ordinal)
-                    || line.StartsWith("| postgresql-15", StringComparison.Ordinal)
+                    servers.Any(server =>
+                        line.StartsWith($"| {server} |", StringComparison.Ordinal)
+                    )
                 )
                 .ToList();
             Assert.Equal(servers.Length * workloads.Length, rows.Count);

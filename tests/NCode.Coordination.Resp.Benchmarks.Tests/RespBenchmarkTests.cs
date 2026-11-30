@@ -8,7 +8,38 @@ namespace NCode.Coordination.Resp.Benchmarks.Tests;
 
 public sealed class RespBenchmarkTests
 {
+    private const string ExpectedUsage =
+        "Usage: dotnet run -c Release --project benchmarks/NCode.Coordination.Resp.Benchmarks -- [options]\n"
+        + "\n"
+        + "Runs each workload against Valkey, then Garnet, each started in Docker unless its endpoint is given.\n"
+        + "\n"
+        + "  --concurrency <n>        callers, 1 to 1024, default 32\n"
+        + "  --warmup <seconds>       0 to 600, default 2\n"
+        + "  --duration <seconds>     above 0 up to 3600, default 10\n"
+        + "  --workload <name>        repeatable: occurrence, record-swap, record-swap-spread, counter, lease, notification, record-watch\n"
+        + "  --server <name>          repeatable: valkey, garnet\n"
+        + "  --valkey <host:port>     a running Valkey to use instead of starting one\n"
+        + "  --garnet <host:port>     a running Garnet to use instead of starting one (started with --lua --lua-transaction-mode)\n"
+        + "  --output <file>          writes the Markdown report to the file\n"
+        + "  --help                   prints this text\n";
+
     #region Provider Property Tests
+
+    [Fact]
+    public async Task Provider_Help_WritesTheUsage()
+    {
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+
+        var exitCode = await BenchmarkCommand.RunAsync(
+            RespBenchmark.Provider,
+            ["--help"],
+            output,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal(ExpectedUsage, output.ToString());
+    }
 
     [BenchmarkServerFact]
     public async Task Provider_AgainstDocker_ReportsEveryWorkloadOnEachServer()
@@ -56,8 +87,9 @@ public sealed class RespBenchmarkTests
             var lines = report.Split('\n');
             var rows = lines
                 .Where(line =>
-                    line.StartsWith("| valkey", StringComparison.Ordinal)
-                    || line.StartsWith("| garnet", StringComparison.Ordinal)
+                    servers.Any(server =>
+                        line.StartsWith($"| {server} |", StringComparison.Ordinal)
+                    )
                 )
                 .ToList();
             Assert.Equal(servers.Length * workloads.Length, rows.Count);
