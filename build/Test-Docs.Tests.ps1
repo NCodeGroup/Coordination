@@ -109,6 +109,60 @@ try {
     }
 
     Test-Case -Name 'file not found' -ExitCode 1 -Page 'absent.md' -Expected @('absent.md: file not found') -Files @{}
+
+    Test-Case -Name 'fence tilde' -ExitCode 1 `
+        -Expected @('page.md:5: after.md (no such file)') -Unexpected @('inside.md') -Files @{
+        'page.md' = @('# Tilde', '~~~', '[in](inside.md)', '~~~', '[after](after.md)')
+    }
+
+    Test-Case -Name 'fence mixed markers' -ExitCode 1 `
+        -Expected @('page.md:6: after.md (no such file)') -Unexpected @('inside.md') -Files @{
+        'page.md' = @('# Mixed', "${b}${b}${b}text", '~~~', '[in](inside.md)', "${b}${b}${b}", '[after](after.md)')
+    }
+
+    Test-Case -Name 'fence longer opening run' -ExitCode 1 `
+        -Expected @('page.md:6: after.md (no such file)') -Unexpected @('inside.md') -Files @{
+        'page.md' = @(
+            '# Longer'
+            "${b}${b}${b}${b}"
+            "${b}${b}${b}"
+            '[in](inside.md)'
+            "${b}${b}${b}${b}"
+            '[after](after.md)'
+        )
+    }
+
+    Test-Case -Name 'fence longer closing run' -ExitCode 1 `
+        -Expected @('page.md:5: after.md (no such file)') -Unexpected @('inside.md') -Files @{
+        'page.md' = @('# Closing', "${b}${b}${b}", '[in](inside.md)', "${b}${b}${b}${b}", '[after](after.md)')
+    }
+
+    Test-Case -Name 'fence text after closing run' -ExitCode 1 `
+        -Expected @('page.md:6: after.md (no such file)') -Unexpected @('inside.md') -Files @{
+        'page.md' = @(
+            '# Text'
+            "${b}${b}${b}"
+            "${b}${b}${b}text"
+            '[in](inside.md)'
+            "${b}${b}${b}"
+            '[after](after.md)'
+        )
+    }
+
+    Test-Case -Name 'fence heading inside' -ExitCode 1 `
+        -Expected @('page.md:3: #fake (no such heading)') -Unexpected @('#real (') -Files @{
+        'page.md' = @('# Heading', '[real](#real)', '[fake](#fake)', '## Real', '~~~', "${b}${b}${b}", '## Fake', '~~~')
+    }
+
+    Test-Case -Name 'fence unclosed' -ExitCode 1 `
+        -Expected @('page.md:2: before.md (no such file)') -Unexpected @('inside.md') -Files @{
+        'page.md' = @('# Unclosed', '[before](before.md)', "${b}${b}${b}", '[in](inside.md)')
+    }
+
+    Test-Case -Name 'fence backtick in opening line' -ExitCode 1 `
+        -Expected @('page.md:3: after.md (no such file)') -Files @{
+        'page.md' = @('# Inline', "${b}${b}${b}a${b}${b}${b} is code, not a fence", '[after](after.md)')
+    }
 }
 finally {
     Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
