@@ -278,8 +278,14 @@ internal class RespRecordService(RespRecordTable table) : IRecordService, IRespR
         ArgumentNullException.ThrowIfNull(keyspace);
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(keys.Count, MaxReadKeys, nameof(keys));
-        foreach (var key in keys)
+        if (keys.Count == 0)
         {
+            return [];
+        }
+
+        for (var index = 0; index < keys.Count; index++)
+        {
+            var key = keys[index];
             if (key is null)
             {
                 throw new ArgumentException("A key is null.", nameof(keys));
@@ -289,11 +295,6 @@ internal class RespRecordService(RespRecordTable table) : IRecordService, IRespR
             {
                 throw new ArgumentException("Every key is in the keyspace.", nameof(keys));
             }
-        }
-
-        if (keys.Count == 0)
-        {
-            return [];
         }
 
         var arguments = new RedisValue[keys.Count];
