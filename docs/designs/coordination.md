@@ -472,8 +472,11 @@ gap, an index that goes backwards or a failed request.
 Each provider has a benchmark of its own, a console project under `benchmarks/` that drives it through the composition
 with concurrent callers against servers in Docker and reports each workload's throughput, latency percentiles and
 errors, and a subscriber's deliveries and resyncs; it runs on demand, never in the gate, and `docs/benchmarks/`
-records its results.
-[ADR-1044](../decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
+records its results. The benchmarks share one harness, `benchmarks/NCode.Coordination.Benchmarks`, which holds the
+options, the closed loop, the workloads and the report, so each provider's benchmark describes only its servers and the
+workloads it runs.
+[ADR-1044](../decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md),
+[ADR-1052](../decisions/1052-provider-benchmarks-share-one-harness-and-each-providers-benchmark-describes-only-its-servers.md)
 
 ### D43. etcd landing
 

@@ -25,6 +25,7 @@ Once in each clone, run `git config core.hooksPath .githooks`. It turns on `.git
 | Format C# | `dotnet csharpier format .` |
 | Check the dependencies' licenses | `./build/Test-Licenses.ps1` |
 | Benchmark the RESP provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.Resp.Benchmarks` |
+| Benchmark the PostgreSQL provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.PostgreSql.Benchmarks` |
 
 The Definition of Done checks the decision index, checks the formatting, builds in Release with warnings as errors, runs the tests, packs and ends with `Definition of Done: PASSED`. CI runs `./build/dod.ps1` on every pull request.
 
@@ -32,7 +33,7 @@ CI fails when the tests cover less than 90% of the statements or 80% of the bran
 
 Every pull request also runs `.github/workflows/originality.yml`, which checks each dependency's license, transitive ones included, against the licenses [ORIGINALITY.md](ORIGINALITY.md) permits.
 
-The benchmarks run on demand, never in the gate, and [docs/benchmarks/resp.md](docs/benchmarks/resp.md) records their results ([ADR-1044](docs/decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
+The benchmarks run on demand, never in the gate, and [docs/benchmarks/resp.md](docs/benchmarks/resp.md) and [docs/benchmarks/postgresql.md](docs/benchmarks/postgresql.md) record their results ([ADR-1044](docs/decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
 
 ## Make a Change
 
