@@ -26,7 +26,7 @@ Once in each clone, run `git config core.hooksPath .githooks`. It turns on `.git
 | Only the tests a filter matches | `./build/dod.ps1 -Fast -Filter 'FullyQualifiedName~OrderStore'` |
 | Format C# | `dotnet csharpier format .` |
 | Check the dependencies' licenses | `./build/Test-Licenses.ps1` |
-| Check the Markdown links and heading anchors | `./build/Test-Docs.ps1 -Path (git -c core.quotePath=false ls-files -- '*.md' ':!docs/decisions/project-template/')` |
+| Check the Markdown links and heading anchors | `node .template/check-markdown.mjs` |
 | Benchmark the RESP provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.Resp.Benchmarks` |
 | Benchmark the PostgreSQL provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.PostgreSql.Benchmarks` |
 
