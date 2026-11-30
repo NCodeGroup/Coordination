@@ -32,8 +32,9 @@ and never disposes. Exactly one of the two is set.
 ## The role
 
 With `ApplyMigrations` on, the default, the role creates the schema, or owns it. Otherwise the role needs `USAGE` on
-the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on its tables. The role is never a superuser, and the probe
-refuses a role that lacks a privilege it needs.
+the schema and `SELECT`, `INSERT`, `UPDATE` and `DELETE` on its tables. The provider needs no superuser role, so the
+host runs it as a role without one, as least privilege asks, and the probe refuses a role that lacks a privilege it
+needs.
 
 ## Profiles
 
