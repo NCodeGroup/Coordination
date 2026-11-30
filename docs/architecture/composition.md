@@ -50,6 +50,8 @@ primitives, and optionally has a keyspace:
 
 - With no primitives listed, the binding covers every primitive the provider supports. A binding lists each primitive
   once.
+- A binding that lists a primitive its provider declares unsupported fails the start, and the failure gives the
+  provider's reason.
 - The keyspace covers itself and every keyspace of the same cluster whose segments start with its segments. A binding
   without a keyspace covers every keyspace.
 - A key resolves to the binding of its primitive with the longest covering keyspace, and otherwise to the binding
@@ -92,7 +94,7 @@ providers. A failed composition stays failed for the life of the container.
 ## Routed Services
 
 Each primitive is an interface with one canonical implementation registered in dependency injection, named
-`Default<Name>`, such as `DefaultLockService`. The implementation resolves the binding for the key's keyspace and calls
+`Default<Name>`, such as `DefaultLeaseService`. The implementation resolves the binding for the key's keyspace and calls
 the provider's implementation of the primitive. A provider exposes its implementations only through
 `ICoordinationProvider.GetPrimitiveService`, never through dependency injection.
 
