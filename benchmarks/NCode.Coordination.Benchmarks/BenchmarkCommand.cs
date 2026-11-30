@@ -70,8 +70,11 @@ public static class BenchmarkCommand
             )
             .ToImmutableArray();
         var settings = options.ToLoadSettings();
-        var rows = new List<BenchmarkRow>();
-        var started = new List<(BenchmarkServerDefinition Definition, BenchmarkServer Server)>();
+        var rowCapacity = selected.Length * definitions.Length;
+        var rows = new List<BenchmarkRow>(rowCapacity);
+        var started = new List<(BenchmarkServerDefinition Definition, BenchmarkServer Server)>(
+            definitions.Length
+        );
 
         try
         {
@@ -116,15 +119,24 @@ public static class BenchmarkCommand
                 }
             }
         }
-        finally
+        catch (Exception exception)
         {
-            foreach (var (_, server) in started)
+            var disposalFailures = await DisposeResourcesAsync(started);
+            if (disposalFailures.Count == 0)
             {
-                if (server.Resource is { } resource)
-                {
-                    await resource.DisposeAsync();
-                }
+                throw;
             }
+
+            throw new AggregateException(
+                "The run failed, and not every server's resource was disposed.",
+                [exception, .. disposalFailures]
+            );
+        }
+
+        var failures = await DisposeResourcesAsync(started);
+        if (failures.Count != 0)
+        {
+            throw new AggregateException("Not every server's resource was disposed.", failures);
         }
 
         var report = MarkdownReport.Format(rows, settings);
@@ -143,5 +155,37 @@ public static class BenchmarkCommand
         }
 
         return 0;
+    }
+
+    /// <summary>
+    /// Disposes the resource of each server that started, each inside its own <c>try</c> so that one failing disposal
+    /// never skips the rest.
+    /// </summary>
+    /// <param name="started">The servers that started, with the definitions that started them.</param>
+    /// <returns>The exceptions the disposals threw, which is empty when every disposal succeeded.</returns>
+    private static async ValueTask<IReadOnlyList<Exception>> DisposeResourcesAsync(
+        IReadOnlyList<(BenchmarkServerDefinition Definition, BenchmarkServer Server)> started
+    )
+    {
+        var failures = new List<Exception>();
+
+        foreach (var (_, server) in started)
+        {
+            if (server.Resource is not { } resource)
+            {
+                continue;
+            }
+
+            try
+            {
+                await resource.DisposeAsync();
+            }
+            catch (Exception exception)
+            {
+                failures.Add(exception);
+            }
+        }
+
+        return failures;
     }
 }

@@ -35,11 +35,12 @@ public sealed class BenchmarkCommandTests
         Recorder recorder,
         string[] serverNames,
         string[] workloads,
-        string? failingServer = null
+        string? failingServer = null,
+        string? failingDisposal = null
     )
     {
         var servers = serverNames
-            .Select(name => CreateServer(recorder, name, failingServer))
+            .Select(name => CreateServer(recorder, name, failingServer, failingDisposal))
             .ToArray();
         return new BenchmarkProvider("benchmarks/Fake", "Runs fake.", servers, workloads);
     }
@@ -47,7 +48,8 @@ public sealed class BenchmarkCommandTests
     private static BenchmarkServerDefinition CreateServer(
         Recorder recorder,
         string name,
-        string? failingServer
+        string? failingServer,
+        string? failingDisposal
     ) => new(name, "host:port", $"a running {name}", (endpoint, _) =>
         {
             recorder.Endpoints[name] = endpoint;
@@ -59,7 +61,7 @@ public sealed class BenchmarkCommandTests
                 );
             }
 
-            var resource = new FakeResource();
+            var resource = new FakeResource(name == failingDisposal);
             recorder.Resources[name] = resource;
 
             var server = new BenchmarkServer(
@@ -297,6 +299,31 @@ public sealed class BenchmarkCommandTests
         Assert.False(betaStarted);
     }
 
+    [Fact]
+    public async Task RunAsync_DisposeFails_DisposesEveryOtherServer()
+    {
+        var recorder = new Recorder();
+        var provider = CreateProvider(
+            recorder,
+            ["alpha", "beta"],
+            [BenchmarkWorkloadNames.Counter],
+            failingDisposal: "alpha"
+        );
+        using var output = new StringWriter(CultureInfo.InvariantCulture);
+
+        await Assert.ThrowsAsync<AggregateException>(async () =>
+            await BenchmarkCommand.RunAsync(
+                provider,
+                CounterRunArguments,
+                output,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(1, recorder.Resources["alpha"].Disposals);
+        Assert.Equal(1, recorder.Resources["beta"].Disposals);
+    }
+
     #endregion
 
     /// <summary>
@@ -309,14 +336,18 @@ public sealed class BenchmarkCommandTests
         public Dictionary<string, FakeResource> Resources { get; } = new(StringComparer.Ordinal);
     }
 
-    private sealed class FakeResource : IAsyncDisposable
+    private sealed class FakeResource(bool failsToDispose) : IAsyncDisposable
     {
         public int Disposals { get; private set; }
 
         public ValueTask DisposeAsync()
         {
             Disposals++;
-            return ValueTask.CompletedTask;
+            return failsToDispose
+                ? ValueTask.FromException(
+                    new InvalidOperationException("The resource does not stop.")
+                )
+                : ValueTask.CompletedTask;
         }
     }
 }
