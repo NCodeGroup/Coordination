@@ -258,6 +258,37 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
     }
 
     /// <summary>
+    /// A record reader whose every call first queues a check on the watch's channel and then fails, so that the
+    /// channel's reader checks right after the failed read.
+    /// </summary>
+    /// <param name="signals">The queue of the signals that the watch's channel reader reads.</param>
+    private sealed class FailingCheckedRecordReader(Channel<RespSignal> signals) : IRespRecordReader
+    {
+        /// <summary>
+        /// Gets the queue of the signals that the watch's channel reader reads.
+        /// </summary>
+        private Channel<RespSignal> Signals { get; } = signals;
+
+        /// <inheritdoc />
+        public ValueTask<IReadOnlyList<StoredRecord?>> ReadManyAsync(
+            Keyspace keyspace,
+            IReadOnlyList<CoordinationKey> keys,
+            CancellationToken cancellationToken
+        )
+        {
+            var check = RespSignal.Check;
+            Signals.Writer.TryWrite(check);
+            var failure = new CoordinationException(
+                CoordinationErrorCodes.Unavailable,
+                false,
+                "The test's server is unavailable."
+            );
+
+            return ValueTask.FromException<IReadOnlyList<StoredRecord?>>(failure);
+        }
+    }
+
+    /// <summary>
     /// Creates a watch service over a connection that never connects, reading its records through a reader made from
     /// the service's record table.
     /// </summary>
@@ -490,6 +521,8 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         var calls = reader.Calls;
         Assert.True(calls.Count < 4);
         Assert.Equal<CoordinationKey>([a], calls[0]);
+        var laterKeys = calls.Skip(1).SelectMany(call => call).ToList();
+        Assert.Equal<CoordinationKey>([b, c, d], laterKeys);
     }
 
     private static async Task<RecordChange> NextAsync(
@@ -856,6 +889,90 @@ public sealed class RespRecordWatchServiceTests(RespServers servers)
         Assert.Equal(keys[RespRecordService.MaxReadKeys - 1], firstCall[^1]);
         var onlyKey = Assert.Single(secondCall);
         Assert.Equal(keys[RespRecordService.MaxReadKeys], onlyKey);
+    }
+
+    [Fact]
+    public async Task ReadChangesAsync_WhenTheBatchReadFails_DeliversNothingAndResyncs()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = CreateKeyspace();
+        var a = keyspace.CreateKey("a");
+        var nameA = RespKeys.Name(a);
+        var revision12 = new Revision(12);
+        var (channelReader, signals) = CreateChannelReader(7, 12, 12);
+        var reader = new FailingCheckedRecordReader(signals);
+        var logger = new FakeLogger<RespRecordWatchService>();
+        var watches = CreateWatches(reader, logger);
+        var stream = watches.ReadChangesAsync(
+            channelReader,
+            keyspace,
+            _ => true,
+            cancellationToken
+        );
+        await using var enumerator = stream.GetAsyncEnumerator(cancellationToken);
+        var start = await NextAsync(enumerator, cancellationToken);
+        Assert.Equal(RecordChangeKind.Resync, start.Kind);
+        await WriteAsync(signals, $"8\nw{nameA}", cancellationToken);
+
+        var change = await NextAsync(enumerator, cancellationToken);
+
+        Assert.Equal(RecordChangeKind.Resync, change.Kind);
+        Assert.Equal(revision12, change.Revision);
+        var entries = logger.Collector.GetSnapshot();
+        var entry = Assert.Single(entries);
+        Assert.Equal(EventIds.WatchRecordReadFailed, entry.Id.Id);
+        Assert.Equal(LogLevel.Warning, entry.Level);
+    }
+
+    [Fact]
+    public async Task ReadChangesAsync_WhenMoreMessagesAreQueuedThanABatchTakes_EndsTheBatchAt1024()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var keyspace = CreateKeyspace();
+        var a = keyspace.CreateKey("a");
+        var b = keyspace.CreateKey("b");
+        var nameA = RespKeys.Name(a);
+        var nameB = RespKeys.Name(b);
+        var value = "v"u8.ToArray();
+        const int lastANumber = 7 + RespWatchBatch.MaxMessages;
+        const int bNumber = lastANumber + 1;
+        var revisionA = new Revision(lastANumber);
+        var revisionB = new Revision(bNumber);
+        var recordA = new StoredRecord(a, value, revisionA);
+        var recordB = new StoredRecord(b, value, revisionB);
+        var found = new Dictionary<CoordinationKey, StoredRecord> { [a] = recordA, [b] = recordB };
+        var reader = new CannedRecordReader(found);
+        var logger = NullLogger<RespRecordWatchService>.Instance;
+        var watches = CreateWatches(reader, logger);
+        var (channelReader, signals) = CreateChannelReader(7);
+        var stream = watches.ReadChangesAsync(
+            channelReader,
+            keyspace,
+            _ => true,
+            cancellationToken
+        );
+        await using var enumerator = stream.GetAsyncEnumerator(cancellationToken);
+        var start = await NextAsync(enumerator, cancellationToken);
+        Assert.Equal(RecordChangeKind.Resync, start.Kind);
+        for (var number = 8; number <= lastANumber; number++)
+        {
+            await WriteAsync(signals, $"{number}\nw{nameA}", cancellationToken);
+        }
+
+        await WriteAsync(signals, $"{bNumber}\nw{nameB}", cancellationToken);
+
+        var first = await NextAsync(enumerator, cancellationToken);
+        var second = await NextAsync(enumerator, cancellationToken);
+
+        Assert.Equal(RecordChangeKind.Written, first.Kind);
+        Assert.Equal(a, first.Key);
+        Assert.Equal(revisionA, first.Revision);
+        Assert.Equal(RecordChangeKind.Written, second.Kind);
+        Assert.Equal(b, second.Key);
+        Assert.Equal(revisionB, second.Revision);
+        Assert.Equal(2, reader.Calls.Count);
+        Assert.Equal<CoordinationKey>([a], reader.Calls[0]);
+        Assert.Equal<CoordinationKey>([b], reader.Calls[1]);
     }
 
     #endregion

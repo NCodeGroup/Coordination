@@ -28,6 +28,41 @@ internal class RespRecordWatchService(
 ) : IRecordWatchService
 {
     /// <summary>
+    /// Adds the messages already queued to a batch until it is full, and returns the resync that ended it, or null.
+    /// </summary>
+    /// <param name="reader">The reader of the keyspace's watch channel.</param>
+    /// <param name="batch">The batch to add the queued messages to.</param>
+    /// <param name="cancellationToken">The token that cancels the stream.</param>
+    /// <returns>The resync that ended the batch, or null when the batch ended another way.</returns>
+    private static async ValueTask<RespChannelItem?> TakeQueuedAsync(
+        RespChannelReader reader,
+        RespWatchBatch batch,
+        CancellationToken cancellationToken
+    )
+    {
+        while (
+            batch.MessageCount < RespWatchBatch.MaxMessages
+            && batch.WrittenKeyCount < RespRecordService.MaxReadKeys
+        )
+        {
+            var queued = await reader.TryReadQueuedAsync(cancellationToken).ConfigureAwait(false);
+            if (queued is not { } next)
+            {
+                return null;
+            }
+
+            if (next.IsResync)
+            {
+                return next;
+            }
+
+            batch.Add(next);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Gets the record table that reads the keyspace's revision.
     /// </summary>
     private RespRecordTable Table { get; } =
@@ -100,7 +135,7 @@ internal class RespRecordWatchService(
         CancellationToken cancellationToken
     )
     {
-        var results = new Dictionary<CoordinationKey, StoredRecord?>();
+        var results = new Dictionary<CoordinationKey, StoredRecord?>(keys.Count);
 
         try
         {
@@ -200,29 +235,8 @@ internal class RespRecordWatchService(
 
             var batch = new RespWatchBatch(keyspace, matches);
             batch.Add(item);
-            RespChannelItem? closing = null;
-
-            while (
-                batch.MessageCount < RespWatchBatch.MaxMessages
-                && batch.WrittenKeyCount < RespRecordService.MaxReadKeys
-            )
-            {
-                var queued = await reader
-                    .TryReadQueuedAsync(cancellationToken)
-                    .ConfigureAwait(false);
-                if (queued is not { } next)
-                {
-                    break;
-                }
-
-                if (next.IsResync)
-                {
-                    closing = next;
-                    break;
-                }
-
-                batch.Add(next);
-            }
+            var closing = await TakeQueuedAsync(reader, batch, cancellationToken)
+                .ConfigureAwait(false);
 
             if (batch.InDoubt)
             {
