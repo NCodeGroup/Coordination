@@ -148,7 +148,17 @@ privilege and open design."
 
 [//]: # "Maintainers: list the CWE ids the design counters, each with the requirement that counters it."
 
-Not written yet.
+| CWE | Weakness | Countered by |
+| --- | --- | --- |
+| [CWE-636](https://cwe.mitre.org/data/definitions/636.html) | Not Failing Securely | R1 |
+| [CWE-294](https://cwe.mitre.org/data/definitions/294.html) | Authentication Bypass by Capture-replay | R1 and R2 |
+| [CWE-367](https://cwe.mitre.org/data/definitions/367.html) | Time-of-check Time-of-use (TOCTOU) Race Condition | R3 and R4 |
+| [CWE-362](https://cwe.mitre.org/data/definitions/362.html) | Concurrent Execution using Shared Resource with Improper Synchronization | R2 and R3 |
+| [CWE-89](https://cwe.mitre.org/data/definitions/89.html) | Improper Neutralization of Special Elements used in an SQL Command | R5 |
+| [CWE-943](https://cwe.mitre.org/data/definitions/943.html) | Improper Neutralization of Special Elements in Data Query Logic | R5 |
+| [CWE-20](https://cwe.mitre.org/data/definitions/20.html) | Improper Input Validation | R6 |
+| [CWE-770](https://cwe.mitre.org/data/definitions/770.html) | Allocation of Resources Without Limits or Throttling | R6 |
+| [CWE-532](https://cwe.mitre.org/data/definitions/532.html) | Insertion of Sensitive Information into Log File | R8 |
 
 ## Evidence
 
