@@ -94,7 +94,7 @@ internal sealed class PgFailoverServer(IContainer container, int primaryPort, in
         var standbyPort = ports[1];
         var waitStrategy = Wait.ForUnixContainer().UntilMessageIsLogged(StandbyReadyMessage);
         var script = Script(synchronous);
-        var container = new ContainerBuilder(PgServers.Image19)
+        var container = new ContainerBuilder(PgImages.Image19)
             .WithEnvironment("POSTGRES_PASSWORD", Password)
             .WithEntrypoint("bash", "-c")
             .WithCommand(script)

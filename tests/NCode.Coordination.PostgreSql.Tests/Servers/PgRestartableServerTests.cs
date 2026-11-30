@@ -63,7 +63,7 @@ public sealed class PgRestartableServerTests
         await server.StopAsync(cancellationToken);
         Task restarting;
         await using (
-            var blocker = new PostgreSqlBuilder(PgServers.Image19)
+            var blocker = new PostgreSqlBuilder(PgImages.Image19)
                 .WithPortBinding(hostPort, PgRestartableServer.Port)
                 .Build()
         )

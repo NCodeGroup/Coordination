@@ -129,10 +129,10 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
     /// <returns>The container, not yet started.</returns>
     private static IContainer CreateContainer(int hostPort, IVolume volume)
     {
-        return new PostgreSqlBuilder(PgServers.Image19)
-            .WithCommand([.. PgServers.DurableCommand])
+        return new PostgreSqlBuilder(PgImages.Image19)
+            .WithCommand([.. PgImages.DurableCommand])
             .WithPortBinding(hostPort, Port)
-            .WithVolumeMount(volume, PgServers.DataPath19)
+            .WithVolumeMount(volume, PgImages.DataPath19)
             .Build();
     }
 

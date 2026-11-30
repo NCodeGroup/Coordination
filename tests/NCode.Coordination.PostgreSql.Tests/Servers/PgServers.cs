@@ -20,28 +20,6 @@ public sealed class PgServers : IAsyncLifetime
     public const string EnvironmentVariable = "NCODE_COORDINATION_POSTGRESQL_SERVERS";
 
     /// <summary>
-    /// The PostgreSQL 19 image the tests run against, pinned by its tag and the digest of its multi-architecture index.
-    /// </summary>
-    public const string Image19 =
-        "postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e";
-
-    /// <summary>
-    /// The PostgreSQL 15 image the tests run against, pinned by its tag and the digest of its multi-architecture index.
-    /// </summary>
-    public const string Image15 =
-        "postgres:15.20@sha256:868b5ee219026c0f34c99d696d4494ccb3705cf1a18bed1e0b9de64d9c011ccd";
-
-    /// <summary>
-    /// The data volume of the PostgreSQL 19 image, which from PostgreSQL 18 holds a directory per major version.
-    /// </summary>
-    internal const string DataPath19 = "/var/lib/postgresql";
-
-    /// <summary>
-    /// The data volume of the PostgreSQL 15 image, which is its data directory.
-    /// </summary>
-    private const string DataPath15 = "/var/lib/postgresql/data";
-
-    /// <summary>
     /// The name of the non-superuser role that the conformance tests connect as.
     /// </summary>
     public const string Role = "coordinator";
@@ -61,13 +39,6 @@ public sealed class PgServers : IAsyncLifetime
     /// </summary>
     public static bool Enabled =>
         Environment.GetEnvironmentVariable(EnvironmentVariable) == "docker";
-
-    /// <summary>
-    /// Gets the arguments that start a server with the durability settings that the provider's probe requires, which
-    /// override the module's defaults because the last <c>-c</c> wins.
-    /// </summary>
-    internal static IReadOnlyList<string> DurableCommand { get; } =
-    ["-c", "fsync=on", "-c", "full_page_writes=on", "-c", "synchronous_commit=on"];
 
     /// <summary>
     /// Copies a connection string with another user and password.
@@ -158,14 +129,14 @@ public sealed class PgServers : IAsyncLifetime
     /// </summary>
     /// <param name="image">The image of the server.</param>
     /// <param name="dataPath">The image's data volume, which the in-memory mount replaces.</param>
-    /// <param name="durable">Whether the server runs with <see cref="DurableCommand"/>.</param>
+    /// <param name="durable">Whether the server runs with <see cref="PgImages.DurableCommand"/>.</param>
     /// <returns>The container, not yet started.</returns>
     private static PostgreSqlContainer CreateContainer(string image, string dataPath, bool durable)
     {
         var builder = new PostgreSqlBuilder(image).WithDatabase(Database).WithTmpfsMount(dataPath);
         if (durable)
         {
-            builder = builder.WithCommand([.. DurableCommand]);
+            builder = builder.WithCommand([.. PgImages.DurableCommand]);
         }
 
         return builder.Build();
@@ -210,7 +181,7 @@ public sealed class PgServers : IAsyncLifetime
 
     /// <summary>
     /// Gets the connection string, as <c>postgres</c>, of the PostgreSQL 19 server that runs without
-    /// <see cref="DurableCommand"/>, empty until it is started.
+    /// <see cref="PgImages.DurableCommand"/>, empty until it is started.
     /// </summary>
     public string Unsafe19 { get; private set; } = "";
 
@@ -228,9 +199,13 @@ public sealed class PgServers : IAsyncLifetime
             return;
         }
 
-        var container19 = CreateContainer(Image19, DataPath19, durable: true);
-        var container15 = CreateContainer(Image15, DataPath15, durable: true);
-        var unsafeContainer19 = CreateContainer(Image19, DataPath19, durable: false);
+        var container19 = CreateContainer(PgImages.Image19, PgImages.DataPath19, durable: true);
+        var container15 = CreateContainer(PgImages.Image15, PgImages.DataPath15, durable: true);
+        var unsafeContainer19 = CreateContainer(
+            PgImages.Image19,
+            PgImages.DataPath19,
+            durable: false
+        );
         Container19 = container19;
         Container15 = container15;
         UnsafeContainer19 = unsafeContainer19;

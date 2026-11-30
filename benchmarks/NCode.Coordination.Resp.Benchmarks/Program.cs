@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using NCode.Coordination.Benchmarks;
 using NCode.Coordination.Resp.Benchmarks;
 
 using var cancellation = new CancellationTokenSource();
@@ -13,7 +14,12 @@ Console.CancelKeyPress += onCancel;
 
 try
 {
-    return await BenchmarkCommand.RunAsync(args, Console.Out, cancellation.Token);
+    return await BenchmarkCommand.RunAsync(
+        RespBenchmark.Provider,
+        args,
+        Console.Out,
+        cancellation.Token
+    );
 }
 finally
 {
