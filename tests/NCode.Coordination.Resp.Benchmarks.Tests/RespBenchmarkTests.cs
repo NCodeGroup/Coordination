@@ -2,68 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Globalization;
+using NCode.Coordination.Benchmarks;
 
 namespace NCode.Coordination.Resp.Benchmarks.Tests;
 
-public sealed class BenchmarkCommandTests
+public sealed class RespBenchmarkTests
 {
-    #region RunAsync Tests
-
-    [Fact]
-    public async Task RunAsync_Help_WritesUsageAndReturnsZero()
-    {
-        using var output = new StringWriter(CultureInfo.InvariantCulture);
-
-        var exitCode = await BenchmarkCommand.RunAsync(
-            ["--help"],
-            output,
-            TestContext.Current.CancellationToken
-        );
-
-        var text = output.ToString();
-
-        Assert.Equal(0, exitCode);
-        Assert.Equal(BenchmarkOptions.Usage, text);
-    }
-
-    [Fact]
-    public async Task RunAsync_UnknownArgument_WritesTheErrorAndReturnsTwo()
-    {
-        using var output = new StringWriter(CultureInfo.InvariantCulture);
-
-        var exitCode = await BenchmarkCommand.RunAsync(
-            ["--fast"],
-            output,
-            TestContext.Current.CancellationToken
-        );
-
-        var text = output.ToString();
-
-        Assert.Equal(2, exitCode);
-        Assert.Contains("--fast", text);
-        Assert.Contains(BenchmarkOptions.Usage, text);
-    }
-
-    [Fact]
-    public async Task RunAsync_UnknownWorkload_WritesTheErrorAndReturnsTwo()
-    {
-        using var output = new StringWriter(CultureInfo.InvariantCulture);
-
-        var exitCode = await BenchmarkCommand.RunAsync(
-            ["--workload", "nope"],
-            output,
-            TestContext.Current.CancellationToken
-        );
-
-        var text = output.ToString();
-
-        Assert.Equal(2, exitCode);
-        Assert.Contains("Unknown workload 'nope'.", text);
-        Assert.Contains(BenchmarkOptions.Usage, text);
-    }
+    #region Provider Property Tests
 
     [BenchmarkServerFact]
-    public async Task RunAsync_AgainstDocker_ReportsEveryWorkloadOnEachServer()
+    public async Task Provider_AgainstDocker_ReportsEveryWorkloadOnEachServer()
     {
         string[] servers = ["valkey", "garnet"];
         string[] workloads =
@@ -85,6 +33,7 @@ public sealed class BenchmarkCommandTests
             using var output = new StringWriter(CultureInfo.InvariantCulture);
 
             var exitCode = await BenchmarkCommand.RunAsync(
+                RespBenchmark.Provider,
                 ["--warmup", "0", "--duration", "0.3", "--concurrency", "4", "--output", path],
                 output,
                 TestContext.Current.CancellationToken
