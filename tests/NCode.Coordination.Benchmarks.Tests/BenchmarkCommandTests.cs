@@ -36,44 +36,43 @@ public sealed class BenchmarkCommandTests
         string[] serverNames,
         string[] workloads,
         string? failingServer = null
-    ) =>
-        new(
-            "benchmarks/Fake",
-            "Runs fake.",
-            serverNames.Select(name => new BenchmarkServerDefinition(
-                name,
-                "host:port",
-                $"a running {name}",
-                (endpoint, _) =>
-                {
-                    recorder.Endpoints[name] = endpoint;
+    )
+    {
+        var servers = serverNames
+            .Select(name => CreateServer(recorder, name, failingServer))
+            .ToArray();
+        return new BenchmarkProvider("benchmarks/Fake", "Runs fake.", servers, workloads);
+    }
 
-                    if (name == failingServer)
-                    {
-                        return ValueTask.FromException<BenchmarkServer>(
-                            new InvalidOperationException("The server does not start.")
-                        );
-                    }
+    private static BenchmarkServerDefinition CreateServer(
+        Recorder recorder,
+        string name,
+        string? failingServer
+    ) => new(name, "host:port", $"a running {name}", (endpoint, _) =>
+        {
+            recorder.Endpoints[name] = endpoint;
 
-                    var resource = new FakeResource();
-                    recorder.Resources[name] = resource;
+            if (name == failingServer)
+            {
+                return ValueTask.FromException<BenchmarkServer>(
+                    new InvalidOperationException("The server does not start.")
+                );
+            }
 
-                    var server = new BenchmarkServer(
-                        coordination =>
-                            coordination
-                                .AddInProcessProvider()
-                                .Bind(
-                                    new ProviderBinding(
-                                        InProcessCoordinationBuilderExtensions.ProviderName
-                                    )
-                                ),
-                        resource
-                    );
-                    return ValueTask.FromResult(server);
-                }
-            )),
-            workloads
-        );
+            var resource = new FakeResource();
+            recorder.Resources[name] = resource;
+
+            var server = new BenchmarkServer(
+                coordination =>
+                    coordination
+                        .AddInProcessProvider()
+                        .Bind(
+                            new ProviderBinding(InProcessCoordinationBuilderExtensions.ProviderName)
+                        ),
+                resource
+            );
+            return ValueTask.FromResult(server);
+        });
 
     #region RunAsync Tests
 
@@ -156,7 +155,9 @@ public sealed class BenchmarkCommandTests
     {
         const string serverName = "in-process";
         var provider = CreateProvider(new Recorder(), [serverName], AllWorkloads);
-        var path = Path.Combine(Path.GetTempPath(), $"benchmark-{Guid.NewGuid():N}.md");
+        var folder = Path.GetTempPath();
+        var id = Guid.NewGuid();
+        var path = Path.Combine(folder, $"benchmark-{id:N}.md");
         try
         {
             using var output = new StringWriter(CultureInfo.InvariantCulture);
@@ -238,9 +239,12 @@ public sealed class BenchmarkCommandTests
             TestContext.Current.CancellationToken
         );
 
+        var alphaStarted = recorder.Endpoints.ContainsKey("alpha");
+        var betaStarted = recorder.Endpoints.ContainsKey("beta");
+
         Assert.Equal(0, exitCode);
-        Assert.False(recorder.Endpoints.ContainsKey("alpha"));
-        Assert.True(recorder.Endpoints.ContainsKey("beta"));
+        Assert.False(alphaStarted);
+        Assert.True(betaStarted);
     }
 
     [Fact]
@@ -287,8 +291,10 @@ public sealed class BenchmarkCommandTests
             )
         );
 
+        var betaStarted = recorder.Resources.ContainsKey("beta");
+
         Assert.Equal(1, recorder.Resources["alpha"].Disposals);
-        Assert.False(recorder.Resources.ContainsKey("beta"));
+        Assert.False(betaStarted);
     }
 
     #endregion
