@@ -161,6 +161,7 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
             .Setup(x => x.GetDatabase(It.IsAny<int>(), It.IsAny<object?>()))
             .Returns(database.Object)
             .Verifiable();
+        multiplexer.Setup(x => x.Configuration).Returns("localhost:6379").Verifiable();
         await using var services = new ServiceCollection().BuildServiceProvider();
         IServiceProvider? received = null;
 
@@ -178,6 +179,86 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
         await provider.ProbeAsync(cancellationToken);
         await disposable.DisposeAsync();
         Assert.Same(services, received);
+    }
+
+    [Fact]
+    public async Task AddRespProvider_UnencryptedRemoteConfiguration_ProbeThrowsUnsupported()
+    {
+        var builder = Mocks.Create<ICoordinationBuilder>();
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        builder
+            .Setup(x => x.AddProvider(It.IsAny<Func<IServiceProvider, ICoordinationProvider>>()))
+            .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
+            .Returns(builder.Object)
+            .Verifiable();
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        builder.Object.AddRespProvider(options =>
+            options.Configuration = "valkey.invalid:6379,connectTimeout=1000"
+        );
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(RespTransport.UnencryptedMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task AddRespProvider_UnencryptedRemoteConfigurationAllowed_ProbeTriesToConnect()
+    {
+        var builder = Mocks.Create<ICoordinationBuilder>();
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        builder
+            .Setup(x => x.AddProvider(It.IsAny<Func<IServiceProvider, ICoordinationProvider>>()))
+            .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
+            .Returns(builder.Object)
+            .Verifiable();
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        builder.Object.AddRespProvider(options =>
+        {
+            options.Configuration = "valkey.invalid:6379,connectTimeout=1000";
+            options.AllowUnencryptedConnections = true;
+        });
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+    }
+
+    [Fact]
+    public async Task AddRespProvider_UnencryptedRemoteHostConnection_ProbeThrowsUnsupported()
+    {
+        var builder = Mocks.Create<ICoordinationBuilder>();
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        builder
+            .Setup(x => x.AddProvider(It.IsAny<Func<IServiceProvider, ICoordinationProvider>>()))
+            .Callback<Func<IServiceProvider, ICoordinationProvider>>(f => factory = f)
+            .Returns(builder.Object)
+            .Verifiable();
+        var multiplexer = Mocks.Create<IConnectionMultiplexer>();
+        multiplexer.Setup(x => x.Configuration).Returns("valkey.internal:6379").Verifiable();
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        builder.Object.AddRespProvider(options => options.Connection = _ => multiplexer.Object);
+        Assert.NotNull(factory);
+        var provider = factory(services);
+        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal(RespTransport.UnencryptedMessage, exception.Message);
     }
 
     [Fact]

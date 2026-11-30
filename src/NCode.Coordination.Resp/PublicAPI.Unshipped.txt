@@ -14,6 +14,8 @@ NCode.Coordination.RespProfile.ShardedChannels.get -> bool
 NCode.Coordination.RespProfile.VersionField.get -> string!
 NCode.Coordination.RespProfiles
 NCode.Coordination.RespProviderOptions
+NCode.Coordination.RespProviderOptions.AllowUnencryptedConnections.get -> bool
+NCode.Coordination.RespProviderOptions.AllowUnencryptedConnections.set -> void
 NCode.Coordination.RespProviderOptions.CheckInterval.get -> System.TimeSpan
 NCode.Coordination.RespProviderOptions.CheckInterval.set -> void
 NCode.Coordination.RespProviderOptions.Configuration.get -> string?
