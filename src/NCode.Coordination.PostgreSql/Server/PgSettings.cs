@@ -17,6 +17,7 @@ namespace NCode.Coordination.PostgreSql.Server;
 /// <param name="SweepBatchSize">The most rows that a sweep deletes in one statement.</param>
 /// <param name="LogRetention">How long a change log keeps its entries.</param>
 /// <param name="CheckInterval">The time between the checks that read a log without a wake-up.</param>
+/// <param name="AllowUnencryptedConnections">Whether the provider may connect without TLS to a host that isn't local.</param>
 internal sealed record PgSettings(
     PgSchemaName Schema,
     bool ApplyMigrations,
@@ -26,7 +27,8 @@ internal sealed record PgSettings(
     TimeSpan SweepInterval,
     int SweepBatchSize,
     TimeSpan LogRetention,
-    TimeSpan CheckInterval
+    TimeSpan CheckInterval,
+    bool AllowUnencryptedConnections
 )
 {
     /// <summary>
@@ -54,7 +56,8 @@ internal sealed record PgSettings(
             SweepInterval: sweepInterval,
             SweepBatchSize: 1_000,
             LogRetention: logRetention,
-            CheckInterval: checkInterval
+            CheckInterval: checkInterval,
+            AllowUnencryptedConnections: false
         );
     }
 }

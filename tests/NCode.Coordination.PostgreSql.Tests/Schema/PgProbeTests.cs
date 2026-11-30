@@ -45,6 +45,37 @@ public sealed class PgProbeTests
         Assert.Equal(PgProbe.NoKeepAliveMessage, exception.Message);
     }
 
+    [Fact]
+    public async Task RunAsync_UnencryptedRemoteHost_ThrowsUnsupportedBeforeConnecting()
+    {
+        await using var source = PgSource.FromConnectionString("Host=192.0.2.1;Port=1;Timeout=1");
+        var server = new PgServer(source, PgSettings.Default);
+        var probe = new PgProbe(server, source, PostgreSqlProfiles.Standalone, PgSettings.Default);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await probe.RunAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(PgProbe.UnencryptedMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task RunAsync_UnencryptedRemoteHostAllowed_TriesToConnect()
+    {
+        var settings = PgSettings.Default with { AllowUnencryptedConnections = true };
+        await using var source = PgSource.FromConnectionString("Host=192.0.2.1;Port=1;Timeout=1");
+        var server = new PgServer(source, settings);
+        var probe = new PgProbe(server, source, PostgreSqlProfiles.Standalone, settings);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await probe.RunAsync(CancellationToken.None)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+    }
+
     #endregion
 
     #region CheckVersionAndRole Tests
