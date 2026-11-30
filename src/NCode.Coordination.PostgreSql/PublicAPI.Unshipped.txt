@@ -20,6 +20,8 @@ NCode.Coordination.PostgreSqlProfile.PostgreSqlProfile(string! name, NCode.Coord
 NCode.Coordination.PostgreSqlProfile.RequiresSynchronousStandby.get -> bool
 NCode.Coordination.PostgreSqlProfiles
 NCode.Coordination.PostgreSqlProviderOptions
+NCode.Coordination.PostgreSqlProviderOptions.AllowUnencryptedConnections.get -> bool
+NCode.Coordination.PostgreSqlProviderOptions.AllowUnencryptedConnections.set -> void
 NCode.Coordination.PostgreSqlProviderOptions.ApplyMigrations.get -> bool
 NCode.Coordination.PostgreSqlProviderOptions.ApplyMigrations.set -> void
 NCode.Coordination.PostgreSqlProviderOptions.CheckInterval.get -> System.TimeSpan

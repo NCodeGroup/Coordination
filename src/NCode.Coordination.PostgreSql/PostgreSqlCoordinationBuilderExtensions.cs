@@ -135,6 +135,7 @@ public static class PostgreSqlCoordinationBuilderExtensions
         {
             Schema = schema,
             ApplyMigrations = options.ApplyMigrations,
+            AllowUnencryptedConnections = options.AllowUnencryptedConnections,
         };
         var withTimeouts = WithServerTimeouts(named, options, paramName);
 

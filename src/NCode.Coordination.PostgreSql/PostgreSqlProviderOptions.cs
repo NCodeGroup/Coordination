@@ -52,6 +52,15 @@ public sealed class PostgreSqlProviderOptions
     public bool ApplyMigrations { get; set; } = PgSettings.Default.ApplyMigrations;
 
     /// <summary>
+    /// Gets or sets a value that says whether the provider may connect without TLS to a host that isn't local: one
+    /// other than <c>localhost</c>, an address in 127.0.0.0/8, <c>::1</c> or a Unix-domain socket's directory. It is
+    /// false by default, and the provider's startup probe then fails the host's start when the connection's
+    /// <c>SSL Mode</c> isn't <c>Require</c>, <c>VerifyCA</c> or <c>VerifyFull</c> and it names such a host.
+    /// </summary>
+    public bool AllowUnencryptedConnections { get; set; } =
+        PgSettings.Default.AllowUnencryptedConnections;
+
+    /// <summary>
     /// Gets or sets the longest that a statement may run on the server, set per operation. It is at least one
     /// millisecond and less than one hour, and 5 seconds by default.
     /// </summary>
