@@ -73,7 +73,10 @@ jobs:
           if (@($files -match '\.(c|cc|cpp|cxx)$').Count) { $languages.Add('c-cpp') }
           if (@($files -match '\.(cs|csx|cshtml|razor)$').Count) { $languages.Add('csharp') }
           if (@($files -match '\.java$').Count) { $languages.Add('java-kotlin') }
-          if (@($files -match '\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$').Count) { $languages.Add('javascript-typescript') }
+          # CodeQL's JavaScript extractor skips files under a folder whose name starts with a dot, such as the template's
+          # .template/*.mjs tooling, and fails an analysis that finds no other script, so those files don't count.
+          $scripts = @($files -match '\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$' -notmatch '(^|/)\.[^/]+/')
+          if ($scripts.Count) { $languages.Add('javascript-typescript') }
           if (@($files -match '\.py$').Count) { $languages.Add('python') }
           if (@($files -match '\.rb$').Count) { $languages.Add('ruby') }
           if (@($files -match '\.rs$').Count) { $languages.Add('rust') }
