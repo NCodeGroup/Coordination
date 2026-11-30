@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace NCode.Coordination.PostgreSql.Server;
 
-// ADR-1054.
+// ADR-1054; RespTransport.IsLocal applies the same locality rule to RESP endpoints.
 /// <summary>
 /// Tells whether a PostgreSQL connection is encrypted or reaches only the local machine, as the provider asks of every
 /// connection the host doesn't allow without TLS.
@@ -60,6 +60,10 @@ internal static class PgTransport
     /// <see langword="true"/> when its <c>SSL Mode</c> is <c>Require</c>, <c>VerifyCA</c> or <c>VerifyFull</c>, or
     /// when it names at least one host and every host reaches only the local machine.
     /// </returns>
+    /// <remarks>
+    /// A connection string that names no host isn't protected, and the provider refuses it unless the host allows a
+    /// connection without TLS: where it connects can't be told from its settings.
+    /// </remarks>
     internal static bool IsProtected(NpgsqlConnectionStringBuilder connectionString)
     {
         ArgumentNullException.ThrowIfNull(connectionString);
@@ -75,5 +79,23 @@ internal static class PgTransport
         );
 
         return hosts.Length > 0 && hosts.All(IsLocalHost);
+    }
+
+    /// <summary>
+    /// Returns whether the provider may connect: the host allows a connection without TLS, or the connection string
+    /// asks for TLS or names only hosts on the local machine.
+    /// </summary>
+    /// <param name="connectionString">The connection string of the provider's data source.</param>
+    /// <param name="allowUnencrypted">Whether the host allows a connection without TLS to any host.</param>
+    /// <returns><see langword="true"/> when the provider may connect.</returns>
+    /// <exception cref="ArgumentNullException">The connection string is null.</exception>
+    internal static bool IsAllowed(
+        NpgsqlConnectionStringBuilder connectionString,
+        bool allowUnencrypted
+    )
+    {
+        ArgumentNullException.ThrowIfNull(connectionString);
+
+        return allowUnencrypted || IsProtected(connectionString);
     }
 }

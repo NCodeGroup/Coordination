@@ -309,7 +309,7 @@ internal sealed class PgProbe(
             throw Unsupported(NoKeepAliveMessage);
         }
 
-        if (!Settings.AllowUnencryptedConnections && !PgTransport.IsProtected(connectionString))
+        if (!PgTransport.IsAllowed(connectionString, Settings.AllowUnencryptedConnections))
         {
             throw Unsupported(UnencryptedMessage);
         }

@@ -12,7 +12,7 @@ public sealed class PostgreSqlCoordinationBuilderExtensionsTests : IDisposable
 {
     private const string ConnectionString = PgOfflineServer.ConnectionString;
 
-    // The broadcast address isn't local, so the TLS rule refuses it, and a connection to it fails on this machine.
+    // The broadcast address isn't local, so the TLS rule refuses it before the probe opens a connection.
     private const string RemoteConnectionString =
         "Host=255.255.255.255;Port=1;Database=coordination;Username=u;Password=p;Timeout=1";
 
@@ -304,26 +304,20 @@ public sealed class PostgreSqlCoordinationBuilderExtensionsTests : IDisposable
     }
 
     [Fact]
-    public async Task AddPostgreSqlProvider_UnencryptedRemoteHostAllowed_ProbeTriesToConnect()
+    public void AddPostgreSqlProvider_UnencryptedConnectionsAllowed_SettlesTheSetting()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
         Func<IServiceProvider, ICoordinationProvider>? factory = null;
         var builder = CreateBuilder(f => factory = f);
-        await using var services = new ServiceCollection().BuildServiceProvider();
 
         builder.Object.AddPostgreSqlProvider(options =>
         {
-            options.ConnectionString = RemoteConnectionString;
+            options.ConnectionString = ConnectionString;
             options.AllowUnencryptedConnections = true;
         });
 
         Assert.NotNull(factory);
-        var provider = factory(services);
-        await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
-        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await provider.ProbeAsync(cancellationToken)
-        );
-        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        var settled = Assert.IsType<PgProviderFactory>(factory.Target);
+        Assert.True(settled.Settings.AllowUnencryptedConnections);
     }
 
     [Fact]

@@ -84,9 +84,48 @@ public sealed class PgTransportTests
     }
 
     [Fact]
+    public void IsProtected_NoHost_ReturnsFalse()
+    {
+        var builder = new NpgsqlConnectionStringBuilder("Username=u;Database=coordination");
+
+        var result = PgTransport.IsProtected(builder);
+
+        Assert.False(result);
+    }
+
+    [Fact]
     public void IsProtected_NullConnectionString_ThrowsArgumentNullException()
     {
         Assert.Throws<ArgumentNullException>(() => PgTransport.IsProtected(null!));
+    }
+
+    #endregion
+
+    #region IsAllowed Tests
+
+    [Theory]
+    [InlineData("Host=db.internal", true, true)]
+    [InlineData("Host=db.internal", false, false)]
+    [InlineData("Host=127.0.0.1", false, true)]
+    public void IsAllowed_ConnectionStringAndOption_ReturnsWhetherAllowed(
+        string connectionString,
+        bool allowUnencrypted,
+        bool expected
+    )
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+
+        var result = PgTransport.IsAllowed(builder, allowUnencrypted);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public void IsAllowed_NullConnectionString_ThrowsArgumentNullException()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            PgTransport.IsAllowed(null!, allowUnencrypted: true)
+        );
     }
 
     #endregion
