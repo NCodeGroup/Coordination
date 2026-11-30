@@ -55,7 +55,8 @@ The [guarantees](guarantees.md) page lists what each provider declares. The READ
 [NCode.Coordination](../../src/NCode.Coordination/README.md),
 [NCode.Coordination.Resp](../../src/NCode.Coordination.Resp/README.md) and
 [NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md) give each provider's options,
-profiles, primitives and limits, and the [RESP benchmarks](../benchmarks/resp.md) measure the RESP provider.
+profiles, primitives and limits, and the [RESP](../benchmarks/resp.md) and
+[PostgreSQL](../benchmarks/postgresql.md) benchmarks measure those providers under load.
 
 ## Planned Providers
 
