@@ -7,7 +7,7 @@ using StackExchange.Redis;
 
 namespace NCode.Coordination.Resp.Server;
 
-// ADR-1054.
+// ADR-1054; PgTransport.IsLocalHost applies the same locality rule to PostgreSQL hosts.
 /// <summary>
 /// Refuses a RESP connection that is neither encrypted nor limited to the local machine, as the provider asks of every
 /// connection the host doesn't allow without TLS.
@@ -50,17 +50,24 @@ internal static class RespTransport
     }
 
     /// <summary>
-    /// Throws when a RESP configuration neither asks for TLS nor names only endpoints on the local machine.
+    /// Throws when a RESP configuration neither asks for TLS nor names only endpoints on the local machine, unless the
+    /// host allows a connection without TLS.
     /// </summary>
     /// <param name="configuration">The configuration string that StackExchange.Redis parses.</param>
+    /// <param name="allowUnencrypted">Whether the host allows a connection without TLS to any endpoint.</param>
     /// <exception cref="ArgumentNullException">The configuration is null.</exception>
     /// <exception cref="CoordinationException">
-    /// The configuration doesn't use TLS and names an endpoint that isn't local; its code is
-    /// <see cref="CoordinationErrorCodes.Unsupported"/> and its outcome is known.
+    /// The configuration doesn't use TLS and names an endpoint that isn't local, and the host doesn't allow it; its
+    /// code is <see cref="CoordinationErrorCodes.Unsupported"/> and its outcome is known.
     /// </exception>
-    internal static void Check(string configuration)
+    internal static void Check(string configuration, bool allowUnencrypted)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+
+        if (allowUnencrypted)
+        {
+            return;
+        }
 
         var options = ConfigurationOptions.Parse(configuration);
         if (options.Ssl || options.EndPoints.All(IsLocal))

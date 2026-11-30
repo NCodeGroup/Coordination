@@ -94,7 +94,7 @@ public sealed class RespTransportTests
     [InlineData("valkey.internal:6379,localhost:6380,ssl=true")]
     public void Check_EncryptedOrLocal_Passes(string configuration)
     {
-        RespTransport.Check(configuration);
+        RespTransport.Check(configuration, allowUnencrypted: false);
     }
 
     [Theory]
@@ -104,7 +104,7 @@ public sealed class RespTransportTests
     public void Check_UnencryptedRemote_ThrowsUnsupported(string configuration)
     {
         var exception = Assert.Throws<CoordinationException>(() =>
-            RespTransport.Check(configuration)
+            RespTransport.Check(configuration, allowUnencrypted: false)
         );
 
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
@@ -112,10 +112,21 @@ public sealed class RespTransportTests
         Assert.Equal(RespTransport.UnencryptedMessage, exception.Message);
     }
 
+    [Theory]
+    [InlineData("valkey.internal:6379")]
+    [InlineData("localhost:6379,valkey.internal:6380")]
+    [InlineData("valkey.internal:6379,ssl=false")]
+    public void Check_UnencryptedRemoteAllowed_Passes(string configuration)
+    {
+        RespTransport.Check(configuration, allowUnencrypted: true);
+    }
+
     [Fact]
     public void Check_NullConfiguration_ThrowsArgumentNullException()
     {
-        Assert.Throws<ArgumentNullException>(() => RespTransport.Check(null!));
+        Assert.Throws<ArgumentNullException>(() =>
+            RespTransport.Check(null!, allowUnencrypted: false)
+        );
     }
 
     #endregion
