@@ -13,61 +13,6 @@ namespace NCode.Coordination.Benchmarks;
 public sealed partial class BenchmarkProvider
 {
     /// <summary>
-    /// Initializes a new instance of the <see cref="BenchmarkProvider"/> class.
-    /// </summary>
-    /// <param name="project">The path of the benchmark's project, for the help text.</param>
-    /// <param name="description">The one-line description of the benchmark, for the help text.</param>
-    /// <param name="servers">The servers the benchmark runs against, in order.</param>
-    /// <param name="workloads">The names of the workloads the benchmark runs, in order.</param>
-    /// <exception cref="ArgumentException">
-    /// The project or description is empty, a sequence is empty, a server name is malformed, is a flag the benchmark
-    /// reads itself or is used twice, or a workload name is repeated or unknown.
-    /// </exception>
-    public BenchmarkProvider(
-        string project,
-        string description,
-        IEnumerable<BenchmarkServerDefinition> servers,
-        IEnumerable<string> workloads
-    )
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(project);
-        ArgumentException.ThrowIfNullOrWhiteSpace(description);
-        ArgumentNullException.ThrowIfNull(servers);
-        ArgumentNullException.ThrowIfNull(workloads);
-
-        Project = project;
-        Description = description;
-        Servers = ValidateServers(servers);
-        Workloads = ValidateWorkloads(workloads, out var resolved);
-        ResolvedWorkloads = resolved;
-    }
-
-    /// <summary>
-    /// Gets the path of the benchmark's project, for the help text.
-    /// </summary>
-    public string Project { get; }
-
-    /// <summary>
-    /// Gets the one-line description of the benchmark, for the help text.
-    /// </summary>
-    public string Description { get; }
-
-    /// <summary>
-    /// Gets the servers the benchmark runs against, in order.
-    /// </summary>
-    public ImmutableArray<BenchmarkServerDefinition> Servers { get; }
-
-    /// <summary>
-    /// Gets the names of the workloads the benchmark runs, in order.
-    /// </summary>
-    public ImmutableArray<string> Workloads { get; }
-
-    /// <summary>
-    /// Gets the workloads the benchmark runs, in order.
-    /// </summary>
-    internal ImmutableArray<IWorkload> ResolvedWorkloads { get; }
-
-    /// <summary>
     /// Gets the pattern a server name must match: lowercase letters and digits, in words joined by single hyphens.
     /// </summary>
     /// <returns>The regular expression.</returns>
@@ -167,4 +112,59 @@ public sealed partial class BenchmarkProvider
         resolved = builder.MoveToImmutable();
         return copy;
     }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="BenchmarkProvider"/> class.
+    /// </summary>
+    /// <param name="project">The path of the benchmark's project, for the help text.</param>
+    /// <param name="description">The one-line description of the benchmark, for the help text.</param>
+    /// <param name="servers">The servers the benchmark runs against, in order.</param>
+    /// <param name="workloads">The names of the workloads the benchmark runs, in order.</param>
+    /// <exception cref="ArgumentException">
+    /// The project or description is empty, a sequence is empty, a server name is malformed, is a flag the benchmark
+    /// reads itself or is used twice, or a workload name is repeated or unknown.
+    /// </exception>
+    public BenchmarkProvider(
+        string project,
+        string description,
+        IEnumerable<BenchmarkServerDefinition> servers,
+        IEnumerable<string> workloads
+    )
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(description);
+        ArgumentNullException.ThrowIfNull(servers);
+        ArgumentNullException.ThrowIfNull(workloads);
+
+        Project = project;
+        Description = description;
+        Servers = ValidateServers(servers);
+        Workloads = ValidateWorkloads(workloads, out var resolved);
+        ResolvedWorkloads = resolved;
+    }
+
+    /// <summary>
+    /// Gets the path of the benchmark's project, for the help text.
+    /// </summary>
+    public string Project { get; }
+
+    /// <summary>
+    /// Gets the one-line description of the benchmark, for the help text.
+    /// </summary>
+    public string Description { get; }
+
+    /// <summary>
+    /// Gets the servers the benchmark runs against, in order.
+    /// </summary>
+    public ImmutableArray<BenchmarkServerDefinition> Servers { get; }
+
+    /// <summary>
+    /// Gets the names of the workloads the benchmark runs, in order.
+    /// </summary>
+    public ImmutableArray<string> Workloads { get; }
+
+    /// <summary>
+    /// Gets the workloads the benchmark runs, in order.
+    /// </summary>
+    internal ImmutableArray<IWorkload> ResolvedWorkloads { get; }
 }
