@@ -7,8 +7,10 @@
     For each page it reads the lines outside fenced code, finds each inline link outside code spans, skips the ones with
     a scheme such as http, https or mailto, and requires the linked file to exist and, when the link has an anchor and
     the target is a Markdown file, a heading of that file to have that anchor under GitHub's rules. It also requires
-    each -Heading to equal a whole line of every page and each -Contains to occur in every page. It writes each problem
-    and exits 1 when there was any, otherwise it writes the number of pages checked and exits 0.
+    each -Heading to equal a whole line of every page and each -Contains to occur in every page. It follows CommonMark
+    for fences: a fence closes only on a line of its own character, at least as long as the opening run, and an
+    unclosed fence runs to the end of the file. It writes each problem and exits 1 when there was any, otherwise it
+    writes the number of pages checked and exits 0.
 
 .PARAMETER Path
     The Markdown files to check, relative to the current folder or absolute.
@@ -30,20 +32,24 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $b = [string][char]96
-$fencePattern = "^\s*($b$b$b|~~~)"
+$fenceOpenPattern = "^\s*(?<run>${b}{3,}(?=[^${b}]*$)|~{3,})"
 $problems = [System.Collections.Generic.List[string]]::new()
 
-# Returns the lines outside fenced code as objects with the 1-based Number and the Text of each line.
+# Returns the lines outside fenced code as objects with the 1-based Number and the Text of each line. It follows
+# CommonMark: a fence closes only on a line of its own character, at least as long as the opening run, and an unclosed
+# fence runs to the end of the file.
 function Get-OutsideFence([string]$File) {
-    $inFence = $false
+    $fence = $null
     $number = 0
     foreach ($line in (Get-Content -LiteralPath $File)) {
         $number++
-        if ($line -match $fencePattern) {
-            $inFence = -not $inFence
+        if ($fence) {
+            $trimmed = $line.Trim()
+            if ($trimmed.Length -ge $fence.Length -and $trimmed -ceq ([string]$fence[0]) * $trimmed.Length) { $fence = $null }
             continue
         }
-        if (-not $inFence) { [pscustomobject]@{ Number = $number; Text = $line } }
+        if ($line -match $fenceOpenPattern) { $fence = $Matches['run']; continue }
+        [pscustomobject]@{ Number = $number; Text = $line }
     }
 }
 
@@ -89,7 +95,7 @@ foreach ($p in $Path) {
     }
 
     foreach ($entry in $lines) {
-        $text = $entry.Text -replace "$b[^$b]*$b", ''
+        $text = $entry.Text -replace "${b}[^${b}]*${b}", ''
         foreach ($m in [regex]::Matches($text, '\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)')) {
             $target = $m.Groups[1].Value
             if ($target -match '^[a-zA-Z][a-zA-Z0-9+.-]*:') { continue }
