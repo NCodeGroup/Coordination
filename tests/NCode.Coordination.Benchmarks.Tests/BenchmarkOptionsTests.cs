@@ -13,7 +13,9 @@ public sealed class BenchmarkOptionsTests
         string endpointHelp = "a running server"
     ) =>
         new(name, endpointValue, endpointHelp, (_, _) =>
-            throw new InvalidOperationException("Nothing starts a server in these tests.")
+            ValueTask.FromException<BenchmarkServer>(
+                new InvalidOperationException("Nothing starts a server in these tests.")
+            )
         );
 
     #region TryParse Tests
@@ -248,10 +250,12 @@ public sealed class BenchmarkOptionsTests
     [Fact]
     public void FormatUsage_Provider_WritesEveryOption()
     {
+        var alpha = CreateServer("alpha", "host:port", "a running Alpha");
+        var beta = CreateServer("beta");
         var provider = new BenchmarkProvider(
             "benchmarks/Fake",
             "Runs fake.",
-            [CreateServer("alpha", "host:port", "a running Alpha"), CreateServer("beta")],
+            [alpha, beta],
             [BenchmarkWorkloadNames.Counter, BenchmarkWorkloadNames.Lease]
         );
         const string expected =

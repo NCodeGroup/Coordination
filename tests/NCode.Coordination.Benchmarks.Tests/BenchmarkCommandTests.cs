@@ -50,25 +50,26 @@ public sealed class BenchmarkCommandTests
 
                     if (name == failingServer)
                     {
-                        throw new InvalidOperationException("The server does not start.");
+                        return ValueTask.FromException<BenchmarkServer>(
+                            new InvalidOperationException("The server does not start.")
+                        );
                     }
 
                     var resource = new FakeResource();
                     recorder.Resources[name] = resource;
 
-                    return ValueTask.FromResult(
-                        new BenchmarkServer(
-                            coordination =>
-                                coordination
-                                    .AddInProcessProvider()
-                                    .Bind(
-                                        new ProviderBinding(
-                                            InProcessCoordinationBuilderExtensions.ProviderName
-                                        )
-                                    ),
-                            resource
-                        )
+                    var server = new BenchmarkServer(
+                        coordination =>
+                            coordination
+                                .AddInProcessProvider()
+                                .Bind(
+                                    new ProviderBinding(
+                                        InProcessCoordinationBuilderExtensions.ProviderName
+                                    )
+                                ),
+                        resource
                     );
+                    return ValueTask.FromResult(server);
                 }
             )),
             workloads
@@ -94,9 +95,10 @@ public sealed class BenchmarkCommandTests
         );
 
         var text = output.ToString();
+        var usage = BenchmarkOptions.FormatUsage(provider);
 
         Assert.Equal(0, exitCode);
-        Assert.Equal(BenchmarkOptions.FormatUsage(provider), text);
+        Assert.Equal(usage, text);
     }
 
     [Fact]
@@ -117,10 +119,11 @@ public sealed class BenchmarkCommandTests
         );
 
         var text = output.ToString();
+        var usage = BenchmarkOptions.FormatUsage(provider);
 
         Assert.Equal(2, exitCode);
         Assert.Contains("Unknown argument '--fast'.", text);
-        Assert.Contains(BenchmarkOptions.FormatUsage(provider), text);
+        Assert.Contains(usage, text);
     }
 
     [Fact]
@@ -141,10 +144,11 @@ public sealed class BenchmarkCommandTests
         );
 
         var text = output.ToString();
+        var usage = BenchmarkOptions.FormatUsage(provider);
 
         Assert.Equal(2, exitCode);
         Assert.Contains("Unknown workload 'nope'.", text);
-        Assert.Contains(BenchmarkOptions.FormatUsage(provider), text);
+        Assert.Contains(usage, text);
     }
 
     [Fact]
