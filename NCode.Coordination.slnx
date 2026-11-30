@@ -21,5 +21,6 @@
     <Project Path="tests/NCode.Coordination.Testing.Tests/NCode.Coordination.Testing.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Resp.Benchmarks.Tests/NCode.Coordination.Resp.Benchmarks.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Benchmarks.Tests/NCode.Coordination.Benchmarks.Tests.csproj" />
+    <Project Path="tests/NCode.Coordination.PostgreSql.Benchmarks.Tests/NCode.Coordination.PostgreSql.Benchmarks.Tests.csproj" />
   </Folder>
 </Solution>
