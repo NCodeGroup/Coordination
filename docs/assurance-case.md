@@ -56,6 +56,27 @@ NCode.Coordination meets these requirements wherever a provider declares the gua
   [writing a provider](architecture/providers.md#writing-a-provider),
   [ADR-1035](decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)).
 
+Users must not rely on the product for:
+
+- **Encrypting stored data.** Values and payloads are stored as given, so a caller encrypts what must stay unreadable;
+  key names and sizes stay visible to the server ([records](architecture/records-and-state.md#records)).
+- **Transport security.** Each provider connects with the settings the host gives StackExchange.Redis or Npgsql and
+  refuses no connection that lacks TLS; the host turns TLS and certificate checks on, as `ssl=true` and
+  `SSL Mode=VerifyFull` do in the [composition](architecture/composition.md#the-builder) example. A server that refuses
+  the provider's credentials fails as `access-denied`
+  ([failures](architecture/operations.md#failures)).
+- **Authorizing callers.** An owner token identifies a holder and is not a credential, and any client holding the
+  server's credentials can read or change the state, so isolating tenants on one server rests on its credentials and
+  access control ([keys](architecture/keys-and-keyspaces.md#routing-and-scale)).
+- **Fencing a resource that doesn't check.** A fencing token protects only a resource that compares each write's token
+  with the greatest it has seen
+  ([grants](architecture/sessions-and-ownership.md#grants-owner-tokens-and-fencing-tokens)).
+- **Writes past failover.** The RESP and PostgreSQL providers declare `consistency.linearizable-until-failover`, and
+  no built provider declares `consistency.linearizable-across-failover`, so a failover can lose acknowledged
+  occurrences, counts and grants, and a later grant can carry a lost grant's fencing token
+  ([what the providers declare](architecture/guarantees.md#what-the-providers-declare)).
+- **The in-process provider across processes.** It keeps `consistency.linearizable-within-process` only.
+
 ## Threat Model
 
 [//]: # "Maintainers: add a table (Threat, In scope, Countered by) and state the trust boundary."
