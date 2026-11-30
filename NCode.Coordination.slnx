@@ -10,6 +10,7 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/NCode.Coordination.Benchmarks/NCode.Coordination.Benchmarks.csproj" />
     <Project Path="benchmarks/NCode.Coordination.Resp.Benchmarks/NCode.Coordination.Resp.Benchmarks.csproj" />
+    <Project Path="benchmarks/NCode.Coordination.PostgreSql.Benchmarks/NCode.Coordination.PostgreSql.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NCode.Coordination.Abstractions.Tests/NCode.Coordination.Abstractions.Tests.csproj" />
