@@ -81,7 +81,31 @@ Users must not rely on the product for:
 
 [//]: # "Maintainers: add a table (Threat, In scope, Countered by) and state the trust boundary."
 
-Not written yet.
+**Trust boundary.** The boundary is the host process. Inside it the application, the NCode.Coordination packages and
+the protocol clients they use, StackExchange.Redis and Npgsql, are trusted, and the library authorizes no caller. The
+network to the coordination server is outside it and is crossed with the TLS and credentials the host configures. The
+server and its operator are trusted to keep what they acknowledge and what the provider's profile declares, which the
+probe checks as the host starts ([probes](architecture/providers.md#profiles-and-probes)), and no further. Every other
+client of the server is outside the boundary, kept out by the server's credentials and access control.
+
+The threats come from [the design's Security Analysis](designs/coordination.md#security-analysis) and
+[Failure Modes](designs/coordination.md#failure-modes).
+
+| Threat | In scope | Countered by |
+| --- | --- | --- |
+| A one-time value, such as a token id or a nonce, is accepted twice | Yes | R1 and R2; the value expires with the token it guards. Loss within the bound the provider declares, on failover, remains, accepted by the feature that chose it. |
+| A paused node writes after its lease passed to another | Yes | R4 stops a holder that knows it is late, and R3's fencing token refuses one that doesn't, at a resource that checks it. |
+| A tenant reads or overwrites another's state on a shared server | Yes | R5's typed keys, with the tenant as a segment; credentials scoped by the operator. A client holding the same credentials remains a risk. |
+| Coordination traffic is read or altered on the network | Yes | TLS and server authentication in the host's connection settings; a refused credential fails as `access-denied`. A connection configured without TLS remains a risk. |
+| Coordination state or telemetry discloses a secret or a tenant | Yes | R8, and values the caller encrypts; key names and sizes remain visible to the server. |
+| A crafted key, value or name changes a server command | Yes | R5; the PostgreSQL schema name is validated and quoted once, as the provider starts ([ADR-1032](decisions/1032-the-postgresql-provider-runs-each-operation-as-one-statement-or-one-short-transaction-of-constant-sql.md)). |
+| Oversized or excessive requests exhaust the server or the process | Yes | R6. |
+| A subscriber misses a change, such as a revoked setting, and keeps acting on stale state | Yes | R7. |
+| A feature is bound to a provider or a server that can't keep the guarantee it relies on | Yes | R2. |
+| The provider is unreachable | Yes | R1; the readiness check `AddCoordinationCheck` reports the host not ready while it holds no session ([a node's session](architecture/sessions-and-ownership.md#a-nodes-session)). |
+| The coordination server, its replicas or its operator act maliciously | No | Trusted, inside what the probe checks. |
+| Code in the host process misuses the library | No | The host process is trusted. |
+| A dependency or a released package is tampered with | Yes | The pinned, reviewed dependencies and the release integrity in [Evidence](#evidence). |
 
 ## Secure Design Principles Applied
 
