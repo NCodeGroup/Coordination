@@ -43,8 +43,8 @@ internal sealed class RecordWatchWorkload(bool keyspacePerWorker) : IWorkload
 
         using var subscription = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        var enumerators = new List<IAsyncEnumerator<RecordChange>>();
-        var readers = new List<Task>();
+        var enumerators = new List<IAsyncEnumerator<RecordChange>>(watched.Length);
+        var readers = new List<Task>(watched.Length);
         try
         {
             foreach (var keyspace in watched)

@@ -16,13 +16,13 @@ internal static class BenchmarkWorkloads
     public static ImmutableArray<IWorkload> All { get; } =
     [
         new OccurrenceWorkload(),
-        new RecordSwapWorkload(false),
-        new RecordSwapWorkload(true),
+        new RecordSwapWorkload(keyspacePerWorker: false),
+        new RecordSwapWorkload(keyspacePerWorker: true),
         new CounterWorkload(),
         new LeaseWorkload(),
         new NotificationWorkload(),
-        new RecordWatchWorkload(false),
-        new RecordWatchWorkload(true),
+        new RecordWatchWorkload(keyspacePerWorker: false),
+        new RecordWatchWorkload(keyspacePerWorker: true),
     ];
 
     /// <summary>
