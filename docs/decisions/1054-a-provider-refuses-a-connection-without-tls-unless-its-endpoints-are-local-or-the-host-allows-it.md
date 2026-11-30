@@ -30,6 +30,9 @@ local or the host allows an unencrypted connection.
    `/`. A connection is local only when every endpoint it names is.
 3. **The option.** `AllowUnencryptedConnections`, false by default, on `RespProviderOptions` and
    `PostgreSqlProviderOptions`, lets the host connect without TLS to any endpoint, such as inside a network it trusts.
+   This overrides the C# conventions' rule that no public API disables a security control: encryption the host's
+   network gives, such as a service mesh's mutual TLS or a VPN, is invisible to the provider, and the option is how
+   the host says it is there.
 4. **Where.** The rule reads the connection's settings: the string the provider is given, or the configuration of the
    host's multiplexer or the connection string of its data source. The RESP provider checks a connection it opens
    before it connects, and the PostgreSQL provider's probe checks before it opens a connection. The refusal is a
@@ -46,6 +49,9 @@ local or the host allows an unencrypted connection.
 - **Require TLS for every endpoint.** Every development machine and test suite would need a certificate for a server
   on the same machine, where no network carries the traffic.
 - **Warn instead of refusing.** A log entry is easy to miss, and the providers' other startup checks fail closed.
+- **Refuse unless local, with no option.** Keeps the C# conventions' rule that no public API disables a security
+  control, but a host whose network already encrypts the traffic, such as through a service mesh, could not run the
+  providers unless its server also speaks TLS.
 - **Refuse unless local or allowed.** Chosen: secure by default, local development needs no certificate, and a host
   that accepts the risk says so in its code, where review sees it.
 
@@ -55,6 +61,8 @@ local or the host allows an unencrypted connection.
   `AllowUnencryptedConnections`.
 - The rule reads settings, not the network: a name other than `localhost` that resolves to a loopback address counts
   as remote, and a loopback endpoint that a tunnel forwards to another machine counts as local.
+- The rule checks the endpoints the settings name, not the nodes a client discovers from them, such as a RESP
+  cluster's other nodes, so a local endpoint that leads to nodes on other machines counts as local.
 - An encrypted connection that doesn't check the server's certificate can still reach a party that impersonates the
   server; the host's certificate settings close that, and the [assurance case](../assurance-case.md#threat-model)
   keeps it as a remaining risk.
