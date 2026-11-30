@@ -62,14 +62,21 @@ NCode.Coordination meets these requirements wherever a provider declares the gua
   ([routed services](architecture/composition.md#routed-services),
   [writing a provider](architecture/providers.md#writing-a-provider),
   [ADR-1035](decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)).
+- **R9. Traffic to a server on another machine is encrypted.** The RESP and PostgreSQL providers fail the host's start
+  when their connection doesn't use TLS, `ssl=true` for RESP and an `SSL Mode` of `Require`, `VerifyCA` or `VerifyFull`
+  for PostgreSQL, unless every endpoint it names is `localhost`, an address in 127.0.0.0/8, `::1` or a Unix-domain
+  socket, or the host sets `AllowUnencryptedConnections`; a connection the RESP provider opens is checked before it
+  connects, and the PostgreSQL probe checks before it opens one. The host's client settings choose how the server's
+  certificate is checked, and a server that refuses the provider's credentials fails the call as `access-denied`
+  ([failures](architecture/operations.md#failures),
+  [RESP connections](../src/NCode.Coordination.Resp/README.md#adding-it),
+  [PostgreSQL connections](../src/NCode.Coordination.PostgreSql/README.md#connections),
+  [ADR-1054](decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md)).
 
 Users must not rely on the product for:
 
 - **Encrypting stored data.** Values and payloads are stored as given, so a caller encrypts what must stay unreadable;
   key names and sizes stay visible to the server ([records](architecture/records-and-state.md#records)).
-- **Transport security.** Each provider connects with the settings the host gives StackExchange.Redis or Npgsql and
-  refuses no connection that lacks TLS; the host turns TLS and certificate checks on, as `ssl=true` and
-  `SSL Mode=VerifyFull` do in the [composition](architecture/composition.md#the-builder) example.
 - **Authorizing callers.** An owner token identifies a holder and is not a credential, and any client holding the
   server's credentials can read or change the state, so isolating tenants on one server rests on its credentials and
   access control ([keys](architecture/keys-and-keyspaces.md#routing-and-scale)).
@@ -88,9 +95,9 @@ Users must not rely on the product for:
 
 **Trust boundary.** The boundary is the host process. Inside it the application, the NCode.Coordination packages and
 the protocol clients they use, StackExchange.Redis and Npgsql, are trusted, and the library authorizes no caller. The
-network to the coordination server is outside it and is crossed with the TLS and credentials the host configures. The
-server and its operator are trusted to keep what they acknowledge and what the provider's profile declares, which the
-probe checks, as far as it can see, as the host starts
+network to the coordination server is outside it and is crossed with the TLS R9 requires to another machine and the
+credentials the host configures. The server and its operator are trusted to keep what they acknowledge and what the
+provider's profile declares, which the probe checks, as far as it can see, as the host starts
 ([probes](architecture/providers.md#profiles-and-probes)), and no further. Every other client of the server is outside
 the boundary, kept out by the server's credentials and access control.
 
@@ -102,7 +109,7 @@ The threats come from [the design's Security Analysis](designs/coordination.md#s
 | A one-time value, such as a token id or a nonce, is accepted twice | Yes | R1 and R2; the value expires with the token it guards. Loss within the bound the provider declares, on failover, remains, accepted by the feature that chose it. |
 | A paused node writes after its lease passed to another | Yes | R4 tells a holder that keeps its deadline when it is late, and R3's fencing token refuses one that doesn't, at a resource that checks it. |
 | A tenant reads or overwrites another's state on a shared server | Yes | R5's typed keys, with the tenant as a segment; credentials scoped by the operator. A client holding the same credentials remains a risk. |
-| Coordination traffic is read or altered on the network | Yes | TLS and the server's credentials in the host's connection settings. A connection configured without TLS remains a risk. |
+| Coordination traffic is read or altered on the network | Yes | R9, and the server's credentials in the host's connection settings. A connection configured without TLS, by the option or to a loopback endpoint, remains a risk, as does one whose settings don't check the server's certificate. |
 | Coordination state or telemetry discloses a secret or a tenant | Yes | R8, and values the caller encrypts; key names and sizes remain visible to the server, and the message of an exception a host logs can name a key. |
 | A crafted key, value or name changes a server command | Yes | R5; the PostgreSQL schema name is validated and quoted once, as the provider starts ([ADR-1032](decisions/1032-the-postgresql-provider-runs-each-operation-as-one-statement-or-one-short-transaction-of-constant-sql.md)). |
 | Oversized requests exhaust the server or the process | Yes | R6. The number and rate of calls remain the host's to limit. |
