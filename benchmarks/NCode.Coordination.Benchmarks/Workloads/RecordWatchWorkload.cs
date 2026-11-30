@@ -7,7 +7,8 @@ using NCode.Coordination.Benchmarks.Measurement;
 namespace NCode.Coordination.Benchmarks.Workloads;
 
 /// <summary>
-/// Swaps records under one prefix that a single watcher reads, as a settings store does for each change.
+/// Swaps records that watchers read, as a settings store does for each change: all callers in one keyspace that one
+/// watcher reads, or, when each caller has a keyspace of its own, a watcher for each keyspace.
 /// </summary>
 /// <param name="keyspacePerWorker">Whether each worker writes in a keyspace of its own, each with one watcher, rather than one shared keyspace.</param>
 internal sealed class RecordWatchWorkload(bool keyspacePerWorker) : IWorkload
@@ -61,7 +62,8 @@ internal sealed class RecordWatchWorkload(bool keyspacePerWorker) : IWorkload
                     );
                 }
 
-                readers.Add(ReadAsync(enumerator, tally, subscription.Token).AsTask());
+                var reader = ReadAsync(enumerator, tally, subscription.Token).AsTask();
+                readers.Add(reader);
             }
 
             var revisions = new Revision[settings.Concurrency];
@@ -117,10 +119,16 @@ internal sealed class RecordWatchWorkload(bool keyspacePerWorker) : IWorkload
         finally
         {
             await subscription.CancelAsync();
-            await Task.WhenAll(readers);
-            foreach (var enumerator in enumerators)
+            try
             {
-                await enumerator.DisposeAsync();
+                await Task.WhenAll(readers);
+            }
+            finally
+            {
+                foreach (var enumerator in enumerators)
+                {
+                    await enumerator.DisposeAsync();
+                }
             }
         }
     }
