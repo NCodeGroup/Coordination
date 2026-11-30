@@ -16,33 +16,38 @@ NCode.Coordination meets these requirements wherever a provider declares the gua
   ([failures](architecture/operations.md#failures),
   [occurrences](architecture/records-and-state.md#occurrences),
   [ADR-1015](decisions/1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)).
-- **R2. A feature runs only on a provider that keeps what it requires.** The host's start fails, listing every unmet
-  requirement, before any hosted service starts, and each provider's probe fails the start when its server doesn't keep
-  what the provider declares
+- **R2. A feature runs only on a provider that declares what it requires.** The host's start fails, listing every unmet
+  requirement a feature declared, before any hosted service starts, and each provider's probe fails the start when its
+  server is another vendor or an older version, or lacks a setting the probe checks that a declared guarantee needs
   ([requirements](architecture/guarantees.md#requirements),
   [starting the host](architecture/composition.md#starting-the-host),
   [probes](architecture/providers.md#profiles-and-probes),
   [ADR-1002](decisions/1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md),
   [ADR-1016](decisions/1016-a-host-binds-providers-by-primitive-and-keyspace-and-its-start-fails-on-every-requirement-a-binding-cannot-keep.md)).
 - **R3. Every grant is fenced.** Each grant of a lease, a semaphore slot or a leadership carries a fencing token greater
-  than every earlier grant's of its resource and never reset, and an owner token that alone renews and releases it
+  than every earlier grant's of its resource, or of its slot for a semaphore, and never reset, and an owner token that
+  alone renews and releases it
   ([grants](architecture/sessions-and-ownership.md#grants-owner-tokens-and-fencing-tokens),
   [ADR-1013](decisions/1013-ownership-is-granted-with-a-fencing-token-and-an-owner-token-and-bound-to-a-session-or-a-time-to-live.md)).
-- **R4. A holder stops before its grant lapses.** Its local deadline begins before its request and ends a drift
-  allowance before the time to live, and the host's session ends what is bound to it when it closes or expires
+- **R4. A holder's deadline passes before its grant lapses.** A `HolderDeadline` begins before the request that grants
+  or renews the ownership and ends a drift allowance before the time to live; the hosting cancels its session's `Ended`
+  token at that deadline, for its features to stop using their grants, and a session's close or expiry ends what is
+  bound to it
   ([the holder's deadline](architecture/expiry-and-time.md#the-holders-deadline),
   [a node's session](architecture/sessions-and-ownership.md#a-nodes-session),
   [ADR-1018](decisions/1018-a-holders-local-deadline-starts-before-its-request-and-ends-an-allowance-for-drift-before-the-time-to-live.md),
   [ADR-1021](decisions/1021-a-host-holds-one-session-for-its-lifetime-joins-its-membership-with-it-and-closes-it-as-it-stops.md)).
 - **R5. Keys and values never become commands.** State is addressed by typed keys under a keyspace, never by text a
   caller concatenates; RESP scripts and PostgreSQL statements are constant text shipped in the provider's assembly, with
-  every variable part an argument or a parameter
+  every variable part an argument or a parameter, except the PostgreSQL schema's name, which is validated and quoted
+  once as the provider starts
   ([keys](architecture/keys-and-keyspaces.md#keys),
   [ADR-1023](decisions/1023-the-resp-provider-runs-each-operation-as-one-command-or-one-lua-script-and-never-as-a-client-side-transaction.md),
   [ADR-1024](decisions/1024-the-resp-provider-keeps-each-keyspace-in-one-cluster-slot-with-its-revision-beside-it.md),
   [ADR-1032](decisions/1032-the-postgresql-provider-runs-each-operation-as-one-statement-or-one-short-transaction-of-constant-sql.md)).
-- **R6. Inputs are bounded.** Every argument is validated before anything is sent, every size is held to
-  `CoordinationLimits`, and a failure says whether the operation may have taken effect
+- **R6. Inputs are bounded.** Every argument is validated before anything is sent, every size is bounded by
+  `CoordinationLimits` and by the limits of keys and of a time to live, and a failure says whether the operation may
+  have taken effect
   ([failures](architecture/operations.md#failures),
   [limits](architecture/operations.md#limits),
   [ADR-1011](decisions/1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md)).
@@ -50,8 +55,10 @@ NCode.Coordination meets these requirements wherever a provider declares the gua
   told to resync, under `delivery.at-most-once-with-gap-detection`, which every built provider declares
   ([resyncs](architecture/notifications-and-watches.md#resyncs),
   [ADR-1005](decisions/1005-notifications-carry-a-sequence-and-tell-a-subscriber-to-resync-and-the-product-brokers-no-messages.md)).
-- **R8. Telemetry and logs name no tenant or secret.** Traces and metrics record no key, segment, value, payload or
-  exception message, and the providers' log entries carry no keyspace, key, topic or connection string
+- **R8. Telemetry and log messages name no tenant or secret.** Traces and metrics record no key, segment, value,
+  payload or exception message, and no message of the providers' log entries carries a keyspace, key, topic or
+  connection string. Each entry carries the exception it caught, whose message is the provider's or its driver's and can
+  name a key or a server, so a host that logs exceptions decides where that text goes
   ([routed services](architecture/composition.md#routed-services),
   [writing a provider](architecture/providers.md#writing-a-provider),
   [ADR-1035](decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)).
