@@ -153,7 +153,7 @@ public sealed class RespWatchBatchTests
 
     #endregion
 
-    #region WrittenKeyCount Tests
+    #region WrittenKeyCount Property Tests
 
     [Fact]
     public void WrittenKeyCount_WhenAKeyIsWrittenTwice_CountsItOnce()

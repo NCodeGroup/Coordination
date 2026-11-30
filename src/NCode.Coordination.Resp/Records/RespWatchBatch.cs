@@ -50,7 +50,8 @@ internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bo
         matches ?? throw new ArgumentNullException(nameof(matches));
 
     /// <summary>
-    /// Gets the covered changes of the batch's messages, in order.
+    /// Gets the list that holds the covered changes of the batch's messages, in order,
+    /// which <see cref="Changes" /> exposes.
     /// </summary>
     private List<RespWatchChange> ChangeList { get; } = [];
 
@@ -80,7 +81,7 @@ internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bo
     public int WrittenKeyCount => WrittenKeys.Count;
 
     /// <summary>
-    /// Gets a value that tells whether a message of the batch was malformed or named a record the provider did not
+    /// Gets a value indicating whether a message of the batch was malformed or named a record the provider did not
     /// write, so that the watch may have missed a change.
     /// </summary>
     public bool InDoubt { get; private set; }
