@@ -7,6 +7,15 @@ offers. Every document in `docs/` has a line here.
 
 - [architecture.md](architecture.md) and [assurance-case.md](assurance-case.md): the components and the rules the design
   keeps, and why the design meets its security requirements.
+- [architecture/](architecture.md#concepts): the fundamentals, one page each:
+  [keys and keyspaces](architecture/keys-and-keyspaces.md), [primitives](architecture/primitives.md),
+  [operations, outcomes and failures](architecture/operations.md),
+  [guarantees and requirements](architecture/guarantees.md), [expiry and time](architecture/expiry-and-time.md),
+  [sessions and ownership](architecture/sessions-and-ownership.md),
+  [records and state](architecture/records-and-state.md),
+  [notifications and watches](architecture/notifications-and-watches.md), [recipes](architecture/recipes.md),
+  [composition](architecture/composition.md), [providers](architecture/providers.md),
+  [glossary](architecture/glossary.md).
 - [best-practices-badge.md](best-practices-badge.md): where the repository meets each OpenSSF Best Practices criterion,
   for registering at bestpractices.dev.
 - [best-practices-criteria.md](best-practices-criteria.md): every OpenSSF Best Practices criterion of the three levels,

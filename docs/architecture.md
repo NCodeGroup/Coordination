@@ -3,8 +3,8 @@
 [//]: # "Maintainers: describe the components, as a diagram and a table (Component, Role), and the rules the design
 keeps."
 
-How NCode.Coordination is built. [assurance-case.md](assurance-case.md) explains why the design meets its security
-requirements.
+How NCode.Coordination is built. The pages under `architecture/` explain its fundamentals.
+[assurance-case.md](assurance-case.md) explains why the design meets its security requirements.
 
 ## Components
 
@@ -16,6 +16,25 @@ requirements.
 | `NCode.Coordination.Testing` | The conformance kit: a contract suite per primitive, xUnit classes a provider's test project derives from with the provider under test and a way to advance its clock, a way to drop its connections, and concurrent runs whose recorded histories a checker verifies for linearizability and declared delivery ([ADR-1017](decisions/1017-the-conformance-kit-is-a-set-of-xunit-contract-classes-a-providers-tests-derive-from.md), [ADR-1019](decisions/1019-concurrent-runs-record-histories-and-a-checker-searches-each-keys-history-for-a-linearization.md)). |
 
 [The design](designs/coordination.md#packages) names the other packages and the phase that builds each.
+
+## Concepts
+
+The pages below explain the fundamentals and are read in this order, with the glossary last.
+
+| Page | Covers |
+| --- | --- |
+| [Keys and Keyspaces](architecture/keys-and-keyspaces.md) | How state is addressed: keyspaces, typed keys, partitions and prefixes, and how a key reaches its provider. |
+| [Primitives](architecture/primitives.md) | The fourteen primitives, each with the page that covers it by what it holds (ownership, state or signals), and how to choose one. |
+| [Operations, Outcomes and Failures](architecture/operations.md) | The shape of an operation, the named operations, and the outcomes, failures, options and limits that come with them. |
+| [Guarantees and Requirements](architecture/guarantees.md) | The guarantee vocabulary, how a provider declares guarantees and a caller requires them, and what each built provider declares. |
+| [Expiry and Time](architecture/expiry-and-time.md) | Durations, time to live, the expiry authority, time windows, the holder's deadline and sliding expiry. |
+| [Sessions and Ownership](architecture/sessions-and-ownership.md) | Sessions, membership and the primitives that grant ownership: leases, semaphores, elections and claims, with their owner and fencing tokens. |
+| [Records and State](architecture/records-and-state.md) | Records and their revisions, lifetimes, listing and transactions, and occurrences, sets, counters and sequences. |
+| [Notifications and Watches](architecture/notifications-and-watches.md) | The signal primitives: notifications, record watches and the resyncs that tell a watcher to read the state again. |
+| [Recipes](architecture/recipes.md) | Locks, barriers, singletons, partition ownership, single-flight, rate limiters and cache invalidation, and how a caller requires a recipe. |
+| [Composition](architecture/composition.md) | The builder, the registered providers, the bindings from keyspaces to providers, the requirements checked at startup, and the host. |
+| [Providers](architecture/providers.md) | What a provider is, the providers that are built, and how to write one. |
+| [Glossary](architecture/glossary.md) | The terms the product uses, in alphabetical order, each linked to the page that owns it. |
 
 ## Design Rules
 
