@@ -1,3 +1,6 @@
+# Copyright © NCode Group
+# SPDX-License-Identifier: Apache-2.0
+
 <#
 .SYNOPSIS
     Checks that every NuGet package the solution references, transitive and development-only ones included, has a
