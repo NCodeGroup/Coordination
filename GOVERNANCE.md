@@ -30,9 +30,11 @@ Everyone with write access submits only work they have the right to submit under
 
 Versions follow Semantic Versioning. Releases are tagged and published as
 [ADR-0016](docs/decisions/project-template/0016-releases-are-tagged-and-published-when-their-pull-request-merges.md)
-records. Packages reach nuget.org from a release tag whose commit the default branch holds, through the `nuget`
-environment, which takes release tags only and waits for no approval. [SECURITY.md](SECURITY.md) says how to verify a
-package.
+records. Packages reach nuget.org from a release tag whose commit the default branch or a protected release line, a
+branch whose rulesets require a pull request and refuse force pushes and deletion, holds
+([ADR-0074](docs/decisions/project-template/0074-images-publish-from-protected-release-lines-and-only-where-releases-publish-and-their-check-caches-layers.md)),
+through the `nuget` environment, which takes release tags only and waits for no approval. [SECURITY.md](SECURITY.md)
+says how to verify a package.
 
 ## Continuity
 
