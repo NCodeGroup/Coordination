@@ -1,3 +1,6 @@
+# Copyright © NCode Group
+# SPDX-License-Identifier: Apache-2.0
+
 <#
 .SYNOPSIS
     Sets up the shell for this repository's gate: the RESP and PostgreSQL tests run against servers in Docker.
