@@ -179,7 +179,7 @@ public sealed class ValkeyLeaseContractTests : LeaseContractTests
 
 The quickest way to start is the dev container: open the repository in a GitHub Codespace, or in VS Code with the Dev Containers extension, and [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) installs PowerShell 7 and the project's tools and packages, so the commands below run as they are. [CONTRIBUTING.md](CONTRIBUTING.md) says what to install without it.
 
-Run from the repository root in PowerShell 7:
+Run from the repository root in PowerShell 7.6 or later:
 
 | Task | Command |
 |---|---|
