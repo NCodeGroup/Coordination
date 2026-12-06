@@ -33,7 +33,8 @@ Run from the repository root in PowerShell 7.6 or later.
 - Test: `dotnet test`
 - Definition of Done: `./build/dod.ps1` (the full gate CI runs) or `./build/dod.ps1 -Fast` (Debug, no pack), and `dotnet csharpier format .` fixes its Format stage; it ends with `Definition of Done: PASSED`. Dot-source `./build/env.ps1`, the Landing section's prelude, first, with Docker running: the Coverage stage needs the RESP and PostgreSQL suites to run against servers in Docker, as CI runs them. Record a public API change with `./build/Update-PublicApi.ps1`
 - License check, which CI runs in `.github/workflows/originality.yml` and `./build/dod.ps1` does not: `./build/Test-Licenses.ps1` after adding or changing a package
-- Markdown links, which CI's `Markdown checks` job runs in `.github/workflows/ci.yml` and `./build/dod.ps1` runs in its Markdown stage when Node.js is on `PATH`: `node .template/check-markdown.mjs` after changing a Markdown file
+- Markdown links, which CI's `Markdown checks` job runs in `.github/workflows/ci.yml` and `./build/dod.ps1` runs in its
+  Markdown stage when Node.js is on `PATH`: `node .template/check-markdown.mjs` after changing a Markdown file
 - Benchmark, on demand and never in the gate, with Docker running: `dotnet run -c Release --project benchmarks/NCode.Coordination.Resp.Benchmarks` or `benchmarks/NCode.Coordination.PostgreSql.Benchmarks`; `docs/benchmarks/resp.md` and `docs/benchmarks/postgresql.md` record a run ([ADR-1044](docs/decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md))
 
 ## Landing
