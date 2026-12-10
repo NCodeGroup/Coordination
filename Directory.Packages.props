@@ -21,14 +21,14 @@
   <!-- Test projects: xunit.v3.mtp-off with xunit.runner.visualstudio and Microsoft.NET.Test.Sdk, the template's way to run xUnit v3 under the VSTest-mode dotnet test that build/dod.ps1 runs, which refuses a project on Microsoft.Testing.Platform (.github/instructions/csharp-tests.instructions.md). -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
-    <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
   </ItemGroup>
 
   <!-- The conformance kit (NCode.Coordination.Testing): xUnit.net v3's extensibility core and assertions, which a library of tests references instead of xunit.v3. -->
   <ItemGroup>
-    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.3" />
-    <PackageVersion Include="xunit.v3.assert" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.4" />
+    <PackageVersion Include="xunit.v3.assert" Version="4.0.4" />
   </ItemGroup>
 
   <!-- The composition (NCode.Coordination): the Microsoft.Extensions abstractions only. -->
@@ -57,7 +57,7 @@
 
   <!-- The RESP provider (NCode.Coordination.Resp): StackExchange.Redis, its only client (ADR-1022). -->
   <ItemGroup>
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
   </ItemGroup>
 
   <!-- The RESP provider's tests: Testcontainers, which starts the Valkey and Garnet servers they run against. -->
