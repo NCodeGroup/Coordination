@@ -2,7 +2,15 @@
   <!-- Central package management: versions live here, PackageReference items carry no Version. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
+
+  <!-- GHSA-jhxf-6qff-p2jg (CVE-2026-128145): System.Text.Json 11.0.0 reaches the test and benchmark projects through
+       Microsoft.Extensions.Hosting 11.0.0. The pin takes the patched 11.0.1; remove it, and the transitive pinning
+       above, once Microsoft.Extensions.Hosting depends on 11.0.1 or later. -->
+  <ItemGroup>
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
+  </ItemGroup>
 
   <!-- Analyzers every project references: the banned APIs in build/BannedSymbols.txt. -->
   <ItemGroup>
