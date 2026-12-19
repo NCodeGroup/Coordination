@@ -6,3 +6,67 @@
 
 The etcd provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over etcd 3.5 or
 later, through requests of its own to etcd's JSON gateway.
+
+## Adding it
+
+```csharp
+services.AddCoordination(coordination => coordination
+    .AddEtcdProvider(etcd =>
+    {
+        etcd.Endpoints.Add(new Uri("https://etcd-0.internal:2379"));
+        etcd.Endpoints.Add(new Uri("https://etcd-1.internal:2379"));
+        etcd.UserName = "coordinator";
+        etcd.Password = "...";
+    })
+    .Bind(new ProviderBinding(EtcdCoordinationBuilderExtensions.ProviderName)));
+```
+
+Requests go to one of `Endpoints` until it fails as unavailable, then to the next. The provider needs no client
+library: it builds and disposes an `HttpClient`, or uses the host's from the `HttpClient` factory and never disposes
+it; that client's `Timeout` must be infinite. An endpoint uses `https` unless it is `localhost`, an address in
+127.0.0.0/8 or `::1`, or the host's start fails as `unsupported`; `AllowUnencryptedConnections` allows plain http.
+See
+[ADR-1054](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md).
+
+With `UserName` and `Password`, the provider authenticates and sends etcd's token, and never puts the password or the
+token in a URL, a log or a message. `RequestTimeout`, 10 seconds by default, bounds each request. A request whose keys
+and values exceed `MaxRequestBytes`, 1,572,864 by default as etcd's `--max-request-bytes` is, fails as
+`limit-exceeded` without being sent; raise both together.
+
+## Profiles
+
+`Profile` is `EtcdProfiles.Cluster` by default. Both profiles declare `durability.durable`.
+
+- **Cluster** (`etcd-cluster`) declares `consistency.linearizable-across-failover`, for three or more voting members.
+- **SingleMember** (`etcd-single-member`) declares `consistency.linearizable-until-failover`, for one member.
+
+When the host starts, the provider fails the start on a release below 3.5, a member with errors or no leader, fewer
+voting members than the profile needs, refused credentials, or a server where it can't write under its prefix or
+grant a lease.
+
+## The role
+
+The user needs a role with `READWRITE` on the keys under `KeyPrefix`, `ncode-coordination/` by default:
+
+```shell
+etcdctl role add coordinator
+etcdctl role grant-permission coordinator readwrite ncode-coordination/ --prefix=true
+etcdctl user grant-role coordinator coordinator
+```
+
+## Keyspaces
+
+A key is the prefix, the keyspace's cluster and segments, a tag such as `_r` for records, and the key's segments,
+each ending in `/`, so the keys under a prefix form one range. A text segment is `t` and its UTF-8 bytes, letters,
+digits, `-`, `.` and `_` as themselves and other bytes as `~` and two hex digits, or past 64 characters `h` and a
+digest; a number is `n` and its decimal; a UUID is `u` and its 32 hex digits.
+
+## Primitives
+
+None yet: each arrives with its story under [#35](https://github.com/NCodeGroup/Coordination/issues/35), and until
+then the provider declares it unsupported. A time to live is an etcd lease of whole seconds, at least 2. Turn on
+etcd's auto-compaction: an uncompacted history fills etcd's space quota.
+
+## Logging
+
+The provider's event ids are 5000 to 5999; it runs no background work yet, so it logs nothing.
