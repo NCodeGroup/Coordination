@@ -1,0 +1,253 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Diagnostics;
+using System.Text;
+using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Tests.Servers;
+using NCode.Coordination.Etcd.Wire;
+
+namespace NCode.Coordination.Etcd.Tests.Leases;
+
+public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
+{
+    private const string KeyPrefix = "ncode-coordination/";
+
+    private static EtcdCredentials User { get; } = new(EtcdCluster.UserName, EtcdCluster.Password);
+
+    private List<IDisposable> Disposables { get; } = [];
+
+    public void Dispose()
+    {
+        foreach (var disposable in Disposables)
+        {
+            disposable.Dispose();
+        }
+    }
+
+    private static byte[] NewKey()
+    {
+        var id = Guid.NewGuid().ToString("N");
+
+        return Encoding.UTF8.GetBytes($"{KeyPrefix}lease/{id}/");
+    }
+
+    private (EtcdServer Server, EtcdLeases Leases) Create(string release)
+    {
+        var settings = new EtcdSettings(servers.Single(release).Endpoints, KeyPrefix);
+        var transport = EtcdTransport.Create();
+        var server = new EtcdServer(transport, settings, User);
+        Disposables.Add(server);
+        Disposables.Add(transport);
+
+        return (server, new EtcdLeases(server, TimeProvider.System));
+    }
+
+    private static Func<long, CancellationToken, ValueTask<long>> PutWith(
+        EtcdServer server,
+        byte[] key
+    ) =>
+        async (id, cancellationToken) =>
+        {
+            var put = new EtcdPutRequest
+            {
+                Key = key,
+                Value = [1],
+                Lease = id,
+            };
+            await server.PutAsync(put, cancellationToken);
+
+            return id;
+        };
+
+    private static async Task<bool> ExistsAsync(EtcdServer server, byte[] key)
+    {
+        var range = new EtcdRangeRequest { Key = key };
+        var response = await server.RangeAsync(range, TestContext.Current.CancellationToken);
+
+        return response.Kvs is { Length: > 0 };
+    }
+
+    #region GrantAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task GrantAsync_ForOneSecondOfTerm_GrantsTwoSeconds(string release)
+    {
+        var (_, leases) = Create(release);
+        var seconds = EtcdLeaseTerm.ToSeconds(TimeSpan.FromSeconds(1));
+
+        var lease = await leases.GrantAsync(seconds, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, lease.GrantedSeconds);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task GrantAsync_ForMoreSecondsThanEtcdAllows_IsLimitExceeded(string release)
+    {
+        var (_, leases) = Create(release);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            leases.GrantAsync(9_000_000_001, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    #endregion
+
+    #region KeepAliveAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Lease_GrantedKeptAliveAndRevoked_EndsAsEtcdSaysIt(string release)
+    {
+        var (_, leases) = Create(release);
+        var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
+
+        var renewed = await leases.KeepAliveAsync(lease.Id, TestContext.Current.CancellationToken);
+        var live = await leases.TimeToLiveAsync(lease.Id, TestContext.Current.CancellationToken);
+        var revoked = await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
+        var keptAfter = await leases.KeepAliveAsync(
+            lease.Id,
+            TestContext.Current.CancellationToken
+        );
+        var liveAfter = await leases.TimeToLiveAsync(
+            lease.Id,
+            TestContext.Current.CancellationToken
+        );
+        var revokedAgain = await leases.RevokeAsync(
+            lease.Id,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(30, renewed);
+        Assert.NotNull(live);
+        Assert.InRange(live.Value, 1, 30);
+        Assert.True(revoked);
+        Assert.Null(keptAfter);
+        Assert.Null(liveAfter);
+        Assert.False(revokedAgain);
+    }
+
+    #endregion
+
+    #region AttachAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachAsync_ForTwoSeconds_KeepsTheKeyForTwoSecondsAndNoMore(string release)
+    {
+        var (server, leases) = Create(release);
+        var key = NewKey();
+        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(2));
+
+        await leases.AttachAsync(
+            timeToLive,
+            PutWith(server, key),
+            TestContext.Current.CancellationToken
+        );
+        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        var presentAfterOneSecond = await ExistsAsync(server, key);
+        var elapsed = Stopwatch.StartNew();
+        while (await ExistsAsync(server, key))
+        {
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(15), "The key did not expire.");
+            await Task.Delay(100, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(presentAfterOneSecond);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachAsync_ForTwoWritesOfSixteenSeconds_SharesOneLease(string release)
+    {
+        var (server, leases) = Create(release);
+        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(16));
+
+        var first = await leases.AttachAsync(
+            timeToLive,
+            PutWith(server, NewKey()),
+            TestContext.Current.CancellationToken
+        );
+        var second = await leases.AttachAsync(
+            timeToLive,
+            PutWith(server, NewKey()),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(first, second);
+        Assert.Equal(1, leases.Pool.Count);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachAsync_AfterThePooledLeaseWasRevoked_WritesWithAnotherLease(
+        string release
+    )
+    {
+        var (server, leases) = Create(release);
+        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(16));
+        var first = await leases.AttachAsync(
+            timeToLive,
+            PutWith(server, NewKey()),
+            TestContext.Current.CancellationToken
+        );
+        var revoked = await leases.RevokeAsync(first, TestContext.Current.CancellationToken);
+
+        var second = await leases.AttachAsync(
+            timeToLive,
+            PutWith(server, NewKey()),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(revoked);
+        Assert.NotEqual(first, second);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachAsync_WhenTheLeaseAlwaysEnds_RunsTheWriteTwiceAndIsUnavailable(
+        string release
+    )
+    {
+        var (_, leases) = Create(release);
+        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(16));
+        var runs = 0;
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            leases
+                .AttachAsync<long>(
+                    timeToLive,
+                    (_, _) =>
+                    {
+                        runs++;
+                        return ValueTask.FromException<long>(
+                            new EtcdLeaseNotFoundException("The lease is gone.")
+                        );
+                    },
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal(2, runs);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(EtcdLeases.LeaseEndedMessage, exception.Message);
+        Assert.IsType<EtcdLeaseNotFoundException>(exception.InnerException);
+    }
+
+    #endregion
+}
