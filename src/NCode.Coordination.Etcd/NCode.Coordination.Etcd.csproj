@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NCode.Coordination.Etcd</RootNamespace>
+    <Description>The etcd provider of NCode.Coordination: coordination over etcd 3.5 or later through requests of its own to etcd's JSON gateway, with a profile per deployment that the startup probe checks against the server.</Description>
+    <PackageTags>coordination;distributed;cluster;etcd</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NCode.Coordination.Abstractions/NCode.Coordination.Abstractions.csproj" />
+  </ItemGroup>
+</Project>
