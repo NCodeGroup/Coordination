@@ -1,0 +1,224 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Immutable;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
+using DotNet.Testcontainers.Networks;
+
+namespace NCode.Coordination.Etcd.Tests.Servers;
+
+/// <summary>
+/// The etcd members of one test cluster in Docker, on a network of their own.
+/// </summary>
+/// <param name="network">The network that the members share.</param>
+/// <param name="members">The started members, <c>m0</c>, <c>m1</c> and so on.</param>
+internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> members)
+    : IAsyncDisposable
+{
+    /// <summary>
+    /// The name of the user that the tests authenticate as, on a member started with authentication.
+    /// </summary>
+    public const string UserName = "coordinator";
+
+    /// <summary>
+    /// The password of <see cref="UserName"/>.
+    /// </summary>
+    public const string Password = "coordinator-password";
+
+    /// <summary>
+    /// The password of the <c>root</c> user, which authentication needs.
+    /// </summary>
+    private const string RootPassword = "root-password";
+
+    /// <summary>
+    /// The port on which a member serves clients inside its container.
+    /// </summary>
+    private const ushort ClientPort = 2379;
+
+    /// <summary>
+    /// The port on which a member serves its peers inside its container.
+    /// </summary>
+    private const ushort PeerPort = 2380;
+
+    /// <summary>
+    /// Starts the members of a cluster, and turns authentication on when asked to.
+    /// </summary>
+    /// <param name="image">The image of each member.</param>
+    /// <param name="memberCount">The number of members.</param>
+    /// <param name="authentication">Whether to create <see cref="UserName"/> and turn authentication on.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>The started cluster.</returns>
+    public static async ValueTask<EtcdCluster> StartAsync(
+        string image,
+        int memberCount,
+        bool authentication,
+        CancellationToken cancellationToken
+    )
+    {
+        var token = "etcd-" + Guid.NewGuid().ToString("N");
+        var network = new NetworkBuilder().WithName(token).Build();
+        var names = Enumerable.Range(0, memberCount).Select(index => $"m{index}").ToArray();
+        var initial = string.Join(',', names.Select(name => $"{name}=http://{name}:{PeerPort}"));
+        var containers = names
+            .Select(name => CreateMember(image, network, name, initial, token))
+            .ToImmutableArray();
+
+        try
+        {
+            await network.CreateAsync(cancellationToken);
+            await Task.WhenAll(
+                containers.Select(container => container.StartAsync(cancellationToken))
+            );
+
+            var cluster = new EtcdCluster(network, containers);
+            if (authentication)
+            {
+                await cluster.EnableAuthenticationAsync(cancellationToken);
+            }
+
+            return cluster;
+        }
+        catch
+        {
+            foreach (var container in containers)
+            {
+                await container.DisposeAsync();
+            }
+
+            await network.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Creates one member, not yet started.
+    /// </summary>
+    /// <param name="image">The image of the member.</param>
+    /// <param name="network">The network that the members share.</param>
+    /// <param name="name">The name and network alias of the member.</param>
+    /// <param name="initial">The <c>--initial-cluster</c> value, which names every member.</param>
+    /// <param name="token">The <c>--initial-cluster-token</c> value.</param>
+    /// <returns>The container of the member.</returns>
+    private static IContainer CreateMember(
+        string image,
+        INetwork network,
+        string name,
+        string initial,
+        string token
+    ) =>
+        new ContainerBuilder(image)
+            .WithNetwork(network)
+            .WithNetworkAliases(name)
+            .WithPortBinding(ClientPort, assignRandomHostPort: true)
+            .WithCommand(
+                "/usr/local/bin/etcd",
+                "--name",
+                name,
+                "--data-dir",
+                "/var/lib/etcd",
+                "--listen-client-urls",
+                $"http://0.0.0.0:{ClientPort}",
+                "--advertise-client-urls",
+                $"http://{name}:{ClientPort}",
+                "--listen-peer-urls",
+                $"http://0.0.0.0:{PeerPort}",
+                "--initial-advertise-peer-urls",
+                $"http://{name}:{PeerPort}",
+                "--initial-cluster",
+                initial,
+                "--initial-cluster-token",
+                token,
+                "--initial-cluster-state",
+                "new"
+            )
+            .WithWaitStrategy(
+                Wait.ForUnixContainer()
+                    .UntilHttpRequestIsSucceeded(request =>
+                        request.ForPort(ClientPort).ForPath("/health")
+                    )
+            )
+            .Build();
+
+    /// <summary>
+    /// Gets the started members.
+    /// </summary>
+    public ImmutableArray<IContainer> Members { get; } = members;
+
+    /// <summary>
+    /// Gets the client endpoint of each member, on the host.
+    /// </summary>
+    public ImmutableArray<Uri> Endpoints { get; } =
+    [
+        .. members.Select(member => new Uri(
+            $"http://127.0.0.1:{member.GetMappedPublicPort(ClientPort)}/"
+        )),
+    ];
+
+    /// <summary>
+    /// Pauses a member, so that it answers nothing until <see cref="UnpauseAsync"/>.
+    /// </summary>
+    /// <param name="index">The index of the member.</param>
+    /// <param name="cancellationToken">The token that cancels the pause.</param>
+    /// <returns>A task that completes when the member is paused.</returns>
+    public Task PauseAsync(int index, CancellationToken cancellationToken) =>
+        Members[index].PauseAsync(cancellationToken);
+
+    /// <summary>
+    /// Resumes a member that <see cref="PauseAsync"/> paused.
+    /// </summary>
+    /// <param name="index">The index of the member.</param>
+    /// <param name="cancellationToken">The token that cancels the resume.</param>
+    /// <returns>A task that completes when the member runs again.</returns>
+    public Task UnpauseAsync(int index, CancellationToken cancellationToken) =>
+        Members[index].UnpauseAsync(cancellationToken);
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var member in Members)
+        {
+            await member.DisposeAsync();
+        }
+
+        await network.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Creates <c>root</c> and <see cref="UserName"/>, lets the user read and write the keys of the provider, and
+    /// turns authentication on.
+    /// </summary>
+    /// <param name="cancellationToken">The token that cancels the commands.</param>
+    /// <returns>A task that completes when authentication is on.</returns>
+    private async ValueTask EnableAuthenticationAsync(CancellationToken cancellationToken)
+    {
+        string[][] commands =
+        [
+            ["user", "add", "root", $"--new-user-password={RootPassword}"],
+            ["user", "grant-role", "root", "root"],
+            ["role", "add", UserName],
+            [
+                "role",
+                "grant-permission",
+                UserName,
+                "readwrite",
+                "ncode-coordination/",
+                "--prefix=true",
+            ],
+            ["user", "add", UserName, $"--new-user-password={Password}"],
+            ["user", "grant-role", UserName, UserName],
+            ["auth", "enable"],
+        ];
+
+        foreach (var command in commands)
+        {
+            var result = await Members[0].ExecAsync(["etcdctl", .. command], cancellationToken);
+            if (result.ExitCode != 0)
+            {
+                throw new InvalidOperationException(
+                    $"etcdctl {string.Join(' ', command)} failed with exit code {result.ExitCode}: {result.Stderr}"
+                );
+            }
+        }
+    }
+}
