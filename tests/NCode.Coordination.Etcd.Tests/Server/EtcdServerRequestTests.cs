@@ -1,0 +1,277 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Immutable;
+using System.Text;
+using NCode.Coordination.Etcd.Keys;
+using NCode.Coordination.Etcd.Tests.Servers;
+using NCode.Coordination.Etcd.Wire;
+
+namespace NCode.Coordination.Etcd.Server.Tests;
+
+public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
+{
+    private const string KeyPrefix = "ncode-coordination/";
+
+    private static Uri ClosedEndpoint { get; } = new("http://127.0.0.1:1/");
+
+    private static EtcdCredentials User { get; } = new(EtcdCluster.UserName, EtcdCluster.Password);
+
+    private List<IDisposable> Disposables { get; } = [];
+
+    public void Dispose()
+    {
+        foreach (var disposable in Disposables)
+        {
+            disposable.Dispose();
+        }
+    }
+
+    private static byte[] NewKey()
+    {
+        var id = Guid.NewGuid().ToString("N");
+
+        return Encoding.UTF8.GetBytes($"{KeyPrefix}test/{id}/");
+    }
+
+    private EtcdServer CreateServer(
+        ImmutableArray<Uri> endpoints,
+        EtcdCredentials? credentials,
+        int maxRequestBytes = EtcdSettings.DefaultMaxRequestBytes
+    )
+    {
+        var settings = new EtcdSettings(endpoints, KeyPrefix) { MaxRequestBytes = maxRequestBytes };
+        var transport = EtcdTransport.Create();
+        var server = new EtcdServer(transport, settings, credentials);
+        Disposables.Add(server);
+        Disposables.Add(transport);
+
+        return server;
+    }
+
+    #region Single Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Single_PutRangeAndDeleteRange_RoundTrip(string release)
+    {
+        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var key = NewKey();
+        var rangeEnd = EtcdKeys.RangeEnd(key);
+        byte[] value = [1, 2];
+        var put = new EtcdPutRequest { Key = key, Value = value };
+        var range = new EtcdRangeRequest { Key = key, RangeEnd = rangeEnd };
+        var delete = new EtcdDeleteRangeRequest { Key = key, PrevKv = true };
+
+        var putResponse = await server.PutAsync(put, TestContext.Current.CancellationToken);
+        var rangeResponse = await server.RangeAsync(range, TestContext.Current.CancellationToken);
+        var deleteResponse = await server.DeleteRangeAsync(
+            delete,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.NotNull(putResponse.Header);
+        Assert.NotNull(rangeResponse.Kvs);
+        var stored = Assert.Single(rangeResponse.Kvs);
+        Assert.Equal(value, stored.Value);
+        Assert.Equal(putResponse.Header.Revision, stored.CreateRevision);
+        Assert.Equal(1, deleteResponse.Deleted);
+        Assert.NotNull(deleteResponse.PrevKvs);
+        var previous = Assert.Single(deleteResponse.PrevKvs);
+        Assert.Equal(value, previous.Value);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Single_PutOutsideThePermittedPrefix_IsAccessDeniedAndKnown(string release)
+    {
+        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var put = new EtcdPutRequest { Key = "outside/"u8.ToArray(), Value = [1] };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(put, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Single_PutWithALeaseThatDoesNotExist_ThrowsLeaseNotFound(string release)
+    {
+        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var put = new EtcdPutRequest
+        {
+            Key = NewKey(),
+            Value = [1],
+            Lease = 0x7FFF_0000_0000_0001,
+        };
+
+        await Assert.ThrowsAsync<EtcdLeaseNotFoundException>(() =>
+            server.PutAsync(put, TestContext.Current.CancellationToken).AsTask()
+        );
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Single_PutWithAStaleToken_RenewsItAndWorks(string release)
+    {
+        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
+        server.UseToken("stale.1");
+
+        var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(response.Header);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Single_PutWithoutAUser_IsLimitExceededAndKnown(string release)
+    {
+        var server = CreateServer(servers.Single(release).Endpoints, null);
+        var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(put, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Single_AuthenticateWithAWrongPassword_IsAccessDenied(string release)
+    {
+        const string password = "wrong-password";
+        var credentials = new EtcdCredentials(EtcdCluster.UserName, password);
+        var server = CreateServer(servers.Single(release).Endpoints, credentials);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.StartsWith(EtcdServer.AuthenticationRefusedPrefix, exception.Message);
+        Assert.DoesNotContain(password, exception.Message);
+    }
+
+    #endregion
+
+    #region Cluster Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Cluster_PutAfterAClosedEndpoint_FailsOnceAndThenWorks(string release)
+    {
+        ImmutableArray<Uri> endpoints = [ClosedEndpoint, .. servers.Cluster(release).Endpoints];
+        var server = CreateServer(endpoints, null);
+        var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(put, TestContext.Current.CancellationToken).AsTask()
+        );
+        var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.NotNull(response.Header);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Cluster_TxnComparingCreateRevision_SucceedsOnceAndThenFails(string release)
+    {
+        var server = CreateServer(servers.Cluster(release).Endpoints, null);
+        var key = NewKey();
+        var compare = new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Equal,
+            Target = EtcdCompare.Targets.Create,
+            Key = key,
+            CreateRevision = 0,
+        };
+        var put = new EtcdRequestOp
+        {
+            RequestPut = new EtcdPutRequest { Key = key, Value = [1] },
+        };
+        var read = new EtcdRequestOp { RequestRange = new EtcdRangeRequest { Key = key } };
+        var txn = new EtcdTxnRequest
+        {
+            Compare = [compare],
+            Success = [put],
+            Failure = [read],
+        };
+
+        var first = await server.TxnAsync(txn, TestContext.Current.CancellationToken);
+        var second = await server.TxnAsync(txn, TestContext.Current.CancellationToken);
+
+        Assert.True(first.Succeeded);
+        Assert.NotNull(first.Header);
+        Assert.False(second.Succeeded);
+        Assert.NotNull(second.Responses);
+        var response = Assert.Single(second.Responses);
+        Assert.NotNull(response.ResponseRange);
+        Assert.NotNull(response.ResponseRange.Kvs);
+        var stored = Assert.Single(response.ResponseRange.Kvs);
+        Assert.Equal(first.Header.Revision, stored.CreateRevision);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Cluster_TxnWith129Ranges_IsLimitExceededAndKnown(string release)
+    {
+        var server = CreateServer(servers.Cluster(release).Endpoints, null);
+        var read = new EtcdRequestOp { RequestRange = new EtcdRangeRequest { Key = NewKey() } };
+        EtcdRequestOp[] reads = [.. Enumerable.Repeat(read, 129)];
+        var txn = new EtcdTxnRequest { Success = reads };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TxnAsync(txn, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Cluster_TxnOfFourMebibytes_IsUnavailableAndKnown(string release)
+    {
+        const int maxRequestBytes = 10 << 20;
+        var server = CreateServer(servers.Cluster(release).Endpoints, null, maxRequestBytes);
+        var id = Guid.NewGuid().ToString("N");
+        var prefix = $"{KeyPrefix}test/{id}/";
+        var value = new byte[65_536];
+        var writes = new EtcdRequestOp[64];
+        for (var index = 0; index < writes.Length; index++)
+        {
+            var key = Encoding.UTF8.GetBytes($"{prefix}{index}");
+            var put = new EtcdPutRequest { Key = key, Value = value };
+            writes[index] = new EtcdRequestOp { RequestPut = put };
+        }
+        var txn = new EtcdTxnRequest { Success = writes };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TxnAsync(txn, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    #endregion
+}
