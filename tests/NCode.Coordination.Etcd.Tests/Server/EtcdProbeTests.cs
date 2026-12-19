@@ -1,0 +1,328 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Collections.Immutable;
+using NCode.Coordination.Etcd.Keys;
+using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Tests.Servers;
+using NCode.Coordination.Etcd.Wire;
+
+namespace NCode.Coordination.Etcd.Server.Tests;
+
+public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
+{
+    private const string KeyPrefix = "ncode-coordination/";
+
+    private static EtcdCredentials User { get; } = new(EtcdCluster.UserName, EtcdCluster.Password);
+
+    private List<IDisposable> Disposables { get; } = [];
+
+    public void Dispose()
+    {
+        foreach (var disposable in Disposables)
+        {
+            disposable.Dispose();
+        }
+    }
+
+    private static EtcdStatusResponse Status(
+        string version = "3.7.4",
+        ulong leader = 1,
+        string[]? errors = null
+    ) =>
+        new()
+        {
+            Version = version,
+            Leader = leader,
+            Errors = errors,
+        };
+
+    private static EtcdMemberListResponse Members(params bool[] learners) =>
+        new()
+        {
+            Members =
+            [
+                .. learners.Select(
+                    (isLearner, index) =>
+                        new EtcdMember { Id = (ulong)index + 1, IsLearner = isLearner }
+                ),
+            ],
+        };
+
+    private (EtcdServer Server, EtcdProbe Probe) CreateProbe(
+        ImmutableArray<Uri> endpoints,
+        EtcdProfile profile,
+        EtcdCredentials? credentials,
+        EtcdTransport? transport = null,
+        TimeSpan? requestTimeout = null
+    )
+    {
+        var settings = new EtcdSettings(endpoints, KeyPrefix)
+        {
+            RequestTimeout = requestTimeout ?? EtcdSettings.DefaultRequestTimeout,
+        };
+        var owned = transport ?? EtcdTransport.Create();
+        var server = new EtcdServer(owned, settings, credentials);
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var keys = new EtcdKeys(KeyPrefix);
+        var probe = new EtcdProbe(server, leases, keys, profile, owned, credentials is not null);
+        Disposables.Add(server);
+        Disposables.Add(owned);
+
+        return (server, probe);
+    }
+
+    #region RunAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RunAsync_OnTheClusterWithoutAUser_PassesAndLeavesNoProbeKey(string release)
+    {
+        var endpoints = servers.Cluster(release).Endpoints;
+        var (server, probe) = CreateProbe(endpoints, EtcdProfiles.Cluster, null);
+        var start = "ncode-coordination/_probe/"u8.ToArray();
+        var end = EtcdKeys.RangeEnd(start);
+        var range = new EtcdRangeRequest
+        {
+            Key = start,
+            RangeEnd = end,
+            CountOnly = true,
+        };
+
+        await probe.RunAsync(TestContext.Current.CancellationToken);
+        var response = await server.RangeAsync(range, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, response.Count);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RunAsync_OnTheSingleMemberWithItsUserAndTheSingleMemberProfile_Passes(
+        string release
+    )
+    {
+        var endpoints = servers.Single(release).Endpoints;
+        var (_, probe) = CreateProbe(endpoints, EtcdProfiles.SingleMember, User);
+
+        await probe.RunAsync(TestContext.Current.CancellationToken);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RunAsync_OnTheSingleMemberWithTheClusterProfile_IsUnsupported(string release)
+    {
+        var endpoints = servers.Single(release).Endpoints;
+        var (_, probe) = CreateProbe(endpoints, EtcdProfiles.Cluster, User);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            probe.RunAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RunAsync_WithAWrongPassword_IsAccessDenied(string release)
+    {
+        var endpoints = servers.Single(release).Endpoints;
+        var credentials = new EtcdCredentials(EtcdCluster.UserName, "not-the-password");
+        var (_, probe) = CreateProbe(endpoints, EtcdProfiles.SingleMember, credentials);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            probe.RunAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RunAsync_OnTheSingleMemberWithoutAUser_IsAccessDeniedWithTheHint(
+        string release
+    )
+    {
+        var endpoints = servers.Single(release).Endpoints;
+        var (_, probe) = CreateProbe(endpoints, EtcdProfiles.SingleMember, null);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            probe.RunAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(EtcdProbe.UserRequiredMessage, exception.Message);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RunAsync_WhenTwoMembersArePaused_IsUnsupportedOrUnavailable(string release)
+    {
+        await using var cluster = await EtcdCluster.StartAsync(
+            EtcdImages.Of(release),
+            3,
+            authentication: false,
+            TestContext.Current.CancellationToken
+        );
+        ImmutableArray<Uri> endpoints = [cluster.Endpoints[0]];
+        var (_, probe) = CreateProbe(
+            endpoints,
+            EtcdProfiles.Cluster,
+            null,
+            requestTimeout: TimeSpan.FromSeconds(3)
+        );
+        await cluster.PauseAsync(1, TestContext.Current.CancellationToken);
+        await cluster.PauseAsync(2, TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            probe.RunAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        var isExpected =
+            exception.Code == CoordinationErrorCodes.Unsupported
+            || exception.Code == CoordinationErrorCodes.Unavailable;
+        Assert.True(isExpected, exception.Code);
+    }
+
+    [Fact]
+    public async Task RunAsync_WithAHostClientThatHasATimeout_IsUnsupported()
+    {
+        using var client = new HttpClient();
+        var transport = EtcdTransport.FromHostClient(client);
+        ImmutableArray<Uri> endpoints = [new Uri("http://127.0.0.1:1/")];
+        var (_, probe) = CreateProbe(endpoints, EtcdProfiles.Cluster, null, transport);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            probe.RunAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(EtcdProbe.ClientTimeoutMessage, exception.Message);
+    }
+
+    #endregion
+
+    #region IsSupportedVersion Tests
+
+    [Theory]
+    [InlineData("3.5.0", true)]
+    [InlineData("3.7.4", true)]
+    [InlineData("3.6.0-rc.1", true)]
+    [InlineData("4.0.0", true)]
+    [InlineData("3.4.30", false)]
+    [InlineData("3.5", false)]
+    [InlineData("v3.7.4", false)]
+    [InlineData(null, false)]
+    public void IsSupportedVersion_ForAVersion_SaysWhetherItIsAtLeastThreeFiveZero(
+        string? version,
+        bool expected
+    )
+    {
+        var supported = EtcdProbe.IsSupportedVersion(version);
+
+        Assert.Equal(expected, supported);
+    }
+
+    #endregion
+
+    #region CheckStatus Tests
+
+    [Fact]
+    public void CheckStatus_ForAHealthyMember_Passes()
+    {
+        EtcdProbe.CheckStatus(Status());
+    }
+
+    [Fact]
+    public void CheckStatus_ForAnOldRelease_IsUnsupportedAndNamesIt()
+    {
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdProbe.CheckStatus(Status(version: "3.4.30"))
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(
+            "The etcd member runs release '3.4.30', and the provider needs etcd 3.5.0 or later.",
+            exception.Message
+        );
+    }
+
+    [Fact]
+    public void CheckStatus_ForAMemberWithErrors_IsUnsupportedAndListsThem()
+    {
+        var status = Status(errors: ["no space", "corrupt"]);
+
+        var exception = Assert.Throws<CoordinationException>(() => EtcdProbe.CheckStatus(status));
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal("The etcd member reports errors: no space; corrupt", exception.Message);
+    }
+
+    [Fact]
+    public void CheckStatus_ForAMemberWithoutALeader_IsUnsupported()
+    {
+        var status = Status(leader: 0);
+
+        var exception = Assert.Throws<CoordinationException>(() => EtcdProbe.CheckStatus(status));
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal("The etcd member knows no leader.", exception.Message);
+    }
+
+    #endregion
+
+    #region CheckMembers Tests
+
+    [Fact]
+    public void CheckMembers_ForThreeVotersAndTheClusterProfile_Passes()
+    {
+        var members = Members(false, false, false);
+
+        EtcdProbe.CheckMembers(members, EtcdProfiles.Cluster);
+    }
+
+    [Fact]
+    public void CheckMembers_ForTwoVoters_IsUnsupportedWithTheCount()
+    {
+        var members = Members(false, false);
+
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdProbe.CheckMembers(members, EtcdProfiles.Cluster)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(
+            "The etcd cluster has 2 voting members, and the profile 'etcd-cluster' needs 3 or more.",
+            exception.Message
+        );
+    }
+
+    [Fact]
+    public void CheckMembers_ForTwoVotersAndALearner_IsUnsupportedWithTheCount()
+    {
+        var members = Members(false, false, true);
+
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdProbe.CheckMembers(members, EtcdProfiles.Cluster)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal(
+            "The etcd cluster has 2 voting members, and the profile 'etcd-cluster' needs 3 or more.",
+            exception.Message
+        );
+    }
+
+    #endregion
+}
