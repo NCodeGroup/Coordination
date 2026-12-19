@@ -1,0 +1,201 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Text.Json;
+
+namespace NCode.Coordination.Etcd.Wire.Tests;
+
+public sealed class EtcdJsonContextTests
+{
+    #region Read Tests
+
+    [Fact]
+    public void Read_RangeBodyWithSpaces_ReadsEveryValue()
+    {
+        const string json =
+            "{\"header\":{\"cluster_id\":\"1\", \"member_id\":\"10276657743932975437\", \"revision\":\"9\", \"raft_term\":\"2\"}, "
+            + "\"kvs\":[{\"key\":\"YS8=\", \"create_revision\":\"3\", \"mod_revision\":\"4\", \"version\":\"2\", "
+            + "\"value\":\"AQI=\", \"lease\":\"5\"}], \"count\":\"1\"}";
+
+        var response = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdRangeResponse);
+
+        Assert.NotNull(response);
+        Assert.NotNull(response.Header);
+        Assert.Equal(10276657743932975437UL, response.Header.MemberId);
+        Assert.Equal(9L, response.Header.Revision);
+        Assert.Equal(2UL, response.Header.RaftTerm);
+        Assert.Equal(1L, response.Count);
+        Assert.False(response.More);
+        var kv = Assert.Single(response.Kvs!);
+        Assert.Equal("a/"u8.ToArray(), kv.Key);
+        Assert.Equal(new byte[] { 1, 2 }, kv.Value);
+        Assert.Equal(3L, kv.CreateRevision);
+        Assert.Equal(4L, kv.ModRevision);
+        Assert.Equal(2L, kv.Version);
+        Assert.Equal(5L, kv.Lease);
+    }
+
+    [Fact]
+    public void Read_ErrorBody_ReadsCodeAndMessage()
+    {
+        const string json =
+            "{\"error\":\"etcdserver: user name is empty\",\"code\":5,\"message\":\"not found\"}";
+
+        var response = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdErrorResponse);
+
+        Assert.NotNull(response);
+        Assert.Equal(5, response.Code);
+        Assert.Equal("not found", response.Message);
+    }
+
+    [Fact]
+    public void Read_TxnBodyWithoutSucceeded_ReadsFalseAndRangeResponse()
+    {
+        const string json =
+            "{\"header\":{\"revision\":\"7\"},\"responses\":[{\"response_range\":{\"header\":{\"revision\":\"7\"}}}]}";
+
+        var response = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdTxnResponse);
+
+        Assert.NotNull(response);
+        Assert.False(response.Succeeded);
+        var operation = Assert.Single(response.Responses!);
+        Assert.NotNull(operation.ResponseRange);
+        Assert.Equal(7L, operation.ResponseRange.Header!.Revision);
+    }
+
+    [Fact]
+    public void Read_KeepAliveResultWithoutTtl_ReadsTtlZero()
+    {
+        const string json = "{\"result\":{\"ID\":\"7587899687394093318\"}}\n";
+
+        var response = JsonSerializer.Deserialize(
+            json,
+            EtcdJsonContext.Default.EtcdLeaseKeepAliveResponse
+        );
+
+        Assert.NotNull(response);
+        Assert.NotNull(response.Result);
+        Assert.Equal(7587899687394093318L, response.Result.Id);
+        Assert.Equal(0L, response.Result.Ttl);
+    }
+
+    [Fact]
+    public void Read_LeaseBodyWithNegativeTtl_ReadsTtlAndGrantedTtl()
+    {
+        const string json = "{\"ID\":\"1\",\"TTL\":\"-1\",\"grantedTTL\":\"2\"}";
+
+        var response = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdLeaseResponse);
+
+        Assert.NotNull(response);
+        Assert.Equal(1L, response.Id);
+        Assert.Equal(-1L, response.Ttl);
+        Assert.Equal(2L, response.GrantedTtl);
+    }
+
+    [Fact]
+    public void Read_StatusBodyWithUnknownFields_ReadsVersionAndLeader()
+    {
+        const string json =
+            "{\"header\":{\"member_id\":\"1\"},\"version\":\"3.7.4\",\"dbSize\":\"20480\",\"leader\":\"10276657743932975437\","
+            + "\"raftIndex\":\"5\",\"storageVersion\":\"3.7.0\"}";
+
+        var response = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdStatusResponse);
+
+        Assert.NotNull(response);
+        Assert.Equal("3.7.4", response.Version);
+        Assert.Equal(10276657743932975437UL, response.Leader);
+        Assert.Null(response.Errors);
+        Assert.False(response.IsLearner);
+    }
+
+    [Fact]
+    public void Read_MemberListWithLearner_ReadsLearner()
+    {
+        const string json =
+            "{\"header\":{\"member_id\":\"1\"},\"members\":[{\"ID\":\"1\",\"name\":\"a\"},"
+            + "{\"ID\":\"2\",\"name\":\"b\",\"isLearner\":true}]}";
+
+        var response = JsonSerializer.Deserialize(
+            json,
+            EtcdJsonContext.Default.EtcdMemberListResponse
+        );
+
+        Assert.NotNull(response);
+        Assert.Equal(2, response.Members!.Length);
+        Assert.Equal(1UL, response.Members[0].Id);
+        Assert.Equal("a", response.Members[0].Name);
+        Assert.False(response.Members[0].IsLearner);
+        Assert.Equal(2UL, response.Members[1].Id);
+        Assert.True(response.Members[1].IsLearner);
+    }
+
+    #endregion
+
+    #region Write Tests
+
+    [Fact]
+    public void Write_PutRequest_WritesBase64AndStringNumbers()
+    {
+        var request = new EtcdPutRequest
+        {
+            Key = "a/"u8.ToArray(),
+            Value = [1, 2],
+            Lease = 5,
+        };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdPutRequest);
+
+        Assert.Equal("{\"key\":\"YS8=\",\"value\":\"AQI=\",\"lease\":\"5\"}", json);
+    }
+
+    [Fact]
+    public void Write_TxnRequest_OmitsDefaults()
+    {
+        var key = "b/"u8.ToArray();
+        var request = new EtcdTxnRequest
+        {
+            Compare =
+            [
+                new EtcdCompare
+                {
+                    Result = EtcdCompare.Results.Equal,
+                    Target = EtcdCompare.Targets.Create,
+                    Key = key,
+                },
+            ],
+            Success = [new EtcdRequestOp { RequestPut = new EtcdPutRequest { Key = key } }],
+            Failure = [new EtcdRequestOp { RequestRange = new EtcdRangeRequest { Key = key } }],
+        };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdTxnRequest);
+
+        Assert.Equal(
+            "{\"compare\":[{\"result\":\"EQUAL\",\"target\":\"CREATE\",\"key\":\"Yi8=\"}],"
+                + "\"success\":[{\"request_put\":{\"key\":\"Yi8=\"}}],\"failure\":[{\"request_range\":{\"key\":\"Yi8=\"}}]}",
+            json
+        );
+    }
+
+    [Fact]
+    public void Write_LeaseRequest_WritesTtlAsString()
+    {
+        var request = new EtcdLeaseRequest { Ttl = 2 };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdLeaseRequest);
+
+        Assert.Equal("{\"TTL\":\"2\"}", json);
+    }
+
+    [Fact]
+    public void Write_StatusRequest_WritesEmptyObject()
+    {
+        var json = JsonSerializer.Serialize(
+            new EtcdStatusRequest(),
+            EtcdJsonContext.Default.EtcdStatusRequest
+        );
+
+        Assert.Equal("{}", json);
+    }
+
+    #endregion
+}
