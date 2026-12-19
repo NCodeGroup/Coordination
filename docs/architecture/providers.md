@@ -45,6 +45,12 @@ The PostgreSQL provider, for PostgreSQL 15 or later, has a profile per replicati
 - `postgresql-asynchronous`, the default, for a primary whose standbys copy commits after it acknowledges them.
 - `postgresql-synchronous`, for a primary that waits for a standby before it acknowledges a commit.
 
+The etcd provider, for etcd 3.5 or later, has a profile per size of its cluster, and its probe counts the voting
+members:
+
+- `etcd-cluster`, the default, for three or more voting members.
+- `etcd-single-member`, for one member, such as on a development machine.
+
 A host whose service replicates in a way the probe cannot see passes a `PostgreSqlProfile` of its own. The provider
 READMEs list what each profile declares and the settings its probe checks.
 
@@ -55,28 +61,31 @@ READMEs list what each profile declares and the settings its probe checks.
 | In-process | `in-process` | NCode.Coordination | `AddInProcessProvider` | The process's memory, for one node or a test; its watches replay the last 1,024 changes of a keyspace |
 | RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
 | PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
+| etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves no primitive until the stories of [#35](https://github.com/NCodeGroup/Coordination/issues/35) build them |
 
 The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
 [NCode.Coordination](../../src/NCode.Coordination/README.md),
-[NCode.Coordination.Resp](../../src/NCode.Coordination.Resp/README.md) and
-[NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md) give each provider's options,
+[NCode.Coordination.Resp](../../src/NCode.Coordination.Resp/README.md),
+[NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md) and
+[NCode.Coordination.Etcd](../../src/NCode.Coordination.Etcd/README.md) give each provider's options,
 profiles, primitives and limits, and the [RESP](../benchmarks/resp.md) and
 [PostgreSQL](../benchmarks/postgresql.md) benchmarks measure those providers under load.
 
 ## Planned Providers
 
-Two providers are planned and not built:
+Two providers' primitives are planned and not built:
 
-- etcd, tracked by [#35](https://github.com/NCodeGroup/Coordination/issues/35), with stories
-  [#71](https://github.com/NCodeGroup/Coordination/issues/71) to
-  [#76](https://github.com/NCodeGroup/Coordination/issues/76).
+- etcd, tracked by [#35](https://github.com/NCodeGroup/Coordination/issues/35), whose foundation,
+  [#71](https://github.com/NCodeGroup/Coordination/issues/71), is built, with stories
+  [#72](https://github.com/NCodeGroup/Coordination/issues/72) to
+  [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its primitives.
 - Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), with stories
   [#79](https://github.com/NCodeGroup/Coordination/issues/79) to
   [#84](https://github.com/NCodeGroup/Coordination/issues/84).
 
 Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
-stable release does not wait for either (ADR-1038, ADR-1046). Neither package exists, and no page of this
-documentation describes what either declares.
+stable release does not wait for either (ADR-1038, ADR-1046). The Consul package doesn't exist, and the etcd package
+declares every primitive unsupported until the story that builds it lands.
 
 ## Writing a Provider
 

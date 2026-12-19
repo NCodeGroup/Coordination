@@ -107,6 +107,11 @@ bullet.
   `src/NCode.Coordination.PostgreSql/PostgreSqlProfiles.cs`: `postgresql-standalone` and `postgresql-synchronous`
   declare `durability.durable`, and `postgresql-asynchronous`, the default, declares
   `durability.replicated-asynchronously`.
+- etcd (`Declare` in `src/NCode.Coordination.Etcd/EtcdProvider.cs`): every primitive is declared unsupported until
+  the story of [#35](https://github.com/NCodeGroup/Coordination/issues/35) that builds it lands. Its profiles, named
+  in `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
+  `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
+  `consistency.linearizable-until-failover`.
 
 No built provider declares `consistency.linearizable-across-failover`. The etcd
 ([#35](https://github.com/NCodeGroup/Coordination/issues/35)) and Consul
