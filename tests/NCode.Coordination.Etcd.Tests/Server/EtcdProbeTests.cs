@@ -15,17 +15,6 @@ namespace NCode.Coordination.Etcd.Server.Tests;
 
 public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 {
-    private EtcdTestScope Scope { get; } = new();
-
-    private MockRepository Mocks { get; } = new(MockBehavior.Strict);
-
-    public void Dispose()
-    {
-        Scope.Dispose();
-
-        Mocks.Verify();
-    }
-
     private static EtcdStatusResponse Status(
         string version = "3.7.4",
         ulong leader = 1,
@@ -49,6 +38,17 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
                 ),
             ],
         };
+
+    private EtcdTestScope Scope { get; } = new();
+
+    private MockRepository Mocks { get; } = new(MockBehavior.Strict);
+
+    public void Dispose()
+    {
+        Scope.Dispose();
+
+        Mocks.Verify();
+    }
 
     private (EtcdServer Server, EtcdProbe Probe) CreateProbe(
         ImmutableArray<Uri> endpoints,
@@ -198,11 +198,12 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         // members, it knows no leader, and the probe refuses it as unsupported; before that it still names the old
         // leader, and the member list, a linearizable read that needs a quorum, fails as unavailable, by etcd's
         // error or by the 3-second request timeout. Which comes first depends on etcd's timing, so either code
-        // passes.
+        // passes. Both come from reads, before the probe writes anything, so the outcome is known either way.
         var isExpected =
             exception.Code == CoordinationErrorCodes.Unsupported
             || exception.Code == CoordinationErrorCodes.Unavailable;
         Assert.True(isExpected, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
     }
 
     [Fact]

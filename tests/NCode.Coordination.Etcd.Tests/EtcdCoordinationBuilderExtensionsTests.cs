@@ -308,7 +308,8 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal("etcd-cluster", provider.Declaration.Profile);
         Assert.Equal(EtcdKeys.DefaultPrefix, provider.Keys.Prefix);
         var settings = provider.Server.Settings;
-        Assert.Equal<Uri>([Endpoint], settings.Endpoints);
+        var endpoint = Assert.Single(settings.Endpoints);
+        Assert.Equal("http://127.0.0.1:2379/", endpoint.OriginalString);
         Assert.Equal(EtcdKeys.DefaultPrefix, settings.KeyPrefix);
         var expectedTimeout = TimeSpan.FromSeconds(10);
         Assert.Equal(expectedTimeout, settings.RequestTimeout);
@@ -356,9 +357,11 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal("etcd-single-member", provider.Declaration.Profile);
         Assert.Equal("tenant/", provider.Keys.Prefix);
         var settings = provider.Server.Settings;
-        var normalizedA = new Uri("https://etcd-a.invalid:2379/");
-        var normalizedB = new Uri("https://etcd-b.invalid:2379/");
-        Assert.Equal<Uri>([normalizedA, normalizedB], settings.Endpoints);
+        Assert.Collection(
+            settings.Endpoints,
+            x => Assert.Equal("https://etcd-a.invalid:2379/", x.OriginalString),
+            x => Assert.Equal("https://etcd-b.invalid:2379/", x.OriginalString)
+        );
         Assert.Equal("tenant/", settings.KeyPrefix);
         Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(10 << 20, settings.MaxRequestBytes);
@@ -398,9 +401,11 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
             "The etcd member runs release '', and the provider needs etcd 3.5.0 or later.",
             exception.Message
         );
-        var authenticate = new Uri("https://etcd-a.invalid:2379/v3/auth/authenticate");
-        var status = new Uri("https://etcd-a.invalid:2379/v3/maintenance/status");
-        Assert.Equal<Uri>([authenticate, status], handler.Uris);
+        Assert.Collection(
+            handler.Uris,
+            x => Assert.Equal("https://etcd-a.invalid:2379/v3/auth/authenticate", x.OriginalString),
+            x => Assert.Equal("https://etcd-a.invalid:2379/v3/maintenance/status", x.OriginalString)
+        );
         Assert.Contains("\"name\":\"etcd-user\"", handler.Bodies[0], StringComparison.Ordinal);
         Assert.Contains(
             "\"password\":\"etcd-secret\"",

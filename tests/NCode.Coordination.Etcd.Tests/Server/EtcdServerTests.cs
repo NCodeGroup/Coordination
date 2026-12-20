@@ -238,9 +238,8 @@ public sealed class EtcdServerTests : IDisposable
 
         await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
-        var expectedUri = new Uri("http://127.0.0.1:2379/v3/kv/range");
         var uri = Assert.Single(Handler.Uris);
-        Assert.Equal(expectedUri, uri);
+        Assert.Equal("http://127.0.0.1:2379/v3/kv/range", uri.OriginalString);
     }
 
     [Fact]
@@ -365,12 +364,10 @@ public sealed class EtcdServerTests : IDisposable
 
         await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
-        var authenticateUri = new Uri("http://127.0.0.1:2379/v3/auth/authenticate");
-        var rangeUri = new Uri("http://127.0.0.1:2379/v3/kv/range");
-        Assert.Equal(authenticateUri, Handler.Uris[0]);
+        Assert.Equal("http://127.0.0.1:2379/v3/auth/authenticate", Handler.Uris[0].OriginalString);
         Assert.Equal("""{"name":"u","password":"p"}""", Handler.Bodies[0]);
         Assert.Null(Handler.Authorizations[0]);
-        Assert.Equal(rangeUri, Handler.Uris[1]);
+        Assert.Equal("http://127.0.0.1:2379/v3/kv/range", Handler.Uris[1].OriginalString);
         Assert.Equal("t1", Handler.Authorizations[1]);
     }
 
@@ -1253,8 +1250,7 @@ public sealed class EtcdServerTests : IDisposable
         await server.AuthenticateAsync(TestContext.Current.CancellationToken);
 
         var uri = Assert.Single(Handler.Uris);
-        var expected = new Uri("http://etcd.example.com:2379/v3/auth/authenticate");
-        Assert.Equal(expected, uri);
+        Assert.Equal("http://etcd.example.com:2379/v3/auth/authenticate", uri.OriginalString);
     }
 
     [Fact]
