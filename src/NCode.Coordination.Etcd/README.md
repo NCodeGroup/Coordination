@@ -62,16 +62,33 @@ etcdctl user grant-role coordinator coordinator
 
 ## Keyspaces
 
-A key is the prefix, the keyspace's cluster and segments, a tag such as `_r` for records, and the key's segments,
-each ending in `/`, so the keys under a prefix form one range. A text segment is `t` and its UTF-8 bytes, letters,
-digits, `-`, `.` and `_` as themselves and other bytes as `~` and two hex digits, or past 64 characters `h` and a
-digest; a number is `n` and its decimal; a UUID is `u` and its 32 hex digits.
+A key is the prefix, the keyspace's cluster and segments, a tag such as `_r` for records, the key's segments and, for a
+partition depth above 0, `p` and the depth, each ending in `/`, so the keys under a prefix form one range. A text
+segment is `t` and its UTF-8 bytes, letters, digits, `-`, `.` and `_` as themselves and other bytes as `~` and two hex
+digits, or past 64 characters `h` and a digest; a number is `n` and its decimal; a UUID is `u` and its 32 hex digits.
+A set's members are keys of their own under the set's key and `_`.
 
 ## Primitives
 
-None yet: each arrives with its story under [#35](https://github.com/NCodeGroup/Coordination/issues/35), and until
-then the provider declares it unsupported. A time to live is an etcd lease of whole seconds, at least 2. Turn on
-etcd's auto-compaction: an uncompacted history fills etcd's space quota.
+The provider serves occurrences, counters, sequences and sets; each other primitive arrives with its story under
+[#35](https://github.com/NCodeGroup/Coordination/issues/35), and until then the provider declares it unsupported. Each
+served primitive declares the profile's consistency and `durability.durable`, each but sequences `expiry.server-clock`,
+and counters `atomicity.across-partitions`.
+
+- **Occurrences**: one transaction that creates the key only when it is absent.
+- **Counters**: an increment reads the counter, then writes the sum in a transaction that holds only while no other
+  writer changed it; its time to live applies when it creates the counter. A batch of up to 16 reads its counters in
+  one transaction and writes them in another.
+- **Sequences**: next and reserve read, then write the last number handed out the same way; a sequence never expires.
+- **Sets**: each member is a key with its own time to live; an add counts the members first, so a set holds at most
+  10,000 live members.
+
+An operation that reads, then writes, tries again when another writer changed what it read, up to
+`MaxConflictAttempts` times, 8 by default, each after a random delay of up to 10 ms, doubled after each try, at most
+200 ms; then it fails as `unavailable`, with nothing written.
+
+A time to live is an etcd lease of whole seconds, at least 2. Turn on etcd's auto-compaction: an uncompacted history
+fills etcd's space quota.
 
 ## Logging
 
