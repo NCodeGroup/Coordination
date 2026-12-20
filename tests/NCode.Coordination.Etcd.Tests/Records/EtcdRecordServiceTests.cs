@@ -209,6 +209,61 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         Assert.Null(second.ContinuationToken);
     }
 
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task ListAsync_KeysOfPartitionDepths_ListsEachAtItsDepthUnderThePrefixAtAnyDepth(
+        string release
+    )
+    {
+        var (_, service) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var prefix = new CoordinationKey(Keyspace, "part");
+        var partitionedPrefix = prefix with { PartitionDepth = 1 };
+        var child = new CoordinationKey(Keyspace, "part", "a");
+        var partitionedChild = child with { PartitionDepth = 2 };
+        CoordinationKey[] written = [prefix, partitionedPrefix, child, partitionedChild];
+        foreach (var key in written)
+        {
+            await service.CreateAsync(
+                key,
+                (byte[])[1],
+                RecordLifetime.Persistent,
+                null,
+                cancellationToken
+            );
+        }
+
+        var page = new RecordPageRequest(10);
+
+        var listed = await service.ListAsync(prefix, page, null, cancellationToken);
+        var partitionedListed = await service.ListAsync(
+            partitionedPrefix,
+            page,
+            null,
+            cancellationToken
+        );
+        var listedKeys = new List<CoordinationKey>(listed.Records.Length);
+        var readKeys = new List<CoordinationKey>(listed.Records.Length);
+        foreach (var record in listed.Records)
+        {
+            listedKeys.Add(record.Key);
+            var read = await service.ReadAsync(record.Key, null, cancellationToken);
+            Assert.NotNull(read);
+            readKeys.Add(read.Key);
+        }
+
+        var partitionedKeys = new List<CoordinationKey>(partitionedListed.Records.Length);
+        foreach (var record in partitionedListed.Records)
+        {
+            partitionedKeys.Add(record.Key);
+        }
+
+        Assert.Equal(written, listedKeys);
+        Assert.Equal(written, readKeys);
+        Assert.Equal(written, partitionedKeys);
+    }
+
     [Fact]
     public async Task ListAsync_ATokenNoListingIssued_Throws()
     {

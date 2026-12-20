@@ -234,7 +234,10 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         ArgumentNullException.ThrowIfNull(page);
         EtcdCall.Check(options, cancellationToken);
 
-        var prefixKey = Keys.ForKey(prefix, EtcdKeys.Records);
+        // A prefix's partition depth doesn't narrow a listing, as CoordinationKey.IsPrefixOf says, so the range is that
+        // of the prefix's name at depth 0, which holds the names of every depth of the prefix and of the keys below it.
+        var unpartitioned = prefix with { PartitionDepth = 0 };
+        var prefixKey = Keys.ForKey(unpartitioned, EtcdKeys.Records);
         byte[]? start = prefixKey;
         if (
             page.ContinuationToken is { } token
