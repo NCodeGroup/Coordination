@@ -11,8 +11,10 @@ namespace NCode.Coordination.Etcd.Server;
 internal sealed class EtcdRandomJitter : IEtcdJitter
 {
     /// <inheritdoc />
-    public TimeSpan Next(TimeSpan ceiling) =>
-        TimeSpan.FromMilliseconds(
-            RandomNumberGenerator.GetInt32((int)ceiling.TotalMilliseconds + 1)
-        );
+    public TimeSpan Next(TimeSpan ceiling)
+    {
+        var milliseconds = RandomNumberGenerator.GetInt32((int)ceiling.TotalMilliseconds + 1);
+
+        return TimeSpan.FromMilliseconds(milliseconds);
+    }
 }

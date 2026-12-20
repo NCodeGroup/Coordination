@@ -107,8 +107,9 @@ internal sealed class EtcdSetService(
         EtcdCall.Check(options, cancellationToken);
 
         var name = Keys.ForOwnKey(key, EtcdKeys.Sets, member);
+        var request = new EtcdDeleteRangeRequest { Key = name };
         var response = await Server
-            .DeleteRangeAsync(new EtcdDeleteRangeRequest { Key = name }, cancellationToken)
+            .DeleteRangeAsync(request, cancellationToken)
             .ConfigureAwait(false);
 
         return response.Deleted > 0;
@@ -129,11 +130,17 @@ internal sealed class EtcdSetService(
 
         var start = Keys.ForOwnKeys(key, EtcdKeys.Sets);
         var end = EtcdKeys.RangeEnd(start);
-        var range = await Server
-            .RangeAsync(new EtcdRangeRequest { Key = start, RangeEnd = end }, cancellationToken)
-            .ConfigureAwait(false);
+        var request = new EtcdRangeRequest { Key = start, RangeEnd = end };
+        var range = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
 
-        return [.. range.Kvs.Select(stored => EtcdStates.ReadMember(stored.Value))];
+        var members = ImmutableArray.CreateBuilder<KeySegment>(range.Kvs.Length);
+        foreach (var stored in range.Kvs)
+        {
+            var member = EtcdStates.ReadMember(stored.Value);
+            members.Add(member);
+        }
+
+        return members.MoveToImmutable();
     }
 
     /// <inheritdoc />
@@ -152,12 +159,9 @@ internal sealed class EtcdSetService(
         var start = Keys.ForOwnKeys(key, EtcdKeys.Sets);
         var end = EtcdKeys.RangeEnd(start);
 
-        await Server
-            .DeleteRangeAsync(
-                new EtcdDeleteRangeRequest { Key = start, RangeEnd = end },
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        var request = new EtcdDeleteRangeRequest { Key = start, RangeEnd = end };
+
+        await Server.DeleteRangeAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -181,17 +185,13 @@ internal sealed class EtcdSetService(
     )
     {
         var end = EtcdKeys.RangeEnd(start);
-        var count = await Server
-            .RangeAsync(
-                new EtcdRangeRequest
-                {
-                    Key = start,
-                    RangeEnd = end,
-                    CountOnly = true,
-                },
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        var countRequest = new EtcdRangeRequest
+        {
+            Key = start,
+            RangeEnd = end,
+            CountOnly = true,
+        };
+        var count = await Server.RangeAsync(countRequest, cancellationToken).ConfigureAwait(false);
         var revision = count.Header?.Revision
             ?? throw new CoordinationException(
                 CoordinationErrorCodes.Unavailable,

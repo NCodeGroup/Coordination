@@ -68,7 +68,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
         Tokens = new EtcdRandomTokens();
-        Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, new EtcdRandomJitter());
+        var jitter = new EtcdRandomJitter();
+        Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
         Services = CreateServices();

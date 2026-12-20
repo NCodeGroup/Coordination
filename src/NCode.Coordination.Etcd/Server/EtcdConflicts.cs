@@ -34,8 +34,14 @@ internal sealed class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJit
     /// </summary>
     public int MaxAttempts { get; } = maxAttempts;
 
+    /// <summary>
+    /// Gets the clock that the delays wait on.
+    /// </summary>
     private TimeProvider Time { get; } = time;
 
+    /// <summary>
+    /// Gets the source of the random delays.
+    /// </summary>
     private IEtcdJitter Jitter { get; } = jitter;
 
     /// <summary>
@@ -71,8 +77,9 @@ internal sealed class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJit
         {
             if (attempts > 0)
             {
-                await Task.Delay(Jitter.Next(Ceiling(attempts)), Time, cancellationToken)
-                    .ConfigureAwait(false);
+                var ceiling = Ceiling(attempts);
+                var delay = Jitter.Next(ceiling);
+                await Task.Delay(delay, Time, cancellationToken).ConfigureAwait(false);
             }
 
             var (done, result) = await attempt(cancellationToken).ConfigureAwait(false);

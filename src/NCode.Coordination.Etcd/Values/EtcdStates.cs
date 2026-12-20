@@ -34,10 +34,16 @@ internal static class EtcdStates
     {
         ArgumentNullException.ThrowIfNull(key);
 
+        var segments = new EtcdSegmentValue[key.Segments.Length];
+        for (var position = 0; position < segments.Length; position++)
+        {
+            segments[position] = ToValue(key.Segments[position]);
+        }
+
         var state = new EtcdState
         {
             Version = CurrentVersion,
-            Key = [.. key.Segments.Select(ToValue)],
+            Key = segments,
             Depth = key.PartitionDepth,
             Count = count,
             Member = member is null ? null : ToValue(member),
@@ -112,6 +118,11 @@ internal static class EtcdStates
         }
     }
 
+    /// <summary>
+    /// Maps a key segment to the form that a value holds it in.
+    /// </summary>
+    /// <param name="segment">The segment.</param>
+    /// <returns>The segment's value, with only the field of its kind set.</returns>
     private static EtcdSegmentValue ToValue(KeySegment segment)
     {
         return segment.Kind switch
@@ -122,11 +133,16 @@ internal static class EtcdStates
         };
     }
 
+    /// <summary>
+    /// Creates the failure of a value that isn't one the provider wrote.
+    /// </summary>
+    /// <param name="inner">The exception that showed it, or null.</param>
+    /// <returns>The failure, which is <c>unavailable</c> and not applied.</returns>
     private static CoordinationException Unreadable(Exception? inner)
     {
         return new CoordinationException(
             CoordinationErrorCodes.Unavailable,
-            false,
+            outcomeUnknown: false,
             UnreadableMessage,
             inner
         );

@@ -113,9 +113,8 @@ internal sealed class EtcdCounterService(
         EtcdCall.Check(options, cancellationToken);
 
         var name = Keys.ForKey(key, EtcdKeys.Counters);
-        var range = await Server
-            .RangeAsync(new EtcdRangeRequest { Key = name }, cancellationToken)
-            .ConfigureAwait(false);
+        var request = new EtcdRangeRequest { Key = name };
+        var range = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
 
         return range.Kvs.Length > 0 ? EtcdStates.Read(range.Kvs[0].Value).Count : 0;
     }
@@ -134,10 +133,9 @@ internal sealed class EtcdCounterService(
         EtcdCall.Check(options, cancellationToken);
 
         var name = Keys.ForKey(key, EtcdKeys.Counters);
+        var request = new EtcdDeleteRangeRequest { Key = name };
 
-        await Server
-            .DeleteRangeAsync(new EtcdDeleteRangeRequest { Key = name }, cancellationToken)
-            .ConfigureAwait(false);
+        await Server.DeleteRangeAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -277,16 +275,14 @@ internal sealed class EtcdCounterService(
         CancellationToken cancellationToken
     )
     {
-        var request = new EtcdTxnRequest
+        var ranges = new EtcdRequestOp[counters.Count];
+        for (var position = 0; position < counters.Count; position++)
         {
-            Success =
-            [
-                .. counters.Select(counter => new EtcdRequestOp
-                {
-                    RequestRange = new EtcdRangeRequest { Key = counter.Name },
-                }),
-            ],
-        };
+            var range = new EtcdRangeRequest { Key = counters[position].Name };
+            ranges[position] = new EtcdRequestOp { RequestRange = range };
+        }
+
+        var request = new EtcdTxnRequest { Success = ranges };
 
         var response = await Server.ReadTxnAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.Responses.Length != counters.Count)
@@ -392,44 +388,39 @@ internal sealed class EtcdCounterService(
         CancellationToken cancellationToken
     )
     {
-        var compares = new List<EtcdCompare>(written.Count);
-        var operations = new List<EtcdRequestOp>(written.Count);
-        foreach (var counter in written)
+        var compares = new EtcdCompare[written.Count];
+        var operations = new EtcdRequestOp[written.Count];
+        for (var position = 0; position < written.Count; position++)
         {
+            var counter = written[position];
             var value = EtcdStates.Write(counter.Key, counter.Count);
+            EtcdPutRequest put;
             if (counter.Stored is { } stored)
             {
-                compares.Add(EtcdCompares.Unchanged(counter.Name, stored.ModRevision));
-                operations.Add(
-                    new EtcdRequestOp
-                    {
-                        RequestPut = new EtcdPutRequest
-                        {
-                            Key = counter.Name,
-                            Value = value,
-                            IgnoreLease = true,
-                        },
-                    }
-                );
+                compares[position] = EtcdCompares.Unchanged(counter.Name, stored.ModRevision);
+                put = new EtcdPutRequest
+                {
+                    Key = counter.Name,
+                    Value = value,
+                    IgnoreLease = true,
+                };
             }
             else
             {
-                compares.Add(EtcdCompares.Absent(counter.Name));
-                operations.Add(
-                    new EtcdRequestOp
-                    {
-                        RequestPut = new EtcdPutRequest
-                        {
-                            Key = counter.Name,
-                            Value = value,
-                            Lease = leases[termIndexes[counter.Seconds]],
-                        },
-                    }
-                );
+                var lease = leases[termIndexes[counter.Seconds]];
+                compares[position] = EtcdCompares.Absent(counter.Name);
+                put = new EtcdPutRequest
+                {
+                    Key = counter.Name,
+                    Value = value,
+                    Lease = lease,
+                };
             }
+
+            operations[position] = new EtcdRequestOp { RequestPut = put };
         }
 
-        var request = new EtcdTxnRequest { Compare = [.. compares], Success = [.. operations] };
+        var request = new EtcdTxnRequest { Compare = compares, Success = operations };
         var response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
 
         return response.Succeeded;

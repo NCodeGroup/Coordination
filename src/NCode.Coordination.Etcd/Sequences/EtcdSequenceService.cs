@@ -119,9 +119,8 @@ internal sealed class EtcdSequenceService(EtcdServer server, EtcdKeys keys, Etcd
         CancellationToken cancellationToken
     )
     {
-        var range = await Server
-            .RangeAsync(new EtcdRangeRequest { Key = name }, cancellationToken)
-            .ConfigureAwait(false);
+        var read = new EtcdRangeRequest { Key = name };
+        var range = await Server.RangeAsync(read, cancellationToken).ConfigureAwait(false);
         var stored = range.Kvs.Length > 0 ? range.Kvs[0] : null;
 
         var last = stored is null ? 0 : EtcdStates.Read(stored.Value).Count;
