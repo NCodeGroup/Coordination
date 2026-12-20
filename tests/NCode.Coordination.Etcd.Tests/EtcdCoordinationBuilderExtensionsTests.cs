@@ -389,12 +389,18 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var created = factory(services);
         using var provider = Assert.IsType<EtcdProvider>(created);
 
-        await Assert.ThrowsAsync<CoordinationException>(() =>
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             provider.ProbeAsync(cancellationToken).AsTask()
         );
 
-        var expectedUri = new Uri("https://etcd-a.invalid:2379/v3/auth/authenticate");
-        Assert.Equal(expectedUri, handler.Uris[0]);
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal(
+            "The etcd member runs release '', and the provider needs etcd 3.5.0 or later.",
+            exception.Message
+        );
+        var authenticate = new Uri("https://etcd-a.invalid:2379/v3/auth/authenticate");
+        var status = new Uri("https://etcd-a.invalid:2379/v3/maintenance/status");
+        Assert.Equal<Uri>([authenticate, status], handler.Uris);
         Assert.Contains("\"name\":\"etcd-user\"", handler.Bodies[0], StringComparison.Ordinal);
         Assert.Contains(
             "\"password\":\"etcd-secret\"",

@@ -575,6 +575,21 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
+    public async Task RangeAsync_DeclaredLengthAtMaxResponseBytes_IsRead()
+    {
+        var server = CreateServer(DefaultSettings with { MaxResponseBytes = 2 });
+        var body = "{}"u8.ToArray();
+        var content = new StubContent(body, declaredLength: 2);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = RangeRequest();
+
+        var response = await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Empty(response.Kvs);
+    }
+
+    [Fact]
     public async Task RangeAsync_UndeclaredBodyPastTheFirstRent_IsReadWhole()
     {
         var server = CreateServer();
