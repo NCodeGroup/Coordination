@@ -230,7 +230,10 @@ internal sealed partial class EtcdKeys
     /// </summary>
     /// <param name="key">The key.</param>
     /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
-    /// <returns>The primitive's start and each encoded key segment, each followed by "/", as UTF-8.</returns>
+    /// <returns>
+    /// The primitive's start and each encoded key segment, each followed by "/", and, for a partition depth above 0,
+    /// "p" and the depth, followed by "/", as UTF-8.
+    /// </returns>
     /// <exception cref="ArgumentNullException">The key or the tag is null.</exception>
     /// <exception cref="ArgumentException">The tag is not valid.</exception>
     public byte[] ForKey(CoordinationKey key, string tag)
@@ -239,9 +242,7 @@ internal sealed partial class EtcdKeys
         ValidateTag(tag);
 
         using var name = new EtcdPooledBuffer();
-        WriteKeyspace(name, key.Keyspace);
-        WritePart(name, tag);
-        WriteSegments(name, key.Segments);
+        WriteKey(name, key, tag);
 
         return name.WrittenMemory.ToArray();
     }
@@ -315,6 +316,27 @@ internal sealed partial class EtcdKeys
         Encoding.UTF8.GetBytes(Prefix, destination);
         WritePart(destination, keyspace.Cluster);
         WriteSegments(destination, keyspace.Segments);
+    }
+
+    /// <summary>
+    /// Writes the name of a key: the keyspace's start, the tag, each encoded segment and, for a partition depth above
+    /// 0, "p" and the depth, each followed by "/".
+    /// </summary>
+    /// <param name="destination">The buffer that the name is written to.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag.</param>
+    private void WriteKey(IBufferWriter<byte> destination, CoordinationKey key, string tag)
+    {
+        WriteKeyspace(destination, key.Keyspace);
+        WritePart(destination, tag);
+        WriteSegments(destination, key.Segments);
+
+        // "p" starts no encoded segment and no tag, and a depth of 0 adds nothing.
+        if (key.PartitionDepth > 0)
+        {
+            var depth = key.PartitionDepth.ToString(CultureInfo.InvariantCulture);
+            WritePart(destination, "p" + depth);
+        }
     }
 
     /// <summary>

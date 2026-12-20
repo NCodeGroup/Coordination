@@ -67,10 +67,12 @@ What etcd offers (read 2026-11-29; sources under References):
 it never holds a `/`, so a prefix lists as one range. A record's revision is its key's modification revision. Every time
 to live is an etcd lease measured on etcd's clock, shared by writes whose deadlines fall within a reuse window.**
 
-1. **Keys.** `<prefix><cluster>/<keyspace segment>/…/_<tag>/<key segment>/…/`, every part ending in `/`. The prefix is
-   `ncode-coordination/` by default and set in the options: 1 to 128 characters of letters, digits, `-`, `_`, `.` and
-   `/`, ending in `/`. Tags: `_r` records, `_o` occurrences, `_c` counters, `_q` sequences, `_s` sets, `_l` leases, `_m`
-   semaphores, `_e` elections, `_k` claims, `_g` membership groups, `_n` notification topics and `_a` sessions, as
+1. **Keys.** `<prefix><cluster>/<keyspace segment>/…/_<tag>/<key segment>/…/`, then `p<depth>/` for a key whose
+   partition depth is above 0, every part ending in `/`: two keys that differ only in their depth are different keys,
+   and the depth comes last, so a key still lists under each of its prefixes. The prefix is `ncode-coordination/` by
+   default and set in the options: 1 to 128 characters of letters, digits, `-`, `_`, `.` and `/`, ending in `/`. Tags:
+   `_r` records, `_o` occurrences, `_c` counters, `_q` sequences, `_s` sets, `_l` leases, `_m` semaphores, `_e`
+   elections, `_k` claims, `_g` membership groups, `_n` notification topics and `_a` sessions, as
    [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
    rule 1's, without its `_x`, since etcd's leases need no expiry index. A primitive keeps its own keys under `<key>_`,
    such as a semaphore's slots, and reads them through that prefix only, never through a range of the key's own path.
