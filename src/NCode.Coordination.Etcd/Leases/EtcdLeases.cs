@@ -63,11 +63,18 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
     /// <exception cref="CoordinationException">The request failed.</exception>
     public async ValueTask<long?> KeepAliveAsync(long id, CancellationToken cancellationToken)
     {
-        var response = await Server
-            .LeaseKeepAliveAsync(id, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            var response = await Server
+                .LeaseKeepAliveAsync(id, cancellationToken)
+                .ConfigureAwait(false);
 
-        return response.Ttl > 0 ? response.Ttl : null;
+            return response.Ttl > 0 ? response.Ttl : null;
+        }
+        catch (EtcdLeaseNotFoundException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -99,11 +106,18 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
     /// <exception cref="CoordinationException">The request failed.</exception>
     public async ValueTask<long?> TimeToLiveAsync(long id, CancellationToken cancellationToken)
     {
-        var response = await Server
-            .LeaseTimeToLiveAsync(id, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            var response = await Server
+                .LeaseTimeToLiveAsync(id, cancellationToken)
+                .ConfigureAwait(false);
 
-        return response.Ttl < 0 ? null : response.Ttl;
+            return response.Ttl < 0 ? null : response.Ttl;
+        }
+        catch (EtcdLeaseNotFoundException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

@@ -3,6 +3,8 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Net;
+using System.Text;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
@@ -30,6 +32,25 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var (_, leases) = CreateAt([endpoint], TimeProvider.System);
 
         return leases;
+    }
+
+    /// <summary>
+    /// Creates the lease layer over a seam without a user, whose every request is answered with 404, as etcd
+    /// answers a request that names a lease it no longer knows.
+    /// </summary>
+    private EtcdLeases CreateLeaseNotFound()
+    {
+        var endpoint = new Uri("http://127.0.0.1:2379/");
+        var settings = new EtcdSettings([endpoint], KeyPrefix);
+        var handler = new LeaseNotFoundHandler();
+        var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var transport = EtcdTransport.FromHostClient(client);
+        var server = new EtcdServer(transport, settings, null);
+        Scope.Own(server);
+        Scope.Own(transport);
+        Scope.Own(client);
+
+        return new EtcdLeases(server, TimeProvider.System);
     }
 
     /// <summary>
@@ -142,6 +163,16 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         Assert.Null(renewed);
     }
 
+    [Fact]
+    public async Task KeepAliveAsync_WhenEtcdAnswersNotFound_ReturnsNull()
+    {
+        var leases = CreateLeaseNotFound();
+
+        var renewed = await leases.KeepAliveAsync(7, TestContext.Current.CancellationToken);
+
+        Assert.Null(renewed);
+    }
+
     #endregion
 
     #region TimeToLiveAsync Tests
@@ -170,6 +201,16 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
 
         var live = await leases.TimeToLiveAsync(lease.Id, TestContext.Current.CancellationToken);
+
+        Assert.Null(live);
+    }
+
+    [Fact]
+    public async Task TimeToLiveAsync_WhenEtcdAnswersNotFound_ReturnsNull()
+    {
+        var leases = CreateLeaseNotFound();
+
+        var live = await leases.TimeToLiveAsync(7, TestContext.Current.CancellationToken);
 
         Assert.Null(live);
     }
@@ -386,4 +427,24 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     }
 
     #endregion
+
+    /// <summary>
+    /// Answers every request with 404 and the error that etcd gives for a lease it no longer knows.
+    /// </summary>
+    private sealed class LeaseNotFoundHandler : HttpMessageHandler
+    {
+        private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            const string json = """{"code":5,"message":"etcdserver: requested lease not found"}""";
+            var content = new StringContent(json, StrictUtf8, "application/json");
+            var response = new HttpResponseMessage(HttpStatusCode.NotFound) { Content = content };
+
+            return Task.FromResult(response);
+        }
+    }
 }
