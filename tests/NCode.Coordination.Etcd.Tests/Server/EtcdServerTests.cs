@@ -898,6 +898,47 @@ public sealed class EtcdServerTests : IDisposable
         Assert.All(remains, x => Assert.Equal(0, x));
     }
 
+    [Fact]
+    public async Task AuthenticateAsync_AfterTheAnswerIsRead_ZeroesTheBytesThatHeldTheToken()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var token = """{"token":"secret-token"}"""u8.ToArray();
+        var stream = new AnswerStream(token);
+        var content = new StreamContent(stream);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+
+        await server.AuthenticateAsync(TestContext.Current.CancellationToken);
+
+        var filled = Assert.Single(stream.Filled);
+        var remains = filled.ToArray();
+        Assert.NotEmpty(remains);
+        Assert.All(remains, x => Assert.Equal(0, x));
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_AnswerOverTheAuthenticationLimit_IsKnownLimitExceeded()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        const long declaredLength = EtcdServer.AuthenticationAnswerBytes + 1;
+        var content = new StubContent([], declaredLength);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains(
+            "the answer to the authentication is longer than the 16384 bytes",
+            exception.Message
+        );
+    }
+
     #endregion
 
     #region LeaseKeepAliveAsync Tests
@@ -988,6 +1029,8 @@ public sealed class EtcdServerTests : IDisposable
     {
         private int Sent { get; set; }
 
+        public List<Memory<byte>> Filled { get; } = [];
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -1039,6 +1082,10 @@ public sealed class EtcdServerTests : IDisposable
             var target = destination[..length];
             source.CopyTo(target);
             Sent += length;
+            if (length > 0)
+            {
+                Filled.Add(target);
+            }
             return length;
         }
     }

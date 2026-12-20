@@ -52,6 +52,11 @@ internal sealed class EtcdSecretBuffer : IBufferWriter<byte>, IDisposable
     public ReadOnlyMemory<byte> WrittenMemory => Buffer.AsMemory(0, WrittenCount);
 
     /// <summary>
+    /// Gets the size of the buffer, in bytes.
+    /// </summary>
+    public int Capacity => Buffer.Length;
+
+    /// <summary>
     /// Creates a buffer large enough for a JSON object whose texts hold a number of characters.
     /// </summary>
     /// <param name="characters">The UTF-16 characters of every name and text of the object.</param>

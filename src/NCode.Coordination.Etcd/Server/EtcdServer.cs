@@ -36,6 +36,11 @@ internal sealed class EtcdServer(
     private const int FirstReadBytes = 4_096;
 
     /// <summary>
+    /// The most bytes that the seam reads of the answer to an authentication, which holds the token.
+    /// </summary>
+    public const int AuthenticationAnswerBytes = 16_384;
+
+    /// <summary>
     /// The token that the requests send, or null before the first authentication.
     /// </summary>
     private string? token;
@@ -328,7 +333,14 @@ internal sealed class EtcdServer(
                 ?? await RenewTokenAsync(null, cancellationToken).ConfigureAwait(false);
         }
 
-        var (status, answer) = await PostAsync(operation, body, sent, namesLease, cancellationToken)
+        var (status, answer) = await PostAsync(
+                operation,
+                body,
+                sent,
+                namesLease,
+                null,
+                cancellationToken
+            )
             .ConfigureAwait(false);
 
         if (status == HttpStatusCode.Unauthorized && Credentials is not null)
@@ -339,6 +351,7 @@ internal sealed class EtcdServer(
                     body,
                     renewed,
                     namesLease,
+                    null,
                     cancellationToken
                 )
                 .ConfigureAwait(false);
@@ -361,6 +374,7 @@ internal sealed class EtcdServer(
     /// <param name="body">The JSON body of the request.</param>
     /// <param name="authorization">The token to send, or null to send none.</param>
     /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
+    /// <param name="secretAnswer">The pinned buffer that the answer is read into when it holds a secret, or null.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The status and the body of the answer.</returns>
     private async ValueTask<(HttpStatusCode Status, ReadOnlyMemory<byte> Body)> PostAsync<
@@ -371,6 +385,7 @@ internal sealed class EtcdServer(
         ReadOnlyMemory<byte> body,
         string? authorization,
         bool namesLease,
+        EtcdSecretBuffer? secretAnswer,
         CancellationToken cancellationToken
     )
         where TResponse : class
@@ -399,8 +414,16 @@ internal sealed class EtcdServer(
                 .Client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
                 .ConfigureAwait(false);
             status = response.StatusCode;
-            answer = await ReadBodyAsync(response.Content, write, timeout.Token)
-                .ConfigureAwait(false);
+            if (secretAnswer is null)
+            {
+                answer = await ReadBodyAsync(response.Content, write, timeout.Token)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                answer = await ReadSecretBodyAsync(response.Content, secretAnswer, timeout.Token)
+                    .ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException exception)
             when (!cancellationToken.IsCancellationRequested)
@@ -496,6 +519,63 @@ internal sealed class EtcdServer(
                 + "the answer is longer than the "
                 + allowed
                 + " bytes that MaxResponseBytes allows."
+        );
+    }
+
+    /// <summary>
+    /// Reads the body of an answer that holds a secret into a pinned buffer, and refuses one longer than the buffer
+    /// holds with a byte to spare.
+    /// </summary>
+    /// <param name="content">The body of the answer.</param>
+    /// <param name="destination">The pinned buffer, which its owner zeroes.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The bytes of the body, in the buffer.</returns>
+    /// <exception cref="CoordinationException">The body declares or holds more bytes than the buffer reads.</exception>
+    private static async ValueTask<ReadOnlyMemory<byte>> ReadSecretBodyAsync(
+        HttpContent content,
+        EtcdSecretBuffer destination,
+        CancellationToken cancellationToken
+    )
+    {
+        var limit = destination.Capacity - 1;
+        if (content.Headers.ContentLength > limit)
+        {
+            throw AuthenticationTooLarge(limit);
+        }
+
+        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        while (true)
+        {
+            var free = destination.GetMemory();
+            var read = await stream.ReadAsync(free, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return destination.WrittenMemory;
+            }
+
+            destination.Advance(read);
+            if (destination.WrittenCount > limit)
+            {
+                throw AuthenticationTooLarge(limit);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates the failure of an answer to an authentication longer than the seam reads.
+    /// </summary>
+    /// <param name="limit">The most bytes that the seam reads of the answer.</param>
+    /// <returns>A limit-exceeded failure whose outcome is known, since an authentication writes nothing.</returns>
+    private static CoordinationException AuthenticationTooLarge(int limit)
+    {
+        var allowed = limit.ToString(CultureInfo.InvariantCulture);
+        return new CoordinationException(
+            CoordinationErrorCodes.LimitExceeded,
+            false,
+            EtcdFailures.FailedPrefix
+                + "the answer to the authentication is longer than the "
+                + allowed
+                + " bytes that the seam reads of it."
         );
     }
 
@@ -602,11 +682,15 @@ internal sealed class EtcdServer(
             JsonSerializer.Serialize(writer, authenticate, operation.RequestInfo);
         }
 
+        // The answer holds the token, so it is read into a pinned buffer that is zeroed once the token is read.
+        var answerLimit = Math.Min(Settings.MaxResponseBytes, AuthenticationAnswerBytes);
+        using var answerBuffer = new EtcdSecretBuffer(answerLimit + 1);
         var (status, answer) = await PostAsync(
                 operation,
                 body.WrittenMemory,
                 null,
                 false,
+                answerBuffer,
                 cancellationToken
             )
             .ConfigureAwait(false);
