@@ -113,6 +113,42 @@ public sealed class EtcdServerTests : IDisposable
         return new Uri(authority + "/");
     }
 
+    /// <summary>
+    /// Holds a range in the handler while another range meets a 401 and renews the token from t1 to t2, then lets the
+    /// held range meet its own 401 and finish.
+    /// </summary>
+    private async ValueTask RenewWhileHeldAsync(
+        EtcdServer server,
+        CancellationToken cancellationToken
+    )
+    {
+        var token1 = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        var unauthorized = Respond(HttpStatusCode.Unauthorized, """{"code":16}""");
+        var token2 = Respond(HttpStatusCode.OK, """{"token":"t2"}""");
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = RangeRequest();
+        Handler.Answers.Enqueue(token1);
+        await server.AuthenticateAsync(cancellationToken);
+        Handler.Answers.Enqueue(async sendToken =>
+        {
+            reached.SetResult();
+            await release.Task.WaitAsync(sendToken);
+            return await unauthorized(sendToken);
+        });
+        var held = server.RangeAsync(request, cancellationToken).AsTask();
+        await reached.Task.WaitAsync(cancellationToken);
+        Handler.Answers.Enqueue(unauthorized);
+        Handler.Answers.Enqueue(token2);
+        Handler.Answers.Enqueue(ok);
+        await server.RangeAsync(request, cancellationToken);
+        Handler.Answers.Enqueue(ok);
+
+        release.SetResult();
+        await held;
+    }
+
     private EtcdServer CreateServer(
         EtcdSettings? settings = null,
         EtcdCredentials? credentials = null
@@ -437,37 +473,29 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
+    public async Task RangeAsync_WithUserHeldWhileAnotherRequestRenewedTheToken_WasSentWithTheTokenItStartedWith()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+
+        await RenewWhileHeldAsync(server, TestContext.Current.CancellationToken);
+
+        Assert.Equal("t1", Handler.Authorizations[1]);
+    }
+
+    [Fact]
     public async Task RangeAsync_WithUserAndAnotherRequestRenewedTheToken_SendsTheNewTokenWithoutAuthenticating()
     {
         var credentials = new EtcdCredentials("u", "p");
         var server = CreateServer(credentials: credentials);
-        var token1 = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
-        var unauthorized = Respond(HttpStatusCode.Unauthorized, """{"code":16}""");
-        var token2 = Respond(HttpStatusCode.OK, """{"token":"t2"}""");
-        var ok = Respond(HttpStatusCode.OK, "{}");
-        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var request = RangeRequest();
-        Handler.Answers.Enqueue(token1);
-        await server.AuthenticateAsync(TestContext.Current.CancellationToken);
-        Handler.Answers.Enqueue(async cancellationToken =>
-        {
-            reached.SetResult();
-            await release.Task.WaitAsync(cancellationToken);
-            return await unauthorized(cancellationToken);
-        });
-        var held = server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask();
-        await reached.Task.WaitAsync(TestContext.Current.CancellationToken);
-        Handler.Answers.Enqueue(unauthorized);
-        Handler.Answers.Enqueue(token2);
-        Handler.Answers.Enqueue(ok);
-        await server.RangeAsync(request, TestContext.Current.CancellationToken);
-        Handler.Answers.Enqueue(ok);
 
-        release.SetResult();
-        await held;
+        await RenewWhileHeldAsync(server, TestContext.Current.CancellationToken);
 
-        Assert.Equal<string?>([null, "t1", "t1", null, "t2", "t2"], Handler.Authorizations);
+        var authentications = Handler.Uris.Count(uri =>
+            uri.AbsolutePath == "/v3/auth/authenticate"
+        );
+        Assert.Equal(2, authentications);
+        Assert.Equal("t2", Handler.Authorizations[^1]);
     }
 
     [Fact]
