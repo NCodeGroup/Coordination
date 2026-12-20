@@ -3,6 +3,7 @@
 
 using System.Buffers.Binary;
 using System.Text;
+using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Records;
@@ -150,23 +151,28 @@ internal static class EtcdRecordEnvelope
     }
 
     /// <summary>
-    /// Reads a record from the key and the value that etcd holds, giving it the key its envelope holds.
+    /// Reads a record from the key and the value that etcd holds, giving it the segments its envelope holds and the
+    /// partition depth its etcd key names.
     /// </summary>
     /// <param name="keyspace">The keyspace the record belongs to.</param>
     /// <param name="keyValue">The key and the value that etcd holds.</param>
-    /// <returns>The record, whose key has partition depth 0 and whose revision is the key's last modification.</returns>
+    /// <returns>The record, whose revision is the key's last modification.</returns>
     /// <exception cref="ArgumentNullException">The keyspace or the key and value is null.</exception>
-    /// <exception cref="FormatException">The value is not a record envelope of version 1.</exception>
+    /// <exception cref="FormatException">
+    /// The value is not a record envelope of version 1, or the etcd key names a partition depth that is not one or
+    /// that the envelope's segments are too few for.
+    /// </exception>
     public static StoredRecord Read(Keyspace keyspace, EtcdKeyValue keyValue)
     {
         ArgumentNullException.ThrowIfNull(keyspace);
         ArgumentNullException.ThrowIfNull(keyValue);
 
         var segments = ReadSegments(keyValue.Value ?? [], out var value);
+        var depth = EtcdKeys.PartitionDepthOf(keyValue.Key);
 
         try
         {
-            var key = new CoordinationKey(keyspace, segments);
+            var key = new CoordinationKey(keyspace, segments) { PartitionDepth = depth };
             var revision = new Revision(keyValue.ModRevision);
             return new StoredRecord(key, value, revision);
         }

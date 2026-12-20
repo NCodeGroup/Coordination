@@ -32,6 +32,14 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// </summary>
     private const ushort PeerPort = 2380;
 
+    // As the PostgreSQL servers' is, each member's data directory is in memory, so each commit's fsync costs a memory
+    // write instead of a disk write and the set suites' fills of 10,000 members fit the test run; no test restarts a
+    // member.
+    /// <summary>
+    /// The data directory of each member, which an in-memory mount holds.
+    /// </summary>
+    private const string DataPath = "/var/lib/etcd";
+
     /// <summary>
     /// Gets the password of <see cref="UserName"/>, drawn once per test run.
     /// </summary>
@@ -125,13 +133,14 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         return new ContainerBuilder(image)
             .WithNetwork(network)
             .WithNetworkAliases(flags.Name)
+            .WithTmpfsMount(DataPath)
             .WithPortBinding(ClientPort, assignRandomHostPort: true)
             .WithCommand(
                 "/usr/local/bin/etcd",
                 "--name",
                 flags.Name,
                 "--data-dir",
-                "/var/lib/etcd",
+                DataPath,
                 "--listen-client-urls",
                 $"http://0.0.0.0:{ClientPort}",
                 "--advertise-client-urls",

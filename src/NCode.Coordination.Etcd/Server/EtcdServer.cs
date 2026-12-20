@@ -177,6 +177,24 @@ internal sealed class EtcdServer(
     }
 
     /// <summary>
+    /// Runs a transaction that only reads: its branches hold ranges and no write.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The answer of etcd.</returns>
+    /// <exception cref="ArgumentNullException">The request is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public ValueTask<EtcdTxnResponse> ReadTxnAsync(
+        EtcdTxnRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return SendAsync(EtcdOperations.ReadTxn, request, cancellationToken);
+    }
+
+    /// <summary>
     /// Grants a lease.
     /// </summary>
     /// <param name="seconds">The time to live to ask for, in seconds.</param>

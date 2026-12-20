@@ -75,4 +75,11 @@ public sealed class EtcdProviderOptions
     /// <c>limit-exceeded</c>. It is at least 1,024, and 16,777,216 by default.
     /// </summary>
     public int MaxResponseBytes { get; set; } = EtcdSettings.DefaultMaxResponseBytes;
+
+    /// <summary>
+    /// Gets or sets the number of times an operation that reads, then writes on a condition, such as a counter's
+    /// increment, tries when other writers change what it read; after the last it fails as <c>unavailable</c>, with
+    /// nothing written. It is 1 to 100, and 8 by default.
+    /// </summary>
+    public int MaxConflictAttempts { get; set; } = EtcdSettings.DefaultMaxConflictAttempts;
 }

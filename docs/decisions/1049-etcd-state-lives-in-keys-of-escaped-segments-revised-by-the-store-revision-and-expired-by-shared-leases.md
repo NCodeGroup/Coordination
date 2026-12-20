@@ -67,10 +67,12 @@ What etcd offers (read 2026-11-29; sources under References):
 it never holds a `/`, so a prefix lists as one range. A record's revision is its key's modification revision. Every time
 to live is an etcd lease measured on etcd's clock, shared by writes whose deadlines fall within a reuse window.**
 
-1. **Keys.** `<prefix><cluster>/<keyspace segment>/…/_<tag>/<key segment>/…/`, every part ending in `/`. The prefix is
-   `ncode-coordination/` by default and set in the options: 1 to 128 characters of letters, digits, `-`, `_`, `.` and
-   `/`, ending in `/`. Tags: `_r` records, `_o` occurrences, `_c` counters, `_q` sequences, `_s` sets, `_l` leases, `_m`
-   semaphores, `_e` elections, `_k` claims, `_g` membership groups, `_n` notification topics and `_a` sessions, as
+1. **Keys.** `<prefix><cluster>/<keyspace segment>/…/_<tag>/<key segment>/…/`, then `p<depth>/` for a key whose
+   partition depth is above 0, every part ending in `/`: two keys that differ only in their depth are different keys,
+   and the depth comes last, so a key still lists under each of its prefixes. The prefix is `ncode-coordination/` by
+   default and set in the options: 1 to 128 characters of letters, digits, `-`, `_`, `.` and `/`, ending in `/`. Tags:
+   `_r` records, `_o` occurrences, `_c` counters, `_q` sequences, `_s` sets, `_l` leases, `_m` semaphores, `_e`
+   elections, `_k` claims, `_g` membership groups, `_n` notification topics and `_a` sessions, as
    [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
    rule 1's, without its `_x`, since etcd's leases need no expiry index. A primitive keeps its own keys under `<key>_`,
    such as a semaphore's slots, and reads them through that prefix only, never through a range of the key's own path.
@@ -89,15 +91,16 @@ to live is an etcd lease measured on etcd's clock, shared by writes whose deadli
 4. **Revisions.** A record's revision is its key's `mod_revision`, a listing's the range's header `revision`: etcd's
    store-wide revision, which grows with every write and need not be consecutive, as ADR-1014 rule 1 allows. Restoring a
    snapshot is outside every profile's declarations, since a revision read before it can name another write after it.
-5. **Listing.** Each page is one linearizable range from after the token to the prefix's end, in etcd's key order, so
-   the prefix's own record comes first. Its `limit` is the page size, or fewer: as many records as fit in
-   `MaxResponseBytes`, less 1,024 bytes for the answer's header, at the most a listed record takes, 107,076 bytes for
-   its key of up to 2,048 bytes and its envelope of up to 77,874 bytes, both sent in base64, and 512 bytes of other
-   fields, and at least 1, so 156 at the default 16 MiB. A page may so hold fewer records than its limit and still
-   carry a continuation token, as ADR-1014 rule 3 allows. The continuation token is the last key's text from the
-   listing prefix's closing `/` on, so the prefix's own record gives `/`: at most 15 segments of 66 bytes and that `/`,
-   991 characters. The page's revision is the range's, and a listed record's key is its envelope's segments, at
-   partition depth 0.
+5. **Listing.** Each page is one linearizable range from after the token to the end of the prefix's name at partition
+   depth 0, since a prefix's depth doesn't narrow a listing, in etcd's key order, so the prefix's own record at depth 0
+   comes first. Its `limit` is the page size, or fewer: as many records as fit in `MaxResponseBytes`, less 1,024 bytes
+   for the answer's header, at the most a listed record takes, 107,076 bytes for its key of up to 2,048 bytes and its
+   envelope of up to 77,874 bytes, both sent in base64, and 512 bytes of other fields, and at least 1, so 156 at the
+   default 16 MiB. A page may so hold fewer records than its limit and still carry a continuation token, as ADR-1014
+   rule 3 allows. The continuation token is the last key's text from the listing prefix's closing `/` on, so the
+   prefix's own record gives `/`: at most 15 segments of 66 bytes, that `/` and a depth's `p16/`, 995 characters. The
+   page's revision is the range's, and a listed record's key is its envelope's segments at the partition depth that its
+   etcd key's last part, `p<depth>/`, names, or 0 when its last part is a segment.
 6. **Leases for times to live.** A time to live is rounded up to whole seconds, and to etcd's 2-second floor. Each
    provider instance pools the leases it grants, each with its granted TTL and the instant, on the instance's monotonic
    clock, before it sent the grant. A write with time to live `t` attaches its key to a pooled lease whose remaining

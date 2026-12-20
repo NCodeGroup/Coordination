@@ -179,6 +179,21 @@ public sealed class EtcdJsonContextTests
     }
 
     [Fact]
+    public void Write_PutRequestThatKeepsTheLease_WritesIgnoreLease()
+    {
+        var request = new EtcdPutRequest
+        {
+            Key = "a/"u8.ToArray(),
+            Value = [1, 2],
+            IgnoreLease = true,
+        };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdPutRequest);
+
+        Assert.Equal("{\"key\":\"YS8=\",\"value\":\"AQI=\",\"ignore_lease\":true}", json);
+    }
+
+    [Fact]
     public void Write_TxnRequest_OmitsDefaults()
     {
         var key = "b/"u8.ToArray();

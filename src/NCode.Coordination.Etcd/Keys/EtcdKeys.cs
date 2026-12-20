@@ -97,6 +97,12 @@ internal sealed partial class EtcdKeys
     public const int MaxPrefixLength = 128;
 
     /// <summary>
+    /// The message of the failure of a key name whose last part starts with "p" and is not a partition depth.
+    /// </summary>
+    public const string DepthMessage =
+        "The etcd key ends with a part that starts with 'p' and is not 'p' and a partition depth above 0.";
+
+    /// <summary>
     /// The longest escaped text, in characters, that a segment keeps as text before it is replaced by its digest.
     /// </summary>
     private const int MaxEscapedLength = 64;
@@ -122,9 +128,19 @@ internal sealed partial class EtcdKeys
     private const int DigestBytes = 44;
 
     /// <summary>
+    /// The letter that starts the part of a key name that holds the key's partition depth.
+    /// </summary>
+    private const char DepthMark = 'p';
+
+    /// <summary>
     /// Gets the byte that follows each part of a key name.
     /// </summary>
     private static ReadOnlySpan<byte> Separator => "/"u8;
+
+    /// <summary>
+    /// Gets the byte that follows a key's name where the keys a primitive keeps under that key start.
+    /// </summary>
+    private static ReadOnlySpan<byte> OwnMark => "_"u8;
 
     /// <summary>
     /// Gets the hex digits that an escaped byte is written with, indexed by the value of each half of the byte.
@@ -230,7 +246,10 @@ internal sealed partial class EtcdKeys
     /// </summary>
     /// <param name="key">The key.</param>
     /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
-    /// <returns>The primitive's start and each encoded key segment, each followed by "/", as UTF-8.</returns>
+    /// <returns>
+    /// The primitive's start and each encoded key segment, each followed by "/", and, for a partition depth above 0,
+    /// "p" and the depth, followed by "/", as UTF-8.
+    /// </returns>
     /// <exception cref="ArgumentNullException">The key or the tag is null.</exception>
     /// <exception cref="ArgumentException">The tag is not valid.</exception>
     public byte[] ForKey(CoordinationKey key, string tag)
@@ -239,9 +258,53 @@ internal sealed partial class EtcdKeys
         ValidateTag(tag);
 
         using var name = new EtcdPooledBuffer();
-        WriteKeyspace(name, key.Keyspace);
-        WritePart(name, tag);
-        WriteSegments(name, key.Segments);
+        WriteKey(name, key, tag);
+
+        return name.WrittenMemory.ToArray();
+    }
+
+    /// <summary>
+    /// Returns the start of the names of the keys that a primitive keeps under a key, such as a set's members.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <returns>The key's name and "_", as UTF-8.</returns>
+    /// <exception cref="ArgumentNullException">The key or the tag is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    public byte[] ForOwnKeys(CoordinationKey key, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ValidateTag(tag);
+
+        using var name = new EtcdPooledBuffer();
+        WriteKey(name, key, tag);
+        name.Write(OwnMark);
+
+        return name.WrittenMemory.ToArray();
+    }
+
+    /// <summary>
+    /// Returns the name of one of the keys that a primitive keeps under a key, such as a set's member.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <param name="segment">The segment that names the own key.</param>
+    /// <returns>The key's name, "_", the encoded segment and a "/", as UTF-8.</returns>
+    /// <exception cref="ArgumentNullException">The key, the tag or the segment is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The tag is not valid, or the segment holds no value for its kind.
+    /// </exception>
+    public byte[] ForOwnKey(CoordinationKey key, string tag, KeySegment segment)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ValidateTag(tag);
+        ArgumentNullException.ThrowIfNull(segment);
+
+        using var name = new EtcdPooledBuffer();
+        WriteKey(name, key, tag);
+        name.Write(OwnMark);
+        WriteSegment(name, segment);
+        name.Write(Separator);
 
         return name.WrittenMemory.ToArray();
     }
@@ -305,6 +368,36 @@ internal sealed partial class EtcdKeys
     }
 
     /// <summary>
+    /// Reads the partition depth of the key that a key name names.
+    /// </summary>
+    /// <param name="name">The key name, as <see cref="ForKey"/> returns it.</param>
+    /// <returns>
+    /// The depth that the name's last part gives as "p" and the depth, or 0 when its last part doesn't start with "p".
+    /// </returns>
+    /// <exception cref="FormatException">
+    /// The name's last part starts with "p" and is not "p" and a depth above 0 without a leading zero.
+    /// </exception>
+    public static int PartitionDepthOf(ReadOnlySpan<byte> name)
+    {
+        var parts = name.EndsWith(Separator) ? name[..^1] : name;
+        var start = parts.LastIndexOf(Separator) + 1;
+        var last = parts[start..];
+        if (last.IsEmpty || last[0] != DepthMark)
+        {
+            return 0;
+        }
+
+        var digits = last[1..];
+        var parsed = Utf8Parser.TryParse(digits, out int depth, out var consumed);
+        if (!parsed || consumed != digits.Length || digits[0] is < (byte)'1' or > (byte)'9')
+        {
+            throw new FormatException(DepthMessage);
+        }
+
+        return depth;
+    }
+
+    /// <summary>
     /// Writes the start of every key name of a keyspace: the prefix, the cluster and each encoded segment, each
     /// followed by "/".
     /// </summary>
@@ -315,6 +408,27 @@ internal sealed partial class EtcdKeys
         Encoding.UTF8.GetBytes(Prefix, destination);
         WritePart(destination, keyspace.Cluster);
         WriteSegments(destination, keyspace.Segments);
+    }
+
+    /// <summary>
+    /// Writes the name of a key: the keyspace's start, the tag, each encoded segment and, for a partition depth above
+    /// 0, "p" and the depth, each followed by "/".
+    /// </summary>
+    /// <param name="destination">The buffer that the name is written to.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag.</param>
+    private void WriteKey(IBufferWriter<byte> destination, CoordinationKey key, string tag)
+    {
+        WriteKeyspace(destination, key.Keyspace);
+        WritePart(destination, tag);
+        WriteSegments(destination, key.Segments);
+
+        // "p" starts no encoded segment and no tag, and a depth of 0 adds nothing.
+        if (key.PartitionDepth > 0)
+        {
+            var depth = key.PartitionDepth.ToString(CultureInfo.InvariantCulture);
+            WritePart(destination, DepthMark + depth);
+        }
     }
 
     /// <summary>

@@ -3,17 +3,21 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using NCode.Coordination.Etcd.Counters;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Occurrences;
 using NCode.Coordination.Etcd.Records;
+using NCode.Coordination.Etcd.Sequences;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Sets;
 using NCode.Coordination.Etcd.Transactions;
 
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records and transactions, and
-/// declares every other primitive unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records, transactions, occurrences,
+/// sets, counters and sequences, and declares every other primitive unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -66,6 +70,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
         Tokens = new EtcdRandomTokens();
+        var jitter = new EtcdRandomJitter();
+        Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
         Services = CreateServices();
@@ -85,6 +91,11 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// Gets the key encoding under the provider's prefix.
     /// </summary>
     internal EtcdKeys Keys { get; }
+
+    /// <summary>
+    /// Gets the loop that repeats an attempt that another writer's change stopped.
+    /// </summary>
+    internal EtcdConflicts Conflicts { get; }
 
     /// <summary>
     /// Gets the transport whose client sends the requests, which the provider disposes.
@@ -110,10 +121,10 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: records and transactions are supported, and each other
-    /// primitive is unsupported until its story lands.
+    /// Returns what the provider declares for every primitive: the primitives it serves with the profile's guarantees,
+    /// and the others unsupported.
     /// </summary>
-    /// <param name="profile">The profile whose consistency the supported primitives declare.</param>
+    /// <param name="profile">The profile whose consistency the provider declares.</param>
     /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
     /// <exception cref="ArgumentNullException">The profile is null.</exception>
     internal static ImmutableArray<PrimitiveSupport> Declare(EtcdProfile profile)
@@ -124,14 +135,12 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     }
 
     /// <summary>
-    /// Returns what the provider declares for one primitive.
+    /// Describes one primitive: the guarantees of a primitive the provider serves, or the reason it doesn't.
     /// </summary>
-    /// <param name="primitive">The primitive to declare.</param>
-    /// <param name="profile">The profile whose consistency a supported primitive declares.</param>
-    /// <returns>
-    /// The primitive supported with the guarantees etcd gives, or unsupported with <see cref="NotBuiltReason"/>.
-    /// </returns>
-    // ADR-1047 rule 8 and ADR-1049 rule 7.
+    /// <param name="primitive">The primitive.</param>
+    /// <param name="profile">The profile whose consistency the provider declares.</param>
+    /// <returns>The support of the primitive.</returns>
+    // ADR-1047 rule 8, ADR-1048 rule 7 and ADR-1049 rule 7.
     private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
     {
         if (primitive == Primitives.Record)
@@ -155,6 +164,42 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
+        if (primitive == Primitives.Occurrence)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
+        if (primitive == Primitives.Set)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
+        if (primitive == Primitives.Counter)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock,
+                Guarantees.AtomicAcrossPartitions
+            );
+        }
+
+        if (primitive == Primitives.Sequence)
+        {
+            return PrimitiveSupport.Supported(primitive, profile.Consistency, Guarantees.Durable);
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -176,6 +221,10 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         {
             [typeof(IRecordService)] = new EtcdRecordService(Server, Leases, Keys),
             [typeof(ITransactionService)] = new EtcdTransactionService(Server, Leases, Keys),
+            [typeof(IOccurrenceService)] = new EtcdOccurrenceService(Server, Leases, Keys),
+            [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
+            [typeof(ICounterService)] = new EtcdCounterService(Server, Leases, Keys, Conflicts),
+            [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
         };
 
         return services.ToFrozenDictionary();

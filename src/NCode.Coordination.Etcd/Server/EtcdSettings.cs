@@ -24,6 +24,11 @@ internal sealed record EtcdSettings(ImmutableArray<Uri> Endpoints, string KeyPre
     public const int DefaultMaxResponseBytes = 16_777_216;
 
     /// <summary>
+    /// The default number of times an operation that reads, then writes on a condition, tries.
+    /// </summary>
+    public const int DefaultMaxConflictAttempts = 8;
+
+    /// <summary>
     /// Gets the default time a request may take.
     /// </summary>
     public static TimeSpan DefaultRequestTimeout { get; } = TimeSpan.FromSeconds(10);
@@ -42,6 +47,12 @@ internal sealed record EtcdSettings(ImmutableArray<Uri> Endpoints, string KeyPre
     /// Gets the largest answer the seam reads, in bytes of its body.
     /// </summary>
     public int MaxResponseBytes { get; init; } = DefaultMaxResponseBytes;
+
+    /// <summary>
+    /// Gets the number of times an operation that reads, then writes on a condition, tries before it gives up.
+    /// </summary>
+    // ADR-1048 rule 4.
+    public int MaxConflictAttempts { get; init; } = DefaultMaxConflictAttempts;
 
     /// <summary>
     /// Gets a value indicating whether requests may go out without TLS to a host that is not local.

@@ -1,0 +1,400 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using NCode.Coordination.Etcd.Keys;
+using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Values;
+using NCode.Coordination.Etcd.Wire;
+
+namespace NCode.Coordination.Etcd.Counters;
+
+/// <summary>
+/// The counters of the etcd provider: each is one key that holds its count, attached to a lease that lasts the time to
+/// live of the increment that created it.
+/// </summary>
+/// <param name="server">The seam to etcd.</param>
+/// <param name="leases">The lease layer over the seam.</param>
+/// <param name="keys">The key encoding under the provider's prefix.</param>
+/// <param name="conflicts">The loop that repeats an attempt that another writer's change stopped.</param>
+/// <exception cref="ArgumentNullException">The server, the leases, the keys or the conflicts are null.</exception>
+// ADR-1015 rule 4, ADR-1048 rules 4 and 7 and ADR-1049 rule 8.
+internal sealed class EtcdCounterService(
+    EtcdServer server,
+    EtcdLeases leases,
+    EtcdKeys keys,
+    EtcdConflicts conflicts
+) : ICounterService
+{
+    /// <summary>
+    /// The message that refuses a batch holding a null increment.
+    /// </summary>
+    public const string NullIncrementMessage = "A batch holds no null increment.";
+
+    /// <summary>
+    /// The message that refuses a batch whose increments are in more than one keyspace.
+    /// </summary>
+    public const string OneKeyspaceMessage = "Every increment of a batch is in one keyspace.";
+
+    /// <summary>
+    /// The message of the failure when a sum would pass the largest count.
+    /// </summary>
+    public const string OverflowMessage = "The counter would pass the largest count.";
+
+    /// <summary>
+    /// The message of the failure when etcd answers the read of a batch without a range that the read asked for.
+    /// </summary>
+    public const string MissingRangeMessage =
+        "The etcd server answered the read of a batch's counters without a range it asked for.";
+
+    /// <summary>
+    /// Gets the message that refuses a batch with too few or too many increments.
+    /// </summary>
+    public static string BatchSizeMessage { get; } =
+        $"A batch has 1 to {CoordinationLimits.MaxBatchIncrements} increments.";
+
+    /// <summary>
+    /// Gets the seam to etcd.
+    /// </summary>
+    private EtcdServer Server { get; } = server ?? throw new ArgumentNullException(nameof(server));
+
+    /// <summary>
+    /// Gets the lease layer over the seam.
+    /// </summary>
+    private EtcdLeases Leases { get; } = leases ?? throw new ArgumentNullException(nameof(leases));
+
+    /// <summary>
+    /// Gets the key encoding under the provider's prefix.
+    /// </summary>
+    private EtcdKeys Keys { get; } = keys ?? throw new ArgumentNullException(nameof(keys));
+
+    /// <summary>
+    /// Gets the loop that repeats an attempt that another writer's change stopped.
+    /// </summary>
+    private EtcdConflicts Conflicts { get; } =
+        conflicts ?? throw new ArgumentNullException(nameof(conflicts));
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The operation is a batch of one increment, which has no limit that stops it.
+    /// </remarks>
+    public async ValueTask<long> IncrementAsync(
+        CoordinationKey key,
+        long amount,
+        TimeToLive timeToLive,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(timeToLive);
+        ArgumentOutOfRangeException.ThrowIfLessThan(amount, 1);
+        EtcdCall.Check(options, cancellationToken);
+
+        CounterIncrement[] batch = [new CounterIncrement(key, amount, long.MaxValue, timeToLive)];
+        var result = await Conflicts
+            .RunAsync(token => ApplyOnceAsync(batch, token), cancellationToken)
+            .ConfigureAwait(false);
+
+        return result.Counts[0];
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The operation is one range of the counter's key, and a counter without a key counts 0.
+    /// </remarks>
+    public async ValueTask<long> ReadAsync(
+        CoordinationKey key,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        EtcdCall.Check(options, cancellationToken);
+
+        var name = Keys.ForKey(key, EtcdKeys.Counters);
+        var request = new EtcdRangeRequest { Key = name };
+        var range = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
+
+        return range.Kvs.Length > 0 ? EtcdStates.Read(range.Kvs[0].Value).Count : 0;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The operation is one delete of the counter's key, which succeeds when none exists.
+    /// </remarks>
+    public async ValueTask ResetAsync(
+        CoordinationKey key,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        EtcdCall.Check(options, cancellationToken);
+
+        var name = Keys.ForKey(key, EtcdKeys.Counters);
+        var request = new EtcdDeleteRangeRequest { Key = name };
+
+        await Server.DeleteRangeAsync(request, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The operation reads every counter of the batch in one read-only transaction, decides the batch here exactly as
+    /// the in-process service does, and writes the changed counters in one transaction that holds only while no other
+    /// writer changed a counter, and repeats while one did. A sum past <see cref="long.MaxValue"/> fails as
+    /// <c>limit-exceeded</c>, not applied.
+    /// </remarks>
+    public async ValueTask<CounterBatchResult> IncrementBatchAsync(
+        IReadOnlyList<CounterIncrement> increments,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        var batch = ValidateBatch(increments);
+        EtcdCall.Check(options, cancellationToken);
+
+        return await Conflicts
+            .RunAsync(token => ApplyOnceAsync(batch, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Checks that a batch has a valid number of increments, that none is null, and that every one is in one keyspace.
+    /// </summary>
+    /// <param name="increments">The increments of the batch.</param>
+    /// <returns>A copy of the increments.</returns>
+    /// <exception cref="ArgumentNullException">The increments are null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The batch has too few or too many increments, holds a null one, or spans keyspaces.
+    /// </exception>
+    private static CounterIncrement[] ValidateBatch(IReadOnlyList<CounterIncrement> increments)
+    {
+        ArgumentNullException.ThrowIfNull(increments);
+
+        if (increments.Count < 1 || increments.Count > CoordinationLimits.MaxBatchIncrements)
+        {
+            throw new ArgumentException(BatchSizeMessage, nameof(increments));
+        }
+
+        var batch = new CounterIncrement[increments.Count];
+
+        Keyspace? keyspace = null;
+        for (var position = 0; position < batch.Length; position++)
+        {
+            var increment = increments[position];
+            if (increment is null)
+            {
+                throw new ArgumentException(NullIncrementMessage, nameof(increments));
+            }
+
+            keyspace ??= increment.Key.Keyspace;
+            if (increment.Key.Keyspace != keyspace)
+            {
+                throw new ArgumentException(OneKeyspaceMessage, nameof(increments));
+            }
+
+            batch[position] = increment;
+        }
+
+        return batch;
+    }
+
+    /// <summary>
+    /// Makes one attempt to apply a batch.
+    /// </summary>
+    /// <param name="batch">The increments of the batch.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the write held, and the result of the batch.</returns>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or a sum would pass <see cref="long.MaxValue"/>.
+    /// </exception>
+    private async ValueTask<(bool Done, CounterBatchResult Result)> ApplyOnceAsync(
+        CounterIncrement[] batch,
+        CancellationToken cancellationToken
+    )
+    {
+        var counters = new List<EtcdCounterWrite>(batch.Length);
+        var index = new Dictionary<CoordinationKey, EtcdCounterWrite>(batch.Length);
+        foreach (var increment in batch)
+        {
+            if (index.ContainsKey(increment.Key))
+            {
+                continue;
+            }
+
+            var name = Keys.ForKey(increment.Key, EtcdKeys.Counters);
+            var counter = new EtcdCounterWrite(increment.Key, name, increment.TimeToLive);
+            index.Add(increment.Key, counter);
+            counters.Add(counter);
+        }
+
+        await ReadCountersAsync(counters, cancellationToken).ConfigureAwait(false);
+
+        var counts = new List<long>(batch.Length);
+        var written = new List<EtcdCounterWrite>(batch.Length);
+        int? exceeded = null;
+
+        for (var position = 0; position < batch.Length; position++)
+        {
+            var increment = batch[position];
+            var counter = index[increment.Key];
+            if (counter.Count > long.MaxValue - increment.Amount)
+            {
+                throw new CoordinationException(
+                    CoordinationErrorCodes.LimitExceeded,
+                    outcomeUnknown: false,
+                    OverflowMessage
+                );
+            }
+
+            counter.Count += increment.Amount;
+            if (!written.Contains(counter))
+            {
+                written.Add(counter);
+            }
+
+            counts.Add(counter.Count);
+            if (counter.Count > increment.Limit)
+            {
+                exceeded = position;
+                break;
+            }
+        }
+
+        var succeeded = await WriteCountersAsync(written, cancellationToken).ConfigureAwait(false);
+
+        return (succeeded, new CounterBatchResult(counts) { ExceededIndex = exceeded });
+    }
+
+    /// <summary>
+    /// Reads the counters of a batch in one transaction that only reads, and records each as it was read.
+    /// </summary>
+    /// <param name="counters">The counters of the batch, which this method fills in.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or etcd answered without a range that the read asked for.
+    /// </exception>
+    private async ValueTask ReadCountersAsync(
+        List<EtcdCounterWrite> counters,
+        CancellationToken cancellationToken
+    )
+    {
+        var ranges = new EtcdRequestOp[counters.Count];
+        for (var position = 0; position < counters.Count; position++)
+        {
+            var range = new EtcdRangeRequest { Key = counters[position].Name };
+            ranges[position] = new EtcdRequestOp { RequestRange = range };
+        }
+
+        var request = new EtcdTxnRequest { Success = ranges };
+
+        var response = await Server.ReadTxnAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Responses.Length != counters.Count)
+        {
+            throw MissingRange();
+        }
+
+        for (var position = 0; position < counters.Count; position++)
+        {
+            var range = response.Responses[position].ResponseRange ?? throw MissingRange();
+            var counter = counters[position];
+
+            counter.Stored = range.Kvs.Length > 0 ? range.Kvs[0] : null;
+            counter.Count = counter.Stored is null
+                ? 0
+                : EtcdStates.Read(counter.Stored.Value).Count;
+        }
+    }
+
+    /// <summary>
+    /// Writes the changed counters of a batch in one transaction that holds only while none of them changed.
+    /// </summary>
+    /// <param name="written">The counters to write, with the counts to write.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when the transaction held; false when another writer changed a counter.</returns>
+    /// <exception cref="CoordinationException">
+    /// A request to grant a lease or the write failed, or a lease ended before the write reached it twice.
+    /// </exception>
+    private async ValueTask<bool> WriteCountersAsync(
+        List<EtcdCounterWrite> written,
+        CancellationToken cancellationToken
+    )
+    {
+        var timesToLive = new List<TimeToLive>(written.Count);
+        foreach (var counter in written)
+        {
+            if (counter.Stored is null)
+            {
+                timesToLive.Add(counter.TimeToLive);
+            }
+        }
+
+        return await Leases
+            .AttachEachAsync(
+                timesToLive,
+                (leases, token) => TxnAsync(written, leases, token),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends the transaction that writes the counters: a compare and a put for each.
+    /// </summary>
+    /// <param name="written">The counters to write, with the counts to write.</param>
+    /// <param name="leases">The ID of the lease of each time to live, keyed by its whole seconds.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when the transaction held; false when another writer changed a counter.</returns>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    private async ValueTask<bool> TxnAsync(
+        List<EtcdCounterWrite> written,
+        IReadOnlyDictionary<long, long> leases,
+        CancellationToken cancellationToken
+    )
+    {
+        var compares = new EtcdCompare[written.Count];
+        var operations = new EtcdRequestOp[written.Count];
+        for (var position = 0; position < written.Count; position++)
+        {
+            var counter = written[position];
+            var value = EtcdStates.Write(counter.Key, counter.Count);
+            EtcdPutRequest put;
+            if (counter.Stored is { } stored)
+            {
+                compares[position] = EtcdCompares.Unchanged(counter.Name, stored.ModRevision);
+                put = new EtcdPutRequest
+                {
+                    Key = counter.Name,
+                    Value = value,
+                    IgnoreLease = true,
+                };
+            }
+            else
+            {
+                var lease = leases[counter.Seconds];
+                compares[position] = EtcdCompares.Absent(counter.Name);
+                put = new EtcdPutRequest
+                {
+                    Key = counter.Name,
+                    Value = value,
+                    Lease = lease,
+                };
+            }
+
+            operations[position] = new EtcdRequestOp { RequestPut = put };
+        }
+
+        var request = new EtcdTxnRequest { Compare = compares, Success = operations };
+        var response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
+
+        return response.Succeeded;
+    }
+
+    /// <summary>
+    /// Creates the failure of an answer that lacks a range that the read asked for.
+    /// </summary>
+    /// <returns>The failure, which is <c>unavailable</c> and not applied.</returns>
+    private static CoordinationException MissingRange() =>
+        new(CoordinationErrorCodes.Unavailable, outcomeUnknown: false, MissingRangeMessage);
+}

@@ -232,6 +232,53 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         );
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(101)]
+    public void AddEtcdProvider_ConflictAttemptsOutOfRange_Throws(int attempts)
+    {
+        var builder = CreateBuilder();
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            builder.Object.AddEtcdProvider(options =>
+            {
+                options.Endpoints.Add(Endpoint);
+                options.MaxConflictAttempts = attempts;
+            })
+        );
+
+        Assert.Equal("configure", exception.ParamName);
+        Assert.Equal(attempts, exception.ActualValue);
+        Assert.StartsWith(
+            EtcdCoordinationBuilderExtensions.MaxConflictAttemptsMessage,
+            exception.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public async Task AddEtcdProvider_ConflictAttemptsAtTheEndsOfTheirRange_ReachTheProvider(
+        int attempts
+    )
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+
+        builder.Object.AddEtcdProvider(options =>
+        {
+            options.Endpoints.Add(Endpoint);
+            options.MaxConflictAttempts = attempts;
+        });
+
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
+        Assert.Equal(attempts, provider.Server.Settings.MaxConflictAttempts);
+    }
+
     [Fact]
     public async Task AddEtcdProvider_AnswerLimitOf1024_ReachesTheProvider()
     {
@@ -316,6 +363,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal(expectedTimeout, settings.RequestTimeout);
         Assert.Equal(1_572_864, settings.MaxRequestBytes);
         Assert.Equal(16_777_216, settings.MaxResponseBytes);
+        Assert.Equal(8, settings.MaxConflictAttempts);
         Assert.False(settings.AllowUnencryptedConnections);
     }
 
@@ -515,6 +563,18 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var message = EtcdCoordinationBuilderExtensions.MaxRequestBytesMessage;
 
         Assert.Equal("EtcdProviderOptions.MaxRequestBytes is at least 1,024.", message);
+    }
+
+    #endregion
+
+    #region MaxConflictAttemptsMessage Property Tests
+
+    [Fact]
+    public void MaxConflictAttemptsMessage_Always_NamesTheRangeOfAttempts()
+    {
+        var message = EtcdCoordinationBuilderExtensions.MaxConflictAttemptsMessage;
+
+        Assert.Equal("EtcdProviderOptions.MaxConflictAttempts is 1 to 100.", message);
     }
 
     #endregion

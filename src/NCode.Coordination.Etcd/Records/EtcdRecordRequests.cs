@@ -169,12 +169,13 @@ internal static class EtcdRecordRequests
     }
 
     /// <summary>
-    /// Reads a record from a listing, giving it the key its envelope holds.
+    /// Reads a record from a listing, giving it the segments its envelope holds and the partition depth its etcd key
+    /// names.
     /// </summary>
     /// <param name="keyspace">The keyspace the record belongs to.</param>
     /// <param name="prefixKey">The etcd key of the listing prefix, which every listed key starts with.</param>
     /// <param name="keyValue">The key and the value that etcd listed.</param>
-    /// <returns>The record, whose key has partition depth 0.</returns>
+    /// <returns>The record.</returns>
     /// <exception cref="ArgumentNullException">The keyspace, the prefix or the key and value is null.</exception>
     /// <exception cref="CoordinationException">
     /// The key is outside the prefix or the value is not a record envelope, which is unavailable.

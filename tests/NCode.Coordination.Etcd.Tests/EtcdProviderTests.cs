@@ -14,6 +14,19 @@ public sealed class EtcdProviderTests(EtcdServers servers)
 {
     private static Uri ClosedEndpoint { get; } = new("http://127.0.0.1:1/");
 
+    public static TheoryData<EtcdProfile> Profiles =>
+        [EtcdProfiles.Cluster, EtcdProfiles.SingleMember];
+
+    public static TheoryData<Type> ServedServiceTypes =>
+        [
+            typeof(IRecordService),
+            typeof(ITransactionService),
+            typeof(IOccurrenceService),
+            typeof(ISetService),
+            typeof(ICounterService),
+            typeof(ISequenceService),
+        ];
+
     private static EtcdProvider CreateProvider(
         ImmutableArray<Uri> endpoints,
         EtcdTransport? transport = null
@@ -93,7 +106,15 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     public void Declaration_ForAnUnbuiltPrimitive_DeclaresItUnsupported()
     {
         using var provider = CreateProvider([ClosedEndpoint]);
-        Primitive[] built = [Primitives.Record, Primitives.Transaction];
+        Primitive[] built =
+        [
+            Primitives.Record,
+            Primitives.Transaction,
+            Primitives.Occurrence,
+            Primitives.Set,
+            Primitives.Counter,
+            Primitives.Sequence,
+        ];
 
         var unbuilt = provider.Declaration.Primitives.Where(support =>
             !built.Contains(support.Primitive)
@@ -104,6 +125,53 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             Assert.False(support.IsSupported);
             Assert.Equal(EtcdProvider.NotBuiltReason, support.UnsupportedReason);
         });
+    }
+
+    #endregion
+
+    #region Declare Tests
+
+    [Fact]
+    public void Declare_NullProfile_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdProvider.Declare(null!));
+
+        Assert.Equal("profile", exception.ParamName);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresTheServedPrimitivesWithItsConsistency(EtcdProfile profile)
+    {
+        var primitives = EtcdProvider.Declare(profile);
+
+        var consistency = profile.Consistency;
+        Guarantee[] expiring = [consistency, Guarantees.Durable, Guarantees.ServerClock];
+        Guarantee[] counting =
+        [
+            consistency,
+            Guarantees.Durable,
+            Guarantees.ServerClock,
+            Guarantees.AtomicAcrossPartitions,
+        ];
+        Guarantee[] sequencing = [consistency, Guarantees.Durable];
+
+        PrimitiveSupport Support(Primitive primitive) =>
+            primitives.Single(support => support.Primitive == primitive);
+
+        var record = Support(Primitives.Record);
+        var transaction = Support(Primitives.Transaction);
+        var occurrence = Support(Primitives.Occurrence);
+        var set = Support(Primitives.Set);
+        var counter = Support(Primitives.Counter);
+        var sequence = Support(Primitives.Sequence);
+
+        Assert.Equal<Guarantee>(expiring, record.Guarantees);
+        Assert.Equal<Guarantee>(counting, transaction.Guarantees);
+        Assert.Equal<Guarantee>(expiring, occurrence.Guarantees);
+        Assert.Equal<Guarantee>(expiring, set.Guarantees);
+        Assert.Equal<Guarantee>(counting, counter.Guarantees);
+        Assert.Equal<Guarantee>(sequencing, sequence.Guarantees);
     }
 
     #endregion
@@ -138,6 +206,18 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var service = provider.GetPrimitiveService(typeof(ILeaseService));
 
         Assert.Null(service);
+    }
+
+    [Theory]
+    [MemberData(nameof(ServedServiceTypes))]
+    public void GetPrimitiveService_ForAServedPrimitive_ImplementsItsService(Type serviceType)
+    {
+        using var provider = CreateProvider([ClosedEndpoint]);
+
+        var service = provider.GetPrimitiveService(serviceType);
+
+        Assert.NotNull(service);
+        Assert.IsAssignableFrom(serviceType, service);
     }
 
     [Fact]

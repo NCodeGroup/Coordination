@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text;
+using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Records.Tests;
@@ -228,6 +230,49 @@ public sealed class EtcdRecordRequestsTests
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Contains(EtcdRecordRequests.OutsideRangeMessage, exception.Message);
+    }
+
+    [Fact]
+    public void ReadListed_AKeyOfAPartitionDepth_GivesTheRecordAtThatDepth()
+    {
+        var key = Keyspace.CreateKey("cfg", "a") with { PartitionDepth = 1 };
+        var envelope = EtcdRecordEnvelope.Write(key, (byte[])[7]);
+        var keyValue = new EtcdKeyValue
+        {
+            Key = "p/prod/_r/tcfg/ta/p1/"u8.ToArray(),
+            Value = envelope,
+            ModRevision = 9,
+        };
+        var prefix = "p/prod/_r/"u8.ToArray();
+
+        var record = EtcdRecordRequests.ReadListed(Keyspace, prefix, keyValue);
+
+        Assert.Equal(key, record.Key);
+        Assert.Equal(1, record.Key.PartitionDepth);
+    }
+
+    [Theory]
+    [InlineData("p/prod/_r/tcfg/p0/", EtcdKeys.DepthMessage)]
+    [InlineData("p/prod/_r/tcfg/p2/", EtcdRecordEnvelope.UnreadableMessage)]
+    public void ReadListed_ADepthTheKeyCannotHave_IsUnavailableAndKnown(string name, string reason)
+    {
+        var key = Keyspace.CreateKey("cfg");
+        var envelope = EtcdRecordEnvelope.Write(key, (byte[])[1]);
+        var keyValue = new EtcdKeyValue
+        {
+            Key = Encoding.UTF8.GetBytes(name),
+            Value = envelope,
+            ModRevision = 9,
+        };
+        var prefix = "p/prod/_r/"u8.ToArray();
+
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdRecordRequests.ReadListed(Keyspace, prefix, keyValue)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains(reason, exception.Message);
     }
 
     #endregion

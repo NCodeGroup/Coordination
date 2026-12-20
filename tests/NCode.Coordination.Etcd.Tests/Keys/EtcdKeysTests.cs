@@ -337,25 +337,23 @@ public sealed class EtcdKeysTests
     }
 
     [Fact]
-    public void ForKey_LongestKey_IsUnder2048Bytes()
+    public void ForKey_PartitionDepths_NameDifferentKeys()
     {
-        var prefix = new string('p', 127) + "/";
-        var keys = new EtcdKeys(prefix);
-        var long256 = new string('\u20ac', 256);
-        var keyspaceSegments = Enumerable
-            .Range(0, Keyspace.MaxSegments)
-            .Select(_ => KeySegment.FromString(long256));
-        var keySegments = Enumerable
-            .Range(0, CoordinationKey.MaxSegments)
-            .Select(_ => KeySegment.FromString(long256))
-            .ToArray();
-        var cluster = new string('c', Keyspace.MaxClusterLength);
-        var keyspace = new Keyspace(cluster, keyspaceSegments);
-        var key = keyspace.CreateKey(keySegments);
+        var keys = CreateKeys();
+        var unpartitioned = Keyspace.CreateKey("a", "b");
+        var partitioned = unpartitioned with { PartitionDepth = 1 };
 
-        var name = keys.ForKey(key, EtcdKeys.Sessions);
+        var firstName = keys.ForKey(unpartitioned, EtcdKeys.Occurrences);
+        var secondName = keys.ForKey(partitioned, EtcdKeys.Occurrences);
 
-        Assert.True(name.Length < 2048);
+        var first = Text(firstName);
+        var second = Text(secondName);
+
+        Assert.True(
+            first != second,
+            "Keys that differ only in their partition depth share an etcd key."
+        );
+        Assert.Equal("p/prod/ttcell/n7/_o/ta/tb/p1/", second);
     }
 
     [Fact]
@@ -379,6 +377,178 @@ public sealed class EtcdKeysTests
         Assert.True(childInRange);
         Assert.False(siblingInRange);
         Assert.False(otherPrimitiveInRange);
+    }
+
+    #endregion
+
+    #region ForOwnKeys Tests
+
+    [Fact]
+    public void ForOwnKeys_Key_AddsTheMark()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var name = keys.ForOwnKeys(key, EtcdKeys.Sets);
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_s/tset/_", text);
+    }
+
+    [Fact]
+    public void ForOwnKeys_RangeOfAKey_HoldsItsOwnKeysOnly()
+    {
+        var keys = CreateKeys();
+        var set = Keyspace.CreateKey("set");
+        var start = keys.ForOwnKeys(set, EtcdKeys.Sets);
+        var end = EtcdKeys.RangeEnd(start);
+        var member = KeySegment.FromString("m");
+        var longer = Keyspace.CreateKey("set", "x");
+        var partitioned = set with { PartitionDepth = 1 };
+
+        var own = keys.ForOwnKey(set, EtcdKeys.Sets, member);
+        var longerKey = keys.ForOwnKey(longer, EtcdKeys.Sets, member);
+        var partitionedTwin = keys.ForOwnKey(partitioned, EtcdKeys.Sets, member);
+
+        var ownInRange = InRange(start, end, own);
+        var longerKeyInRange = InRange(start, end, longerKey);
+        var partitionedTwinInRange = InRange(start, end, partitionedTwin);
+
+        Assert.True(ownInRange);
+        Assert.False(longerKeyInRange);
+        Assert.False(partitionedTwinInRange);
+    }
+
+    [Fact]
+    public void ForOwnKeys_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKeys(null!, EtcdKeys.Sets)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKeys_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForOwnKeys(key, "s"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKeys_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForOwnKeys(key, null!));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForOwnKey Tests
+
+    [Fact]
+    public void ForOwnKey_Segment_AddsTheMarkAndTheSegment()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m1");
+
+        var name = keys.ForOwnKey(key, EtcdKeys.Sets, member);
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_s/tset/_tm1/", text);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullSegment_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(key, EtcdKeys.Sets, null!)
+        );
+
+        Assert.Equal("segment", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+        var member = KeySegment.FromString("m");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(null!, EtcdKeys.Sets, member)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForOwnKey(key, "s", member));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(key, null!, member)
+        );
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_LongestKeyAndMember_IsUnder2048Bytes()
+    {
+        var prefix = new string('p', 127) + "/";
+        var keys = new EtcdKeys(prefix);
+        var long256 = new string('\u20ac', 256);
+        var keyspaceSegments = Enumerable
+            .Range(0, Keyspace.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256));
+        var keySegments = Enumerable
+            .Range(0, CoordinationKey.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256))
+            .ToArray();
+        var cluster = new string('c', Keyspace.MaxClusterLength);
+        var keyspace = new Keyspace(cluster, keyspaceSegments);
+        var key = keyspace.CreateKey(keySegments) with
+        {
+            PartitionDepth = CoordinationKey.MaxSegments,
+        };
+
+        var member = KeySegment.FromString(long256);
+
+        var name = keys.ForOwnKey(key, EtcdKeys.Sets, member);
+
+        Assert.True(name.Length < 2048);
     }
 
     #endregion
@@ -436,6 +606,55 @@ public sealed class EtcdKeysTests
         var end = EtcdKeys.RangeEnd([0xFF, 0xFF]);
 
         Assert.Equal([0x00], end);
+    }
+
+    #endregion
+
+    #region PartitionDepthOf Tests
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void PartitionDepthOf_TheNameOfAKey_IsItsDepth(int depth)
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("p1", "a", 2) with { PartitionDepth = depth };
+        var name = keys.ForKey(key, EtcdKeys.Records);
+
+        var actual = EtcdKeys.PartitionDepthOf(name);
+
+        Assert.Equal(depth, actual);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/")]
+    [InlineData("p/prod/_r/ta")]
+    public void PartitionDepthOf_ANameWithoutADepth_IsZero(string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+
+        var actual = EtcdKeys.PartitionDepthOf(bytes);
+
+        Assert.Equal(0, actual);
+    }
+
+    [Theory]
+    [InlineData("p/prod/_r/ta/p/")]
+    [InlineData("p/prod/_r/ta/p0/")]
+    [InlineData("p/prod/_r/ta/p01/")]
+    [InlineData("p/prod/_r/ta/p-1/")]
+    [InlineData("p/prod/_r/ta/p+1/")]
+    [InlineData("p/prod/_r/ta/p1x/")]
+    [InlineData("p/prod/_r/ta/p99999999999/")]
+    public void PartitionDepthOf_ALastPartThatIsNotADepth_ThrowsFormatException(string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+
+        var exception = Assert.Throws<FormatException>(() => EtcdKeys.PartitionDepthOf(bytes));
+
+        Assert.Equal(EtcdKeys.DepthMessage, exception.Message);
     }
 
     #endregion
