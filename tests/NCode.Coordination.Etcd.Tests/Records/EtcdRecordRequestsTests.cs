@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Records.Tests;
@@ -251,9 +252,9 @@ public sealed class EtcdRecordRequestsTests
     }
 
     [Theory]
-    [InlineData("p/prod/_r/tcfg/p0/")]
-    [InlineData("p/prod/_r/tcfg/p2/")]
-    public void ReadListed_ADepthTheKeyCannotHave_IsUnavailableAndKnown(string name)
+    [InlineData("p/prod/_r/tcfg/p0/", EtcdKeys.DepthMessage)]
+    [InlineData("p/prod/_r/tcfg/p2/", EtcdRecordEnvelope.UnreadableMessage)]
+    public void ReadListed_ADepthTheKeyCannotHave_IsUnavailableAndKnown(string name, string reason)
     {
         var key = Keyspace.CreateKey("cfg");
         var envelope = EtcdRecordEnvelope.Write(key, (byte[])[1]);
@@ -271,6 +272,7 @@ public sealed class EtcdRecordRequestsTests
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
+        Assert.Contains(reason, exception.Message);
     }
 
     #endregion
