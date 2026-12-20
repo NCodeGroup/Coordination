@@ -23,6 +23,11 @@ internal sealed class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
     private byte[] Buffer { get; set; } = ArrayPool<byte>.Shared.Rent(FirstRentBytes);
 
     /// <summary>
+    /// Gets or sets a value indicating whether the buffer is disposed.
+    /// </summary>
+    private bool Disposed { get; set; }
+
+    /// <summary>
     /// Gets how many bytes were written.
     /// </summary>
     public int WrittenCount { get; private set; }
@@ -33,8 +38,10 @@ internal sealed class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
     public ReadOnlyMemory<byte> WrittenMemory => Buffer.AsMemory(0, WrittenCount);
 
     /// <inheritdoc />
+    /// <exception cref="ObjectDisposedException">The buffer is disposed.</exception>
     public void Advance(int count)
     {
+        ObjectDisposedException.ThrowIf(Disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(count, Buffer.Length - WrittenCount);
 
@@ -42,9 +49,11 @@ internal sealed class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
     }
 
     /// <inheritdoc />
+    /// <exception cref="ObjectDisposedException">The buffer is disposed.</exception>
     /// <exception cref="InvalidOperationException">The bytes asked for don't fit in the longest array.</exception>
     public Memory<byte> GetMemory(int sizeHint = 0)
     {
+        ObjectDisposedException.ThrowIf(Disposed, this);
         ArgumentOutOfRangeException.ThrowIfNegative(sizeHint);
 
         var needed = Math.Max(sizeHint, 1);
@@ -57,6 +66,7 @@ internal sealed class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
     }
 
     /// <inheritdoc />
+    /// <exception cref="ObjectDisposedException">The buffer is disposed.</exception>
     /// <exception cref="InvalidOperationException">The bytes asked for don't fit in the longest array.</exception>
     public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
 
@@ -70,6 +80,7 @@ internal sealed class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
     /// </summary>
     public void Dispose()
     {
+        Disposed = true;
         var rented = Buffer;
         Buffer = [];
         WrittenCount = 0;

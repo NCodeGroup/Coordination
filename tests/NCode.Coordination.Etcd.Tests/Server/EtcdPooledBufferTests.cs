@@ -73,6 +73,15 @@ public sealed class EtcdPooledBufferTests
         Assert.Throws<InvalidOperationException>(() => buffer.GetMemory(int.MaxValue));
     }
 
+    [Fact]
+    public void GetMemory_AfterDispose_Throws()
+    {
+        var buffer = new EtcdPooledBuffer();
+        buffer.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => buffer.GetMemory());
+    }
+
     #endregion
 
     #region GetSpan Tests
@@ -85,6 +94,15 @@ public sealed class EtcdPooledBufferTests
         var span = buffer.GetSpan(10_000);
 
         Assert.InRange(span.Length, 10_000, int.MaxValue);
+    }
+
+    [Fact]
+    public void GetSpan_AfterDispose_Throws()
+    {
+        var buffer = new EtcdPooledBuffer();
+        buffer.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => buffer.GetSpan());
     }
 
     #endregion
@@ -110,6 +128,15 @@ public sealed class EtcdPooledBufferTests
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Advance(-1));
 
         Assert.Equal("count", exception.ParamName);
+    }
+
+    [Fact]
+    public void Advance_AfterDispose_Throws()
+    {
+        var buffer = new EtcdPooledBuffer();
+        buffer.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => buffer.Advance(0));
     }
 
     #endregion

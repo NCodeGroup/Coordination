@@ -4,7 +4,6 @@
 using System.Buffers;
 using System.Buffers.Text;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -433,6 +432,7 @@ internal sealed partial class EtcdKeys
     /// </summary>
     /// <param name="destination">The buffer that the segment is written to.</param>
     /// <param name="number">The number.</param>
+    /// <exception cref="InvalidOperationException">The buffer gave fewer bytes than it was asked for.</exception>
     private static void WriteNumber(IBufferWriter<byte> destination, long number)
     {
         var span = destination.GetSpan(MaxNumberBytes);
@@ -443,7 +443,12 @@ internal sealed partial class EtcdKeys
             out var written,
             provider: CultureInfo.InvariantCulture
         );
-        Debug.Assert(formatted, "The span holds the longest 64-bit integer.");
+        if (!formatted)
+        {
+            throw new InvalidOperationException(
+                "The buffer has too few bytes for the digits of a 64-bit integer."
+            );
+        }
 
         destination.Advance(1 + written);
     }
@@ -453,13 +458,19 @@ internal sealed partial class EtcdKeys
     /// </summary>
     /// <param name="destination">The buffer that the segment is written to.</param>
     /// <param name="uuid">The UUID.</param>
+    /// <exception cref="InvalidOperationException">The buffer gave fewer bytes than it was asked for.</exception>
     private static void WriteUuid(IBufferWriter<byte> destination, Guid uuid)
     {
         var span = destination.GetSpan(UuidBytes);
         span[0] = (byte)'u';
         var digits = span[1..];
         var formatted = uuid.TryFormat(digits, out var written, "N");
-        Debug.Assert(formatted, "The span holds 32 hex digits.");
+        if (!formatted)
+        {
+            throw new InvalidOperationException(
+                "The buffer has too few bytes for the 32 hex digits of a UUID."
+            );
+        }
 
         destination.Advance(1 + written);
     }
