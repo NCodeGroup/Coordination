@@ -339,8 +339,11 @@ internal sealed class EtcdServer(
         string? sent = null;
         if (Credentials is not null)
         {
-            sent = Volatile.Read(ref token)
-                ?? await RenewTokenAsync(stale: null, cancellationToken).ConfigureAwait(false);
+            sent = Volatile.Read(ref token);
+            if (sent is null)
+            {
+                sent = await RenewTokenAsync(stale: null, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         var post = new EtcdPost(operation.Path, body.WrittenMemory, operation.Write)
@@ -522,7 +525,9 @@ internal sealed class EtcdServer(
             return false;
         }
 
-        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var stream = await content
+            .ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
 
         // The first read asks for room for the whole declared body and one byte more, so a body that keeps to its
         // length is read without the buffer growing.
