@@ -86,7 +86,8 @@ internal sealed class EtcdProbe(
     /// </summary>
     /// <param name="version">The version that a member reports, such as <c>3.7.4</c>.</param>
     /// <returns>
-    /// True when the text before any '-' or '+' is a version with a build part that is at least 3.5.0.
+    /// True when the text before any '-' or '+' is a version with a build part that is at least
+    /// <see cref="MinimumVersion"/>.
     /// </returns>
     public static bool IsSupportedVersion(string? version)
     {
@@ -117,7 +118,7 @@ internal sealed class EtcdProbe(
         if (!IsSupportedVersion(status.Version))
         {
             throw Unsupported(
-                $"The etcd member runs release '{status.Version}', and the provider needs etcd 3.5.0 or later."
+                $"The etcd member runs release '{status.Version}', and the provider needs etcd {MinimumVersion} or later."
             );
         }
 
