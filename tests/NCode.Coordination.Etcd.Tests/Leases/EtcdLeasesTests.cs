@@ -430,6 +430,117 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
 
     #endregion
 
+    #region AttachEachAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachEachAsync_ForTwoTimesToLive_GivesEachALeaseOfItsSeconds(string release)
+    {
+        var (_, leases) = Create(release);
+        TimeToLive[] timesToLive =
+        [
+            new(TimeSpan.FromSeconds(2)),
+            new(TimeSpan.FromSeconds(16)),
+            new(TimeSpan.FromSeconds(15.5)),
+        ];
+
+        var ids = await leases.AttachEachAsync<IReadOnlyDictionary<long, long>>(
+            timesToLive,
+            (leased, _) =>
+                ValueTask.FromResult<IReadOnlyDictionary<long, long>>(leased.ToDictionary()),
+            TestContext.Current.CancellationToken
+        );
+        var first = await leases.TimeToLiveAsync(ids[2], TestContext.Current.CancellationToken);
+        var second = await leases.TimeToLiveAsync(ids[16], TestContext.Current.CancellationToken);
+
+        Assert.Equal([2L, 16L], ids.Keys.Order());
+        Assert.NotEqual(ids[2], ids[16]);
+        Assert.NotNull(first);
+        Assert.InRange(first.Value, 1, 2);
+        Assert.NotNull(second);
+        Assert.InRange(second.Value, 15, 18);
+        Assert.Equal(1, leases.Pool.Count);
+    }
+
+    [Fact]
+    public async Task AttachEachAsync_NoTimeToLive_RunsTheWriteWithNoLease()
+    {
+        var leases = CreateUnreached();
+
+        var ids = await leases.AttachEachAsync<IReadOnlyDictionary<long, long>>(
+            [],
+            (leased, _) =>
+                ValueTask.FromResult<IReadOnlyDictionary<long, long>>(leased.ToDictionary()),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Empty(ids);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachEachAsync_WhenALeaseAlwaysEnds_RunsTheWriteTwiceAndIsUnavailable(
+        string release
+    )
+    {
+        var (_, leases) = Create(release);
+        var sixteenSeconds = TimeSpan.FromSeconds(16);
+        var timeToLive = new TimeToLive(sixteenSeconds);
+        var runs = 0;
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            leases
+                .AttachEachAsync<long>(
+                    [timeToLive],
+                    (_, _) =>
+                    {
+                        runs++;
+                        var gone = new EtcdLeaseNotFoundException("The lease is gone.");
+                        return ValueTask.FromException<long>(gone);
+                    },
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal(2, runs);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(EtcdLeases.LeaseEndedMessage, exception.Message);
+        Assert.IsType<EtcdLeaseNotFoundException>(exception.InnerException);
+        Assert.Equal(0, leases.Pool.Count);
+    }
+
+    [Fact]
+    public async Task AttachEachAsync_NullTimesToLive_Throws()
+    {
+        var leases = CreateUnreached();
+        Func<IReadOnlyDictionary<long, long>, CancellationToken, ValueTask<int>> write = (ids, _) =>
+            ValueTask.FromResult(ids.Count);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            leases.AttachEachAsync(null!, write, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("timesToLive", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task AttachEachAsync_NullWrite_Throws()
+    {
+        var leases = CreateUnreached();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            leases.AttachEachAsync<int>([], null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("write", exception.ParamName);
+    }
+
+    #endregion
+
     /// <summary>
     /// Answers every request with 404 and the error that etcd gives for a lease it no longer knows.
     /// </summary>

@@ -177,6 +177,87 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
     }
 
     /// <summary>
+    /// Runs a write that attaches its keys to leases of several times to live, each lasting at least its time to live.
+    /// </summary>
+    /// <typeparam name="T">The type that the write returns.</typeparam>
+    /// <param name="timesToLive">The times to live of the keys that the write attaches, which may repeat.</param>
+    /// <param name="write">
+    /// The write, which takes the ID of the lease of each time to live, keyed by its whole seconds as
+    /// <see cref="EtcdLeaseTerm.ToSeconds"/> rounds it, and attaches each key to the lease of its time to live.
+    /// </param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>What the write returned.</returns>
+    /// <exception cref="ArgumentNullException">The times to live or the write is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// A request to grant a lease or the write failed, or a lease ended before the write reached it twice.
+    /// </exception>
+    public async ValueTask<T> AttachEachAsync<T>(
+        IReadOnlyCollection<TimeToLive> timesToLive,
+        Func<IReadOnlyDictionary<long, long>, CancellationToken, ValueTask<T>> write,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(timesToLive);
+        ArgumentNullException.ThrowIfNull(write);
+
+        var seconds = new SortedSet<long>();
+        foreach (var timeToLive in timesToLive)
+        {
+            ArgumentNullException.ThrowIfNull(timeToLive, nameof(timesToLive));
+            seconds.Add(EtcdLeaseTerm.ToSeconds(timeToLive.Duration));
+        }
+
+        Pool.DropEnded();
+        var leases = new Dictionary<long, long>(seconds.Count);
+        foreach (var term in seconds)
+        {
+            if (!Pool.TryFind(term, out var lease))
+            {
+                lease = await GrantForAsync(term, cancellationToken).ConfigureAwait(false);
+            }
+
+            leases[term] = lease.Id;
+        }
+
+        try
+        {
+            return await write(leases, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EtcdLeaseNotFoundException)
+        {
+            foreach (var id in leases.Values)
+            {
+                Pool.Drop(id);
+            }
+        }
+
+        foreach (var term in seconds)
+        {
+            var lease = await GrantForAsync(term, cancellationToken).ConfigureAwait(false);
+            leases[term] = lease.Id;
+        }
+
+        try
+        {
+            return await write(leases, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EtcdLeaseNotFoundException exception)
+        {
+            foreach (var id in leases.Values)
+            {
+                Pool.Drop(id);
+            }
+
+            throw new CoordinationException(
+                CoordinationErrorCodes.Unavailable,
+                false,
+                LeaseEndedMessage,
+                exception
+            );
+        }
+    }
+
+    /// <summary>
     /// Grants a lease for a write of the seconds, longer by the reuse window, and pools it unless the window is 0.
     /// </summary>
     /// <param name="seconds">The seconds that the write asks for.</param>
