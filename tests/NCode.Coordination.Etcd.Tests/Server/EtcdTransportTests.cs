@@ -25,6 +25,29 @@ public sealed class EtcdTransportTests
         Assert.Equal(Timeout.InfiniteTimeSpan, transport.Client.Timeout);
     }
 
+    [Fact]
+    public void Create_AHandler_DisposesItWithTheTransport()
+    {
+        var handler = new TrackedHandler();
+        var transport = EtcdTransport.Create(handler);
+
+        Assert.True(transport.OwnsClient);
+        Assert.Equal(Timeout.InfiniteTimeSpan, transport.Client.Timeout);
+        Assert.False(handler.IsDisposed);
+
+        transport.Dispose();
+
+        Assert.True(handler.IsDisposed);
+    }
+
+    [Fact]
+    public void Create_NullHandler_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdTransport.Create(null!));
+
+        Assert.Equal("handler", exception.ParamName);
+    }
+
     #endregion
 
     #region CreateHandler Tests
@@ -115,4 +138,20 @@ public sealed class EtcdTransportTests
     }
 
     #endregion
+
+    private sealed class TrackedHandler : HttpMessageHandler
+    {
+        public bool IsDisposed { get; private set; }
+
+        protected override void Dispose(bool disposing)
+        {
+            IsDisposed = true;
+            base.Dispose(disposing);
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+    }
 }

@@ -1,16 +1,19 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Transactions;
 
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It declares every primitive unsupported until
-/// the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records and transactions, and
+/// declares every other primitive unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -63,8 +66,9 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
         Tokens = new EtcdRandomTokens();
-        var declared = Declare();
+        var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
+        Services = CreateServices();
     }
 
     /// <summary>
@@ -97,26 +101,84 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// </summary>
     private IEtcdTokens Tokens { get; }
 
+    /// <summary>
+    /// Gets the primitive services by the interface that each implements.
+    /// </summary>
+    private FrozenDictionary<Type, object> Services { get; }
+
     /// <inheritdoc />
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: nothing is built yet, so each is unsupported.
+    /// Returns what the provider declares for every primitive: records and transactions are supported, and each other
+    /// primitive is unsupported until its story lands.
     /// </summary>
-    /// <returns>Each of <see cref="Primitives.All"/>, unsupported with <see cref="NotBuiltReason"/>.</returns>
-    internal static ImmutableArray<PrimitiveSupport> Declare() =>
-        [
-            .. Primitives.All.Select(primitive =>
-                PrimitiveSupport.Unsupported(primitive, NotBuiltReason)
-            ),
-        ];
+    /// <param name="profile">The profile whose consistency the supported primitives declare.</param>
+    /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
+    /// <exception cref="ArgumentNullException">The profile is null.</exception>
+    internal static ImmutableArray<PrimitiveSupport> Declare(EtcdProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        return [.. Primitives.All.Select(primitive => Declare(primitive, profile))];
+    }
+
+    /// <summary>
+    /// Returns what the provider declares for one primitive.
+    /// </summary>
+    /// <param name="primitive">The primitive to declare.</param>
+    /// <param name="profile">The profile whose consistency a supported primitive declares.</param>
+    /// <returns>
+    /// The primitive supported with the guarantees etcd gives, or unsupported with <see cref="NotBuiltReason"/>.
+    /// </returns>
+    // ADR-1047 rule 8 and ADR-1049 rule 7.
+    private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
+    {
+        if (primitive == Primitives.Record)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
+        if (primitive == Primitives.Transaction)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock,
+                Guarantees.AtomicAcrossPartitions
+            );
+        }
+
+        return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+    }
 
     /// <inheritdoc />
     public object? GetPrimitiveService(Type serviceType)
     {
         ArgumentNullException.ThrowIfNull(serviceType);
 
-        return null;
+        return Services.GetValueOrDefault(serviceType);
+    }
+
+    /// <summary>
+    /// Creates the primitive services over the provider's seam, lease layer and key encoding.
+    /// </summary>
+    /// <returns>The services by the interface that each implements.</returns>
+    private FrozenDictionary<Type, object> CreateServices()
+    {
+        var services = new Dictionary<Type, object>
+        {
+            [typeof(IRecordService)] = new EtcdRecordService(Server, Leases, Keys),
+            [typeof(ITransactionService)] = new EtcdTransactionService(Server, Leases, Keys),
+        };
+
+        return services.ToFrozenDictionary();
     }
 
     /// <inheritdoc />

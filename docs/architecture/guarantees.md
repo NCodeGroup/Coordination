@@ -107,17 +107,19 @@ bullet.
   `src/NCode.Coordination.PostgreSql/PostgreSqlProfiles.cs`: `postgresql-standalone` and `postgresql-synchronous`
   declare `durability.durable`, and `postgresql-asynchronous`, the default, declares
   `durability.replicated-asynchronously`.
-- etcd (`Declare` in `src/NCode.Coordination.Etcd/EtcdProvider.cs`): every primitive is declared unsupported until
-  the story of [#35](https://github.com/NCodeGroup/Coordination/issues/35) that builds it lands. Its profiles, named
-  in `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
+- etcd (`Declare` in `src/NCode.Coordination.Etcd/EtcdProvider.cs`): a record declares the profile's consistency,
+  `durability.durable` and `expiry.server-clock`, and a transaction also declares `atomicity.across-partitions`;
+  every other primitive is declared unsupported until the story of
+  [#35](https://github.com/NCodeGroup/Coordination/issues/35) that builds it lands. Its profiles, named in
+  `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
   `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
   `consistency.linearizable-until-failover`.
 
-No built primitive declares `consistency.linearizable-across-failover`; the `etcd-cluster` profile holds it, and the
-primitives that declare it arrive with the stories of the etcd provider
-([#35](https://github.com/NCodeGroup/Coordination/issues/35)); the Consul provider
-([#77](https://github.com/NCodeGroup/Coordination/issues/77)) is planned for a server that keeps it. Each new provider
-adds its bullet to this list; the [providers](providers.md) page describes how a provider is written.
+Only the etcd provider's records and transactions declare `consistency.linearizable-across-failover`, under the
+`etcd-cluster` profile; its other primitives arrive with the stories of
+[#35](https://github.com/NCodeGroup/Coordination/issues/35), and the Consul provider
+([#77](https://github.com/NCodeGroup/Coordination/issues/77)) is planned for a server that keeps it too. Each new
+provider adds its bullet to this list; the [providers](providers.md) page describes how a provider is written.
 
 ## Related Decisions
 
