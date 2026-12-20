@@ -28,6 +28,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
 
     private EtcdLeases CreateUnreached()
     {
+        // Every test that calls this throws in a guard before the seam sends anything, so no request reaches the
+        // endpoint.
         var endpoint = new Uri("http://127.0.0.1:2379/");
         var (_, leases) = CreateAt([endpoint], TimeProvider.System);
 

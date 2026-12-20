@@ -38,7 +38,7 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
             Errors = errors ?? [],
         };
 
-    private static EtcdMemberListResponse Members(params bool[] learners) =>
+    private static EtcdMemberListResponse Members(params IEnumerable<bool> learners) =>
         new()
         {
             Members =
@@ -410,7 +410,7 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
     #endregion
 
-    private sealed class AnsweringHandler(params string[] answers) : HttpMessageHandler
+    private sealed class AnsweringHandler(params IEnumerable<string> answers) : HttpMessageHandler
     {
         private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
 

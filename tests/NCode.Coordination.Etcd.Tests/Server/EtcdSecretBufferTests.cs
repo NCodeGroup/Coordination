@@ -72,7 +72,12 @@ public sealed class EtcdSecretBufferTests
         using var buffer = new EtcdSecretBuffer(8);
         Write(buffer, "secret"u8);
 
-        Assert.Throws<InvalidOperationException>(() => buffer.GetMemory(3));
+        var exception = Assert.Throws<InvalidOperationException>(() => buffer.GetMemory(3));
+
+        Assert.Equal(
+            "The buffer for a secret has fewer free bytes than asked for, and it never grows.",
+            exception.Message
+        );
     }
 
     [Fact]
