@@ -16,11 +16,21 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
 {
     private EtcdTestScope Scope { get; } = new();
 
-    private Keyspace Keyspace { get; } = new("tests", Guid.NewGuid());
+    private Keyspace Keyspace { get; } = CreateKeyspace();
 
     private EtcdKeys Keys { get; } = new(KeyPrefix);
 
     public void Dispose() => Scope.Dispose();
+
+    /// <summary>
+    /// Creates a keyspace of a new identity, so each test instance keeps its own keys.
+    /// </summary>
+    /// <returns>The keyspace.</returns>
+    private static Keyspace CreateKeyspace()
+    {
+        var id = Guid.NewGuid();
+        return new Keyspace("tests", id);
+    }
 
     private (EtcdServer Server, EtcdTransactionService Service) CreateAt(
         ImmutableArray<Uri> endpoints
@@ -38,11 +48,17 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
         return (server, service);
     }
 
-    private (EtcdServer Server, EtcdTransactionService Service) Create(string release) =>
-        CreateAt(servers.Single(release).Endpoints);
+    private (EtcdServer Server, EtcdTransactionService Service) Create(string release)
+    {
+        var single = servers.Single(release);
+        return CreateAt(single.Endpoints);
+    }
 
-    private (EtcdServer Server, EtcdTransactionService Service) CreateUnreached() =>
-        CreateAt([new Uri("http://127.0.0.1:1/")]);
+    private (EtcdServer Server, EtcdTransactionService Service) CreateUnreached()
+    {
+        var endpoint = new Uri("http://127.0.0.1:1/");
+        return CreateAt([endpoint]);
+    }
 
     private async Task<long> LeaseOfAsync(
         EtcdServer server,
@@ -50,10 +66,9 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
         CancellationToken cancellationToken
     )
     {
-        var response = await server.RangeAsync(
-            new EtcdRangeRequest { Key = Keys.ForKey(key, EtcdKeys.Records) },
-            cancellationToken
-        );
+        var name = Keys.ForKey(key, EtcdKeys.Records);
+        var request = new EtcdRangeRequest { Key = name };
+        var response = await server.RangeAsync(request, cancellationToken);
 
         return Assert.Single(response.Kvs).Lease;
     }
@@ -65,11 +80,11 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
     {
         var (_, service) = CreateUnreached();
         var key = new CoordinationKey(Keyspace, "cfg");
-        var lifetime = RecordLifetime.ForSession(new SessionId(Keyspace, "session-1"));
-        var transaction = new RecordTransaction(
-            [RecordCondition.Absent(key)],
-            [RecordWrite.Put(key, new byte[] { 1 }, lifetime)]
-        );
+        var session = new SessionId(Keyspace, "session-1");
+        var lifetime = RecordLifetime.ForSession(session);
+        var absent = RecordCondition.Absent(key);
+        var put = RecordWrite.Put(key, (byte[])[1], lifetime);
+        var transaction = new RecordTransaction([absent], [put]);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
             await service.ExecuteAsync(transaction, null, TestContext.Current.CancellationToken)
@@ -90,22 +105,19 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
         var a = new CoordinationKey(Keyspace, "a");
         var b = new CoordinationKey(Keyspace, "b");
         var c = new CoordinationKey(Keyspace, "c");
-        var transaction = new RecordTransaction(
-            [RecordCondition.Absent(a), RecordCondition.Absent(b), RecordCondition.Absent(c)],
-            [
-                RecordWrite.Put(
-                    a,
-                    new byte[] { 1 },
-                    RecordLifetime.ForTimeToLive(new TimeToLive(TimeSpan.FromSeconds(2)))
-                ),
-                RecordWrite.Put(
-                    b,
-                    new byte[] { 2 },
-                    RecordLifetime.ForTimeToLive(new TimeToLive(TimeSpan.FromSeconds(16)))
-                ),
-                RecordWrite.Put(c, new byte[] { 3 }, RecordLifetime.Persistent),
-            ]
-        );
+        var absentA = RecordCondition.Absent(a);
+        var absentB = RecordCondition.Absent(b);
+        var absentC = RecordCondition.Absent(c);
+        var twoSeconds = TimeSpan.FromSeconds(2);
+        var twoToLive = new TimeToLive(twoSeconds);
+        var twoLifetime = RecordLifetime.ForTimeToLive(twoToLive);
+        var sixteenSeconds = TimeSpan.FromSeconds(16);
+        var sixteenToLive = new TimeToLive(sixteenSeconds);
+        var sixteenLifetime = RecordLifetime.ForTimeToLive(sixteenToLive);
+        var putA = RecordWrite.Put(a, (byte[])[1], twoLifetime);
+        var putB = RecordWrite.Put(b, (byte[])[2], sixteenLifetime);
+        var putC = RecordWrite.Put(c, (byte[])[3], RecordLifetime.Persistent);
+        var transaction = new RecordTransaction([absentA, absentB, absentC], [putA, putB, putC]);
 
         var result = await service.ExecuteAsync(transaction, null, cancellationToken);
 

@@ -15,11 +15,21 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
 {
     private EtcdTestScope Scope { get; } = new();
 
-    private Keyspace Keyspace { get; } = new("tests", Guid.NewGuid());
+    private Keyspace Keyspace { get; } = CreateKeyspace();
 
     private EtcdKeys Keys { get; } = new(KeyPrefix);
 
     public void Dispose() => Scope.Dispose();
+
+    /// <summary>
+    /// Creates a keyspace of a new identity, so each test instance keeps its own keys.
+    /// </summary>
+    /// <returns>The keyspace.</returns>
+    private static Keyspace CreateKeyspace()
+    {
+        var id = Guid.NewGuid();
+        return new Keyspace("tests", id);
+    }
 
     private (EtcdServer Server, EtcdRecordService Service) CreateAt(ImmutableArray<Uri> endpoints)
     {
@@ -35,11 +45,17 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         return (server, service);
     }
 
-    private (EtcdServer Server, EtcdRecordService Service) Create(string release) =>
-        CreateAt(servers.Single(release).Endpoints);
+    private (EtcdServer Server, EtcdRecordService Service) Create(string release)
+    {
+        var single = servers.Single(release);
+        return CreateAt(single.Endpoints);
+    }
 
-    private (EtcdServer Server, EtcdRecordService Service) CreateUnreached() =>
-        CreateAt([new Uri("http://127.0.0.1:1/")]);
+    private (EtcdServer Server, EtcdRecordService Service) CreateUnreached()
+    {
+        var endpoint = new Uri("http://127.0.0.1:1/");
+        return CreateAt([endpoint]);
+    }
 
     #region CreateAsync Tests
 
@@ -48,12 +64,13 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
     {
         var (_, service) = CreateUnreached();
         var key = new CoordinationKey(Keyspace, "cfg");
-        var lifetime = RecordLifetime.ForSession(new SessionId(Keyspace, "session-1"));
+        var session = new SessionId(Keyspace, "session-1");
+        var lifetime = RecordLifetime.ForSession(session);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
             await service.CreateAsync(
                 key,
-                new byte[] { 1 },
+                (byte[])[1],
                 lifetime,
                 null,
                 TestContext.Current.CancellationToken
@@ -74,13 +91,15 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
     {
         var (_, service) = CreateUnreached();
         var key = new CoordinationKey(Keyspace, "cfg");
-        var lifetime = RecordLifetime.ForSession(new SessionId(Keyspace, "session-1"));
+        var session = new SessionId(Keyspace, "session-1");
+        var lifetime = RecordLifetime.ForSession(session);
+        var revision = new Revision(1);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
             await service.CompareAndSwapAsync(
                 key,
-                new Revision(1),
-                new byte[] { 1 },
+                revision,
+                (byte[])[1],
                 lifetime,
                 null,
                 TestContext.Current.CancellationToken
@@ -153,35 +172,29 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         var child = new CoordinationKey(Keyspace, "cfg", "a");
         await service.CreateAsync(
             prefix,
-            new byte[] { 1 },
+            (byte[])[1],
             RecordLifetime.Persistent,
             null,
             cancellationToken
         );
         await service.CreateAsync(
             child,
-            new byte[] { 2 },
+            (byte[])[2],
             RecordLifetime.Persistent,
             null,
             cancellationToken
         );
+        var firstPage = new RecordPageRequest(1);
 
-        var first = await service.ListAsync(
-            prefix,
-            new RecordPageRequest(1),
-            null,
-            cancellationToken
-        );
-        var second = await service.ListAsync(
-            prefix,
-            new RecordPageRequest(1) { ContinuationToken = first.ContinuationToken },
-            null,
-            cancellationToken
-        );
+        var first = await service.ListAsync(prefix, firstPage, null, cancellationToken);
+        var secondPage = new RecordPageRequest(1) { ContinuationToken = first.ContinuationToken };
+        var second = await service.ListAsync(prefix, secondPage, null, cancellationToken);
 
-        Assert.Equal(prefix.Segments, Assert.Single(first.Records).Key.Segments);
+        var firstRecord = Assert.Single(first.Records);
+        var secondRecord = Assert.Single(second.Records);
+        Assert.Equal(prefix.Segments, firstRecord.Key.Segments);
         Assert.Equal("/", first.ContinuationToken);
-        Assert.Equal(child.Segments, Assert.Single(second.Records).Key.Segments);
+        Assert.Equal(child.Segments, secondRecord.Key.Segments);
         Assert.Null(second.ContinuationToken);
     }
 
