@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
@@ -17,18 +18,20 @@ public sealed class EtcdSetServiceTests : IDisposable
 
     private static TimeToLive TimeToLive { get; } = new(Minute);
 
-    private EtcdTestScope Scope { get; } = new();
-
-    public void Dispose() => Scope.Dispose();
-
     private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
 
     private static EtcdConflicts CreateConflicts()
     {
+        var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(start);
         var jitter = new EtcdRandomJitter();
 
-        return new EtcdConflicts(1, TimeProvider.System, jitter);
+        return new EtcdConflicts(1, time, jitter);
     }
+
+    private EtcdTestScope Scope { get; } = new();
+
+    public void Dispose() => Scope.Dispose();
 
     private EtcdSetService CreateService(params IEnumerable<string> answers)
     {
@@ -104,6 +107,52 @@ public sealed class EtcdSetServiceTests : IDisposable
     #region AddAsync Tests
 
     [Fact]
+    public async Task AddAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+        var member = KeySegment.FromString("m");
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .AddAsync(null!, member, TimeToLive, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task AddAsync_NullMember_Throws()
+    {
+        var service = CreateService();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .AddAsync(key, null!, TimeToLive, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("member", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task AddAsync_NullTimeToLive_Throws()
+    {
+        var service = CreateService();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m");
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .AddAsync(key, member, null!, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("timeToLive", exception.ParamName);
+    }
+
+    [Fact]
     public async Task AddAsync_CountWithoutTheRevisionItReadAt_ThrowsUnavailable()
     {
         var service = CreateService("""{"count":"1"}""");
@@ -123,7 +172,49 @@ public sealed class EtcdSetServiceTests : IDisposable
 
     #endregion
 
+    #region RemoveAsync Tests
+
+    [Fact]
+    public async Task RemoveAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+        var member = KeySegment.FromString("m");
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.RemoveAsync(null!, member, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task RemoveAsync_NullMember_Throws()
+    {
+        var service = CreateService();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.RemoveAsync(key, null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("member", exception.ParamName);
+    }
+
+    #endregion
+
     #region ListAsync Tests
+
+    [Fact]
+    public async Task ListAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.ListAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
 
     [Fact]
     public async Task ListAsync_ValueTheProviderDidNotWrite_ThrowsUnavailable()
@@ -140,6 +231,22 @@ public sealed class EtcdSetServiceTests : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdStates.UnreadableMessage, exception.Message);
+    }
+
+    #endregion
+
+    #region ClearAsync Tests
+
+    [Fact]
+    public async Task ClearAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.ClearAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
     }
 
     #endregion
