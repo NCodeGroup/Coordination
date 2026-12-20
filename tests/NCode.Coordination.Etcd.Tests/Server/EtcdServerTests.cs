@@ -76,6 +76,25 @@ public sealed class EtcdServerTests : IDisposable
         return memory.ToArray();
     }
 
+    /// <summary>
+    /// Sends a range that succeeds and returns the endpoint it went to, which is the endpoint of the next request.
+    /// </summary>
+    private async ValueTask<Uri> NextEndpointAsync(
+        EtcdServer server,
+        CancellationToken cancellationToken
+    )
+    {
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
+
+        await server.RangeAsync(request, cancellationToken);
+
+        var sent = Handler.Uris[^1];
+        var authority = sent.GetLeftPart(UriPartial.Authority);
+        return new Uri(authority + "/");
+    }
+
     private EtcdServer CreateServer(
         EtcdSettings? settings = null,
         EtcdCredentials? credentials = null
@@ -191,7 +210,8 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(Second, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(Second, next);
     }
 
     [Fact]
@@ -286,7 +306,8 @@ public sealed class EtcdServerTests : IDisposable
         await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal<string?>([null, "t1", null, "t2"], Handler.Authorizations);
-        Assert.Equal(First, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(First, next);
     }
 
     [Fact]
@@ -333,20 +354,33 @@ public sealed class EtcdServerTests : IDisposable
     {
         var credentials = new EtcdCredentials("u", "p");
         var server = CreateServer(credentials: credentials);
-        server.UseToken("t1");
-        Handler.Answers.Enqueue(cancellationToken =>
-        {
-            server.UseToken("t2");
-            return Respond(HttpStatusCode.Unauthorized, """{"code":16}""")(cancellationToken);
-        });
+        var token1 = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        var unauthorized = Respond(HttpStatusCode.Unauthorized, """{"code":16}""");
+        var token2 = Respond(HttpStatusCode.OK, """{"token":"t2"}""");
         var ok = Respond(HttpStatusCode.OK, "{}");
-        Handler.Answers.Enqueue(ok);
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var request = RangeRequest();
-
+        Handler.Answers.Enqueue(token1);
+        await server.AuthenticateAsync(TestContext.Current.CancellationToken);
+        Handler.Answers.Enqueue(async cancellationToken =>
+        {
+            reached.SetResult();
+            await release.Task.WaitAsync(cancellationToken);
+            return await unauthorized(cancellationToken);
+        });
+        var held = server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask();
+        await reached.Task.WaitAsync(TestContext.Current.CancellationToken);
+        Handler.Answers.Enqueue(unauthorized);
+        Handler.Answers.Enqueue(token2);
+        Handler.Answers.Enqueue(ok);
         await server.RangeAsync(request, TestContext.Current.CancellationToken);
+        Handler.Answers.Enqueue(ok);
 
-        Assert.Equal<string?>(["t1", "t2"], Handler.Authorizations);
-        Assert.All(Handler.Uris, uri => Assert.EndsWith("/v3/kv/range", uri.AbsolutePath));
+        release.SetResult();
+        await held;
+
+        Assert.Equal<string?>([null, "t1", "t1", null, "t2", "t2"], Handler.Authorizations);
     }
 
     [Fact]
@@ -382,7 +416,8 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(Second, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(Second, next);
     }
 
     [Fact]
@@ -508,7 +543,8 @@ public sealed class EtcdServerTests : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
         Assert.Same(reset, exception.InnerException);
-        Assert.Equal(Second, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(Second, next);
     }
 
     [Fact]
@@ -595,7 +631,8 @@ public sealed class EtcdServerTests : IDisposable
         Assert.Equal(code, exception.Code);
         Assert.Equal(outcomeUnknown, exception.OutcomeUnknown);
         Assert.Contains("no leader", exception.Message);
-        Assert.Equal(moves ? Second : First, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(moves ? Second : First, next);
     }
 
     [Fact]
@@ -619,7 +656,8 @@ public sealed class EtcdServerTests : IDisposable
         );
 
         Assert.Contains("lease not found", exception.Message);
-        Assert.Equal(First, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(First, next);
     }
 
     [Fact]
@@ -636,7 +674,8 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
-        Assert.Equal(Second, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(Second, next);
     }
 
     [Fact]
@@ -678,7 +717,8 @@ public sealed class EtcdServerTests : IDisposable
         );
 
         Assert.Contains("lease not found", exception.Message);
-        Assert.Equal(First, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(First, next);
     }
 
     [Fact]
@@ -736,7 +776,8 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(Second, server.CurrentEndpoint);
+        var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+        Assert.Equal(Second, next);
     }
 
     #endregion

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using System.Net;
 using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Tests.Servers;
@@ -29,6 +30,23 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
         var server = new EtcdServer(transport, settings, credentials);
         Scope.Own(server);
         Scope.Own(transport);
+
+        return server;
+    }
+
+    private EtcdServer CreateServer(
+        ImmutableArray<Uri> endpoints,
+        EtcdCredentials? credentials,
+        HttpMessageHandler handler
+    )
+    {
+        var settings = new EtcdSettings(endpoints, KeyPrefix);
+        var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var transport = EtcdTransport.FromHostClient(client);
+        var server = new EtcdServer(transport, settings, credentials);
+        Scope.Own(server);
+        Scope.Own(transport);
+        Scope.Own(client);
 
         return server;
     }
@@ -97,12 +115,14 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     public async Task PutAsync_WithAStaleToken_RenewsItAndWorks(string release)
     {
         var single = servers.Single(release);
-        var server = CreateServer(single.Endpoints, User);
+        var inner = EtcdTransport.CreateHandler();
+        var stale = new StaleTokenHandler(inner);
+        var server = CreateServer(single.Endpoints, User, stale);
         var put = new EtcdPutRequest { Key = NewKey("test"), Value = [1] };
-        server.UseToken("stale.1");
 
         var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
 
+        Assert.Equal(HttpStatusCode.Unauthorized, stale.StaleStatus);
         Assert.NotNull(response.Header);
     }
 
@@ -314,4 +334,32 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     }
 
     #endregion
+
+    /// <summary>
+    /// Sends the first request that carries a token with a token etcd never issued in its place, and records etcd's
+    /// answer to it.
+    /// </summary>
+    private sealed class StaleTokenHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private const string AuthorizationHeader = "Authorization";
+
+        public HttpStatusCode? StaleStatus { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            if (StaleStatus is not null || !request.Headers.Contains(AuthorizationHeader))
+            {
+                return await base.SendAsync(request, cancellationToken);
+            }
+
+            request.Headers.Remove(AuthorizationHeader);
+            request.Headers.TryAddWithoutValidation(AuthorizationHeader, "stale.1");
+            var response = await base.SendAsync(request, cancellationToken);
+            StaleStatus = response.StatusCode;
+            return response;
+        }
+    }
 }

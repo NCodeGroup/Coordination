@@ -51,11 +51,6 @@ internal sealed class EtcdServer(
     public EtcdSettings Settings { get; } = settings;
 
     /// <summary>
-    /// Gets the endpoint that the next request goes to.
-    /// </summary>
-    public Uri CurrentEndpoint => Settings.Endpoints[Volatile.Read(ref endpointIndex)];
-
-    /// <summary>
     /// Gets a value that says whether the seam authenticates a user.
     /// </summary>
     public bool HasUser => Credentials is not null;
@@ -92,15 +87,6 @@ internal sealed class EtcdServer(
     public void Dispose()
     {
         Gate.Dispose();
-    }
-
-    /// <summary>
-    /// Sets the token that requests send, for a test.
-    /// </summary>
-    /// <param name="value">The token.</param>
-    internal void UseToken(string value)
-    {
-        Volatile.Write(ref token, value);
     }
 
     /// <summary>
