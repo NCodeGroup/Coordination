@@ -146,8 +146,8 @@ public sealed class EtcdKeysTests
 
         var encoded = EtcdKeys.EncodeSegment(segment);
 
-        Assert.StartsWith("h", encoded, StringComparison.Ordinal);
-        Assert.Equal(44, encoded.Length);
+        // Python's base64.urlsafe_b64encode(hashlib.sha256(("\u20ac" * 8).encode()).digest()), without its "=".
+        Assert.Equal("ha3CFaTLz4gIs-UFySnI3SUr0iyQHpmJSUHTeMz2CkUY", encoded);
     }
 
     [Fact]
@@ -195,6 +195,16 @@ public sealed class EtcdKeysTests
         Assert.Equal("p/prod/ttcell/n7/", text);
     }
 
+    [Fact]
+    public void ForKeyspace_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForKeyspace(null!));
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
     #endregion
 
     #region ForPrimitive Tests
@@ -217,6 +227,30 @@ public sealed class EtcdKeysTests
         var keys = CreateKeys();
 
         var exception = Assert.Throws<ArgumentException>(() => keys.ForPrimitive(Keyspace, "r"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForPrimitive_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForPrimitive(null!, EtcdKeys.Records)
+        );
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForPrimitive_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForPrimitive(Keyspace, null!)
+        );
 
         Assert.Equal("tag", exception.ParamName);
     }
@@ -245,6 +279,29 @@ public sealed class EtcdKeysTests
         var key = Keyspace.CreateKey("a");
 
         var exception = Assert.Throws<ArgumentException>(() => keys.ForKey(key, "r"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForKey(null!, EtcdKeys.Records)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("a");
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForKey(key, null!));
 
         Assert.Equal("tag", exception.ParamName);
     }
