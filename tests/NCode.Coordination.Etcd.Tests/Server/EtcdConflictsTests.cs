@@ -1,10 +1,14 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Time.Testing;
+
 namespace NCode.Coordination.Etcd.Server.Tests;
 
 public sealed class EtcdConflictsTests
 {
+    private static DateTimeOffset Start { get; } = new(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+
     #region Ceiling Tests
 
     [Theory]
@@ -33,7 +37,8 @@ public sealed class EtcdConflictsTests
     public async Task RunAsync_FirstAttemptDone_ReturnsItsResultWithoutWaiting()
     {
         var jitter = new RecordingJitter();
-        var conflicts = new EtcdConflicts(3, TimeProvider.System, jitter);
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(3, time, jitter);
 
         var result = await conflicts.RunAsync(
             _ => ValueTask.FromResult((true, 7)),
@@ -48,7 +53,8 @@ public sealed class EtcdConflictsTests
     public async Task RunAsync_ConflictThenDone_WaitsOnceAndReturnsTheResult()
     {
         var jitter = new RecordingJitter();
-        var conflicts = new EtcdConflicts(3, TimeProvider.System, jitter);
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(3, time, jitter);
         var attempts = 0;
 
         var result = await conflicts.RunAsync(
@@ -67,10 +73,42 @@ public sealed class EtcdConflictsTests
     }
 
     [Fact]
+    public async Task RunAsync_ConflictThenDone_WaitsTheDelayOnItsClock()
+    {
+        var delay = TimeSpan.FromMinutes(1);
+        var bound = TimeSpan.FromSeconds(30);
+        var jitter = new RecordingJitter { Delay = delay };
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(3, time, jitter);
+        var attempts = 0;
+
+        var running = conflicts
+            .RunAsync(
+                _ =>
+                {
+                    attempts++;
+                    return ValueTask.FromResult((attempts == 2, 2));
+                },
+                TestContext.Current.CancellationToken
+            )
+            .AsTask();
+        var doneBeforeTheDelay = running.IsCompleted;
+        var attemptsBeforeTheDelay = attempts;
+        time.Advance(delay);
+        var result = await running.WaitAsync(bound, TestContext.Current.CancellationToken);
+
+        Assert.False(doneBeforeTheDelay);
+        Assert.Equal(1, attemptsBeforeTheDelay);
+        Assert.Equal(2, result);
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
     public async Task RunAsync_EveryAttemptConflicts_ThrowsUnavailableWithNothingWritten()
     {
         var jitter = new RecordingJitter();
-        var conflicts = new EtcdConflicts(3, TimeProvider.System, jitter);
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(3, time, jitter);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             conflicts
@@ -93,7 +131,8 @@ public sealed class EtcdConflictsTests
     public async Task RunAsync_NullAttempt_Throws()
     {
         var jitter = new RecordingJitter();
-        var conflicts = new EtcdConflicts(3, TimeProvider.System, jitter);
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(3, time, jitter);
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             conflicts.RunAsync<int>(null!, TestContext.Current.CancellationToken).AsTask()
@@ -108,10 +147,12 @@ public sealed class EtcdConflictsTests
     {
         public List<TimeSpan> Ceilings { get; } = [];
 
+        public TimeSpan Delay { get; init; } = TimeSpan.Zero;
+
         public TimeSpan Next(TimeSpan ceiling)
         {
             Ceilings.Add(ceiling);
-            return TimeSpan.Zero;
+            return Delay;
         }
     }
 }

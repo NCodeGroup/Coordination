@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
@@ -12,18 +13,20 @@ public sealed class EtcdSequenceServiceTests : IDisposable
 {
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
-    private EtcdTestScope Scope { get; } = new();
-
-    public void Dispose() => Scope.Dispose();
-
     private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
 
     private static EtcdConflicts CreateConflicts()
     {
+        var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(start);
         var jitter = new EtcdRandomJitter();
 
-        return new EtcdConflicts(1, TimeProvider.System, jitter);
+        return new EtcdConflicts(1, time, jitter);
     }
+
+    private EtcdTestScope Scope { get; } = new();
+
+    public void Dispose() => Scope.Dispose();
 
     private EtcdSequenceService CreateService(params IEnumerable<string> answers)
     {
@@ -80,6 +83,18 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     #region NextAsync Tests
 
     [Fact]
+    public async Task NextAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.NextAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
     public async Task NextAsync_SequenceAtTheLargestNumber_ThrowsLimitExceeded()
     {
         var key = Keyspace.CreateKey("a");
@@ -95,6 +110,41 @@ public sealed class EtcdSequenceServiceTests : IDisposable
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdSequenceService.ExhaustedMessage, exception.Message);
+    }
+
+    #endregion
+
+    #region ReserveAsync Tests
+
+    [Fact]
+    public async Task ReserveAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.ReserveAsync(null!, 1, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(CoordinationLimits.MaxSequenceBlock)]
+    public async Task ReserveAsync_CountAtABound_ReservesTheBlock(int count)
+    {
+        var service = CreateService("{}", """{"succeeded":true}""");
+        var key = Keyspace.CreateKey("a");
+
+        var block = await service.ReserveAsync(
+            key,
+            count,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(1, block.First);
+        Assert.Equal(count, block.Count);
     }
 
     #endregion

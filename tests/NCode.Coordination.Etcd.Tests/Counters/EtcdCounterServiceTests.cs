@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
@@ -17,17 +18,15 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
 
     private static TimeToLive TimeToLive { get; } = new(Minute);
 
-    private EtcdTestScope Scope { get; } = new();
-
-    public void Dispose() => Scope.Dispose();
-
     private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
 
     private static EtcdConflicts CreateConflicts()
     {
+        var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(start);
         var jitter = new EtcdRandomJitter();
 
-        return new EtcdConflicts(1, TimeProvider.System, jitter);
+        return new EtcdConflicts(1, time, jitter);
     }
 
     private static string StoredCount(CoordinationKey key, long count)
@@ -36,6 +35,10 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
 
         return Convert.ToBase64String(value);
     }
+
+    private EtcdTestScope Scope { get; } = new();
+
+    public void Dispose() => Scope.Dispose();
 
     private EtcdCounterService CreateService(params IEnumerable<string> answers)
     {
@@ -108,7 +111,52 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
 
     #endregion
 
+    #region IncrementAsync Tests
+
+    [Fact]
+    public async Task IncrementAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .IncrementAsync(null!, 1, TimeToLive, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task IncrementAsync_NullTimeToLive_Throws()
+    {
+        var service = CreateService();
+        var key = Keyspace.CreateKey("a");
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .IncrementAsync(key, 1, null!, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("timeToLive", exception.ParamName);
+    }
+
+    #endregion
+
     #region ReadAsync Tests
+
+    [Fact]
+    public async Task ReadAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.ReadAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
 
     [Fact]
     public async Task ReadAsync_ValueTheProviderDidNotWrite_ThrowsUnavailable()
@@ -125,6 +173,22 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdStates.UnreadableMessage, exception.Message);
+    }
+
+    #endregion
+
+    #region ResetAsync Tests
+
+    [Fact]
+    public async Task ResetAsync_NullKey_Throws()
+    {
+        var service = CreateService();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.ResetAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
     }
 
     #endregion
