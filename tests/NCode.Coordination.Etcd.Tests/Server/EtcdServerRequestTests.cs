@@ -305,6 +305,26 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
+    public async Task TxnAsync_With128Ranges_AnswersEachRange(string release)
+    {
+        var cluster = servers.Cluster(release);
+        var server = CreateServer(cluster.Endpoints, null);
+        var read = new EtcdRequestOp
+        {
+            RequestRange = new EtcdRangeRequest { Key = NewKey("test") },
+        };
+        EtcdRequestOp[] reads = [.. Enumerable.Repeat(read, 128)];
+        var txn = new EtcdTxnRequest { Success = reads };
+
+        var response = await server.TxnAsync(txn, TestContext.Current.CancellationToken);
+
+        Assert.True(response.Succeeded);
+        Assert.Equal(128, response.Responses.Length);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
     public async Task TxnAsync_OfFourMebibytes_IsUnavailableAndKnown(string release)
     {
         const int maxRequestBytes = 10 << 20;

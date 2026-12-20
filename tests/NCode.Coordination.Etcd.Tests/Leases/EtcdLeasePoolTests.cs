@@ -101,6 +101,35 @@ public sealed class EtcdLeasePoolTests
         Assert.Null(lease);
     }
 
+    [Theory]
+    [InlineData(16, 0, true)]
+    [InlineData(16, -1, false)]
+    [InlineData(18, 0, true)]
+    [InlineData(18, 1, false)]
+    public void TryFind_AtAnEdgeOfTheWindow_FindsTheLeaseOnlyInsideIt(
+        int remainingSeconds,
+        int ticksOver,
+        bool expected
+    )
+    {
+        // A write of 16 seconds may reuse a lease with 16 to 18 seconds left. A lease granted for 18 seconds never
+        // has more than 18 left, so this one is granted for 19, and the clock moves until the time left is the edge
+        // and the ticks over it.
+        var time = CreateTime();
+        var pool = new EtcdLeasePool(time);
+        var granted = Grant(time, 1, 19);
+        pool.Add(granted);
+        var term = TimeSpan.FromSeconds(19);
+        var edge = TimeSpan.FromSeconds(remainingSeconds);
+        var over = TimeSpan.FromTicks(ticksOver);
+        var elapsed = term - edge - over;
+
+        time.Advance(elapsed);
+        var found = pool.TryFind(16, out _);
+
+        Assert.Equal(expected, found);
+    }
+
     #endregion
 
     #region DropEnded Tests
