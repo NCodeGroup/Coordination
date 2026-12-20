@@ -6,8 +6,8 @@ using System.Text.Json.Serialization;
 namespace NCode.Coordination.Etcd.Values;
 
 /// <summary>
-/// The value that the provider keeps under each key of a primitive: the key it belongs to, its partition depth, and
-/// the primitive's count or, for a set, the member.
+/// The value that the provider keeps under each key of a primitive: the key it belongs to and the primitive's count
+/// or, for a set, the member.
 /// </summary>
 // ADR-1049 rule 3.
 internal sealed class EtcdState
@@ -27,12 +27,6 @@ internal sealed class EtcdState
         get;
         init => field = value ?? [];
     } = [];
-
-    /// <summary>
-    /// Gets the partition depth of the key the value belongs to.
-    /// </summary>
-    [JsonPropertyName("depth")]
-    public int Depth { get; init; }
 
     /// <summary>
     /// Gets the count that the key holds.

@@ -26,7 +26,7 @@ public sealed class EtcdStatesTests
     #region Write Tests
 
     [Fact]
-    public void Write_PartitionedKeyAndCount_WritesTheEnvelope()
+    public void Write_PartitionedKeyAndCount_WritesTheSegmentsAndTheCount()
     {
         var key = Keyspace.CreateKey("a", 2L) with { PartitionDepth = 1 };
 
@@ -34,7 +34,7 @@ public sealed class EtcdStatesTests
 
         var json = Encoding.UTF8.GetString(value);
 
-        Assert.Equal("{\"v\":1,\"key\":[{\"t\":\"a\"},{\"n\":2}],\"depth\":1,\"count\":3}", json);
+        Assert.Equal("{\"v\":1,\"key\":[{\"t\":\"a\"},{\"n\":2}],\"count\":3}", json);
     }
 
     [Fact]

@@ -44,7 +44,6 @@ internal static class EtcdStates
         {
             Version = CurrentVersion,
             Key = segments,
-            Depth = key.PartitionDepth,
             Count = count,
             Member = member is null ? null : ToValue(member),
         };
