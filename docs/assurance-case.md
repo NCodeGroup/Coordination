@@ -69,8 +69,7 @@ NCode.Coordination meets these requirements wherever a provider declares the gua
   `AllowUnencryptedConnections`; a connection the RESP provider opens is checked before it connects, the PostgreSQL
   probe checks before it opens one, and the etcd provider checks before it sends a request. The host's client settings
   choose how the server's certificate is checked, and a server that refuses the provider's credentials fails the call
-  as `access-denied`
-  ([failures](architecture/operations.md#failures),
+  as `access-denied` ([failures](architecture/operations.md#failures),
   [RESP connections](../src/NCode.Coordination.Resp/README.md#adding-it),
   [PostgreSQL connections](../src/NCode.Coordination.PostgreSql/README.md#connections),
   [etcd endpoints](../src/NCode.Coordination.Etcd/README.md#adding-it),

@@ -10,6 +10,8 @@ namespace NCode.Coordination.Etcd.Tests;
 
 public sealed class EtcdProviderTests(EtcdServers servers)
 {
+    private static Uri ClosedEndpoint { get; } = new("http://127.0.0.1:1/");
+
     private static EtcdProvider CreateProvider(
         ImmutableArray<Uri> endpoints,
         EtcdTransport? transport = null
@@ -32,8 +34,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     [Fact]
     public void Declaration_Always_NamesTheProviderAndTheProfile()
     {
-        var closedEndpoint = new Uri("http://127.0.0.1:1/");
-        using var provider = CreateProvider([closedEndpoint]);
+        using var provider = CreateProvider([ClosedEndpoint]);
 
         Assert.Equal("etcd", provider.Declaration.Provider);
         Assert.Equal(EtcdProfiles.Cluster.Name, provider.Declaration.Profile);
@@ -42,8 +43,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     [Fact]
     public void Declaration_Always_DeclaresEveryPrimitiveUnsupported()
     {
-        var closedEndpoint = new Uri("http://127.0.0.1:1/");
-        using var provider = CreateProvider([closedEndpoint]);
+        using var provider = CreateProvider([ClosedEndpoint]);
 
         var primitives = provider.Declaration.Primitives;
         var declared = primitives.Select(support => support.Primitive);
@@ -63,8 +63,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     [Fact]
     public void GetPrimitiveService_ForAServiceType_IsNull()
     {
-        var closedEndpoint = new Uri("http://127.0.0.1:1/");
-        using var provider = CreateProvider([closedEndpoint]);
+        using var provider = CreateProvider([ClosedEndpoint]);
 
         var service = provider.GetPrimitiveService(typeof(IRecordService));
 
@@ -74,8 +73,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     [Fact]
     public void GetPrimitiveService_NullServiceType_Throws()
     {
-        var closedEndpoint = new Uri("http://127.0.0.1:1/");
-        using var provider = CreateProvider([closedEndpoint]);
+        using var provider = CreateProvider([ClosedEndpoint]);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             provider.GetPrimitiveService(null!)
@@ -127,8 +125,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     public void Dispose_OwnedClient_DisposesTheClient()
     {
         var transport = EtcdTransport.Create();
-        var closedEndpoint = new Uri("http://127.0.0.1:1/");
-        var provider = CreateProvider([closedEndpoint], transport);
+        var provider = CreateProvider([ClosedEndpoint], transport);
 
         provider.Dispose();
 
@@ -144,8 +141,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     {
         using var client = new HttpClient();
         var transport = EtcdTransport.FromHostClient(client);
-        var closedEndpoint = new Uri("http://127.0.0.1:1/");
-        var provider = CreateProvider([closedEndpoint], transport);
+        var provider = CreateProvider([ClosedEndpoint], transport);
 
         await provider.DisposeAsync();
 

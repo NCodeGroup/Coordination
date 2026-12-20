@@ -41,6 +41,8 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
     private EtcdTestScope Scope { get; } = new();
 
+    private static Uri ClosedEndpoint { get; } = new("http://127.0.0.1:1/");
+
     private MockRepository Mocks { get; } = new(MockBehavior.Strict);
 
     public void Dispose()
@@ -211,7 +213,7 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     {
         using var client = new HttpClient();
         var transport = EtcdTransport.FromHostClient(client);
-        ImmutableArray<Uri> endpoints = [new Uri("http://127.0.0.1:1/")];
+        ImmutableArray<Uri> endpoints = [ClosedEndpoint];
         var (_, probe) = CreateProbe(endpoints, EtcdProfiles.Cluster, null, transport);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>

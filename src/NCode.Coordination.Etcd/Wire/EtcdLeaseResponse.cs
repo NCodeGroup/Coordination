@@ -27,10 +27,4 @@ internal sealed class EtcdLeaseResponse
     /// </summary>
     [JsonPropertyName("TTL")]
     public long Ttl { get; init; }
-
-    /// <summary>
-    /// Gets the time to live in seconds that etcd granted, which may exceed the one requested.
-    /// </summary>
-    [JsonPropertyName("grantedTTL")]
-    public long GrantedTtl { get; init; }
 }

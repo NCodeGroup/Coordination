@@ -70,7 +70,11 @@ public sealed class EtcdPooledBufferTests
     {
         using var buffer = new EtcdPooledBuffer();
 
-        Assert.Throws<InvalidOperationException>(() => buffer.GetMemory(int.MaxValue));
+        var exception = Assert.Throws<InvalidOperationException>(() =>
+            buffer.GetMemory(int.MaxValue)
+        );
+
+        Assert.Equal("The buffer can't grow past the longest array.", exception.Message);
     }
 
     [Fact]

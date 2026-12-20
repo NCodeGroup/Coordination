@@ -33,10 +33,4 @@ internal sealed class EtcdPutRequest
     /// </summary>
     [JsonPropertyName("prev_kv")]
     public bool PrevKv { get; init; }
-
-    /// <summary>
-    /// Gets a value indicating whether to keep the lease the key is already attached to.
-    /// </summary>
-    [JsonPropertyName("ignore_lease")]
-    public bool IgnoreLease { get; init; }
 }

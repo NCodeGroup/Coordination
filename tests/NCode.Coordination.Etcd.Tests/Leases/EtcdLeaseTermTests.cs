@@ -45,6 +45,8 @@ public sealed class EtcdLeaseTermTests
     [InlineData(7, 0)]
     [InlineData(8, 1)]
     [InlineData(100, 12)]
+    [InlineData(479, 59)]
+    [InlineData(480, 60)]
     [InlineData(1_000, 60)]
     public void ReuseWindowSeconds_Seconds_ReturnsAnEighthUpToSixty(long seconds, long expected)
     {

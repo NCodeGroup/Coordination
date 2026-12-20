@@ -21,10 +21,4 @@ internal sealed class EtcdResponseHeader
     /// </summary>
     [JsonPropertyName("member_id")]
     public ulong MemberId { get; init; }
-
-    /// <summary>
-    /// Gets the raft term when etcd handled the request.
-    /// </summary>
-    [JsonPropertyName("raft_term")]
-    public ulong RaftTerm { get; init; }
 }

@@ -23,7 +23,6 @@ public sealed class EtcdJsonContextTests
         Assert.NotNull(response.Header);
         Assert.Equal(10276657743932975437UL, response.Header.MemberId);
         Assert.Equal(9L, response.Header.Revision);
-        Assert.Equal(2UL, response.Header.RaftTerm);
         Assert.Equal(1L, response.Count);
         Assert.False(response.More);
         var kv = Assert.Single(response.Kvs);
@@ -83,7 +82,7 @@ public sealed class EtcdJsonContextTests
     }
 
     [Fact]
-    public void Read_LeaseBodyWithNegativeTtl_ReadsTtlAndGrantedTtl()
+    public void Read_LeaseBodyWithNegativeTtl_ReadsTtl()
     {
         const string json = "{\"ID\":\"1\",\"TTL\":\"-1\",\"grantedTTL\":\"2\"}";
 
@@ -92,7 +91,6 @@ public sealed class EtcdJsonContextTests
         Assert.NotNull(response);
         Assert.Equal(1L, response.Id);
         Assert.Equal(-1L, response.Ttl);
-        Assert.Equal(2L, response.GrantedTtl);
     }
 
     [Fact]
