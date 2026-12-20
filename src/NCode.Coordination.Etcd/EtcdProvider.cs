@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Occurrences;
+using NCode.Coordination.Etcd.Sequences;
 using NCode.Coordination.Etcd.Server;
 
 namespace NCode.Coordination.Etcd;
@@ -147,6 +148,11 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
+        if (primitive == Primitives.Sequence)
+        {
+            return PrimitiveSupport.Supported(primitive, profile.Consistency, Guarantees.Durable);
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -175,6 +181,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         var services = new Dictionary<Type, object>
         {
             [typeof(IOccurrenceService)] = new EtcdOccurrenceService(Server, Leases, Keys),
+            [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
         };
 
         return services.ToFrozenDictionary();
