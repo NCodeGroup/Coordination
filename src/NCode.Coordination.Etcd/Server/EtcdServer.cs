@@ -30,6 +30,11 @@ internal class EtcdServer(
     public const string AuthenticationRefusedPrefix =
         "The etcd server refused to authenticate the provider's user: ";
 
+    /// <summary>
+    /// The bytes the seam reads an answer into first, when the answer declares no length.
+    /// </summary>
+    private const int FirstReadBytes = 4_096;
+
     private string? token;
 
     private int endpointIndex;
@@ -416,10 +421,10 @@ internal class EtcdServer(
 
         if (status == HttpStatusCode.OK)
         {
-            return Deserialize(answer, responseInfo, write);
+            return Deserialize(answer.Span, responseInfo, write);
         }
 
-        throw Fail(status, answer, write);
+        throw Fail(status, answer.Span, write);
     }
 
     /// <summary>
@@ -431,7 +436,7 @@ internal class EtcdServer(
     /// <param name="write">True when the request writes, so it may have taken effect when it fails.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The status and the body of the answer.</returns>
-    private async ValueTask<(HttpStatusCode Status, byte[] Body)> PostAsync(
+    private async ValueTask<(HttpStatusCode Status, ReadOnlyMemory<byte> Body)> PostAsync(
         string path,
         byte[] body,
         string? authorization,
@@ -455,19 +460,23 @@ internal class EtcdServer(
         timeout.CancelAfter(Settings.RequestTimeout);
 
         HttpStatusCode status;
-        byte[] answer;
+        ReadOnlyMemory<byte> answer;
         try
         {
             using var response = await Transport
-                .Client.SendAsync(message, HttpCompletionOption.ResponseContentRead, timeout.Token)
+                .Client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
                 .ConfigureAwait(false);
             status = response.StatusCode;
-            answer = await response
-                .Content.ReadAsByteArrayAsync(timeout.Token)
+            answer = await ReadBodyAsync(response.Content, write, timeout.Token)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException exception)
             when (!cancellationToken.IsCancellationRequested)
+        {
+            MoveToNextEndpoint(index);
+            throw EtcdFailures.Lost(exception, write);
+        }
+        catch (IOException exception)
         {
             MoveToNextEndpoint(index);
             throw EtcdFailures.Lost(exception, write);
@@ -495,6 +504,74 @@ internal class EtcdServer(
         }
 
         return (status, answer);
+    }
+
+    /// <summary>
+    /// Reads the body of an answer as its bytes arrive, and refuses one longer than the settings allow.
+    /// </summary>
+    /// <param name="content">The body of the answer.</param>
+    /// <param name="write">True when the request writes, so it may have taken effect.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The bytes of the body.</returns>
+    /// <exception cref="CoordinationException">
+    /// The body declares or holds more bytes than <see cref="EtcdSettings.MaxResponseBytes"/>.
+    /// </exception>
+    private async ValueTask<ReadOnlyMemory<byte>> ReadBodyAsync(
+        HttpContent content,
+        bool write,
+        CancellationToken cancellationToken
+    )
+    {
+        var limit = Settings.MaxResponseBytes;
+        var declared = content.Headers.ContentLength;
+        if (declared > limit)
+        {
+            throw TooLarge(write);
+        }
+
+        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var size = (int)Math.Min(declared ?? FirstReadBytes, limit) + 1;
+        var buffer = new byte[size];
+        var length = 0;
+        while (true)
+        {
+            if (length == buffer.Length)
+            {
+                var grown = (int)Math.Min(2L * buffer.Length, limit + 1L);
+                Array.Resize(ref buffer, grown);
+            }
+
+            var free = buffer.AsMemory(length);
+            var read = await stream.ReadAsync(free, cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return buffer.AsMemory(0, length);
+            }
+
+            length += read;
+            if (length > limit)
+            {
+                throw TooLarge(write);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates the failure of an answer longer than the settings allow.
+    /// </summary>
+    /// <param name="write">True when the request writes, so it may have taken effect.</param>
+    /// <returns>A limit-exceeded failure whose outcome is unknown for a write.</returns>
+    private CoordinationException TooLarge(bool write)
+    {
+        var allowed = Settings.MaxResponseBytes.ToString(CultureInfo.InvariantCulture);
+        return new CoordinationException(
+            CoordinationErrorCodes.LimitExceeded,
+            write,
+            EtcdFailures.FailedPrefix
+                + "the answer is longer than the "
+                + allowed
+                + " bytes that MaxResponseBytes allows."
+        );
     }
 
     /// <summary>
@@ -596,7 +673,7 @@ internal class EtcdServer(
                 or HttpStatusCode.Forbidden
         )
         {
-            var refusal = ReadError(answer);
+            var refusal = ReadError(answer.Span);
             var description = EtcdFailures.Describe(status, refusal);
             throw new CoordinationException(
                 CoordinationErrorCodes.AccessDenied,
@@ -607,12 +684,12 @@ internal class EtcdServer(
 
         if (status != HttpStatusCode.OK)
         {
-            var error = ReadError(answer);
+            var error = ReadError(answer.Span);
             throw EtcdFailures.FromStatus(status, error, false);
         }
 
         var response = Deserialize(
-            answer,
+            answer.Span,
             EtcdJsonContext.Default.EtcdAuthenticateResponse,
             write: false
         );
@@ -636,7 +713,7 @@ internal class EtcdServer(
     /// <param name="write">True when the request writes, so it may have taken effect.</param>
     /// <returns>The answer.</returns>
     private static TResponse Deserialize<TResponse>(
-        byte[] answer,
+        ReadOnlySpan<byte> answer,
         JsonTypeInfo<TResponse> responseInfo,
         bool write
     )
@@ -668,7 +745,7 @@ internal class EtcdServer(
     /// <param name="answer">The body of the answer.</param>
     /// <param name="write">True when the request writes, so it may have taken effect.</param>
     /// <returns>An <see cref="EtcdLeaseNotFoundException"/> for 404, else a failure by status.</returns>
-    private static Exception Fail(HttpStatusCode status, byte[] answer, bool write)
+    private static Exception Fail(HttpStatusCode status, ReadOnlySpan<byte> answer, bool write)
     {
         var error = ReadError(answer);
 
@@ -686,7 +763,7 @@ internal class EtcdServer(
     /// </summary>
     /// <param name="answer">The body of the answer.</param>
     /// <returns>The error, or null when the body is not one.</returns>
-    private static EtcdErrorResponse? ReadError(byte[] answer)
+    private static EtcdErrorResponse? ReadError(ReadOnlySpan<byte> answer)
     {
         try
         {

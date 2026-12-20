@@ -43,6 +43,15 @@ public sealed class EtcdServerTests : IDisposable
             return Task.FromResult(response);
         };
 
+    private static Func<CancellationToken, Task<HttpResponseMessage>> RespondWith(
+        HttpContent content
+    ) =>
+        _ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+            return Task.FromResult(response);
+        };
+
     private static Func<CancellationToken, Task<HttpResponseMessage>> Fault(Exception exception) =>
         _ => Task.FromException<HttpResponseMessage>(exception);
 
@@ -338,9 +347,82 @@ public sealed class EtcdServerTests : IDisposable
         Assert.Empty(Handler.Uris);
     }
 
+    [Fact]
+    public async Task RangeAsync_DeclaredLengthOverMaxResponseBytes_IsKnownLimitExceeded()
+    {
+        var server = CreateServer(DefaultSettings with { MaxResponseBytes = 8 });
+        var body = "{}"u8.ToArray();
+        var content = new StubContent(body, declaredLength: 9);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = RangeRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains("longer than the 8 bytes", exception.Message);
+    }
+
+    [Fact]
+    public async Task RangeAsync_UndeclaredBodyAtMaxResponseBytes_IsRead()
+    {
+        var server = CreateServer(DefaultSettings with { MaxResponseBytes = 2 });
+        var body = "{}"u8.ToArray();
+        var content = new StubContent(body, declaredLength: null);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = RangeRequest();
+
+        var response = await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Null(response.Kvs);
+    }
+
     #endregion
 
     #region PutAsync Tests
+
+    [Fact]
+    public async Task PutAsync_UndeclaredBodyOverMaxResponseBytes_IsUnknownLimitExceeded()
+    {
+        var server = CreateServer(DefaultSettings with { MaxResponseBytes = 8 });
+        var body = """{"a":"b"}"""u8.ToArray();
+        var content = new StubContent(body, declaredLength: null);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = PutRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
+        Assert.Contains("longer than the 8 bytes", exception.Message);
+    }
+
+    [Fact]
+    public async Task PutAsync_BodyReadFails_IsUnknownUnavailableAndMovesToTheNextEndpoint()
+    {
+        var server = CreateServer();
+        var reset = new IOException("reset");
+        var content = new StubContent([], declaredLength: null, reset);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = PutRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
+        Assert.Same(reset, exception.InnerException);
+        Assert.Equal(Second, server.CurrentEndpoint);
+    }
 
     [Fact]
     public async Task PutAsync_ResponseEnded_IsUnknown()
@@ -600,6 +682,24 @@ public sealed class EtcdServerTests : IDisposable
             }
 
             return await answer(cancellationToken);
+        }
+    }
+
+    private sealed class StubContent(byte[] body, long? declaredLength, Exception? readFault = null)
+        : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            stream.WriteAsync(body).AsTask();
+
+        protected override Task<Stream> CreateContentReadStreamAsync() =>
+            readFault is null
+                ? base.CreateContentReadStreamAsync()
+                : Task.FromException<Stream>(readFault);
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = declaredLength ?? 0;
+            return declaredLength is not null;
         }
     }
 }

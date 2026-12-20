@@ -19,6 +19,11 @@ internal sealed record EtcdSettings(ImmutableArray<Uri> Endpoints, string KeyPre
     public const int DefaultMaxRequestBytes = 1_572_864;
 
     /// <summary>
+    /// The default largest answer, in bytes: 16 MiB, room for many values of etcd's largest size in Base64.
+    /// </summary>
+    public const int DefaultMaxResponseBytes = 16_777_216;
+
+    /// <summary>
     /// Gets the default time a request may take.
     /// </summary>
     public static TimeSpan DefaultRequestTimeout { get; } = TimeSpan.FromSeconds(10);
@@ -32,6 +37,11 @@ internal sealed record EtcdSettings(ImmutableArray<Uri> Endpoints, string KeyPre
     /// Gets the largest request the seam sends, in bytes of keys and values.
     /// </summary>
     public int MaxRequestBytes { get; init; } = DefaultMaxRequestBytes;
+
+    /// <summary>
+    /// Gets the largest answer the seam reads, in bytes of its body.
+    /// </summary>
+    public int MaxResponseBytes { get; init; } = DefaultMaxResponseBytes;
 
     /// <summary>
     /// Gets a value that says whether requests may go out without TLS to a host that is not local.
