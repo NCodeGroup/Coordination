@@ -136,7 +136,9 @@ internal static class EtcdRecordEnvelope
                     offset += KindSize;
                     var uuidTarget = bytes.AsSpan(offset, UuidSize);
                     var uuidValue = segment.Uuid.GetValueOrDefault();
-                    uuidValue.TryWriteBytes(uuidTarget, bigEndian: true, out _);
+                    // The target is exactly the 16 bytes that a UUID fills, so the write can't fail and its result
+                    // tells nothing.
+                    _ = uuidValue.TryWriteBytes(uuidTarget, bigEndian: true, out _);
                     offset += UuidSize;
                     break;
             }
@@ -187,6 +189,7 @@ internal static class EtcdRecordEnvelope
         ArgumentNullException.ThrowIfNull(key);
         ArgumentNullException.ThrowIfNull(keyValue);
 
+        // The caller's key stands in for the stored segments, so only the envelope's check and its value are kept.
         _ = ReadSegments(keyValue.Value ?? [], out var value);
 
         try

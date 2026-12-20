@@ -241,6 +241,9 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
             && !EtcdRecordPages.TryStartAfter(prefixKey, token, out start)
         )
         {
+            // A token is opaque and passed back unchanged, so one this listing didn't issue is an invalid argument,
+            // which IRecordService answers with ArgumentException, as the other providers do, never a listing that
+            // starts again from the prefix.
             throw new ArgumentException(ForeignTokenMessage, nameof(page));
         }
 

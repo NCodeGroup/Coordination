@@ -119,10 +119,8 @@ public sealed class EtcdRecordEnvelopeTests
     public void Read_ValueLongerThanARecordHolds_ThrowsFormatException()
     {
         var key = Keyspace.CreateKey("cfg");
-        var envelope = EtcdRecordEnvelope.Write(
-            key,
-            new byte[CoordinationLimits.MaxValueLength + 1]
-        );
+        var tooLong = new byte[CoordinationLimits.MaxValueLength + 1];
+        var envelope = EtcdRecordEnvelope.Write(key, tooLong);
         var keyValue = KeyValue(envelope);
 
         var exception = Assert.Throws<FormatException>(() =>
@@ -144,6 +142,72 @@ public sealed class EtcdRecordEnvelopeTests
         );
 
         Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);
+    }
+
+    [Fact]
+    public void Read_NoModRevisionWithTheCallersKey_ThrowsFormatException()
+    {
+        var key = Keyspace.CreateKey("cfg");
+        var envelope = EtcdRecordEnvelope.Write(key, (byte[])[1]);
+        var keyValue = KeyValue(envelope, modRevision: 0);
+
+        var exception = Assert.Throws<FormatException>(() =>
+            EtcdRecordEnvelope.Read(key, keyValue)
+        );
+
+        Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);
+        Assert.IsType<ArgumentOutOfRangeException>(exception.InnerException);
+    }
+
+    [Fact]
+    public void Read_NullKeyspace_Throws()
+    {
+        Keyspace keyspace = null!;
+        var keyValue = KeyValue(null);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRecordEnvelope.Read(keyspace, keyValue)
+        );
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_NullKeyValueInTheKeyspace_Throws()
+    {
+        EtcdKeyValue keyValue = null!;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRecordEnvelope.Read(Keyspace, keyValue)
+        );
+
+        Assert.Equal("keyValue", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_NullCallersKey_Throws()
+    {
+        CoordinationKey key = null!;
+        var keyValue = KeyValue(null);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRecordEnvelope.Read(key, keyValue)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void Read_NullKeyValueWithTheCallersKey_Throws()
+    {
+        var key = Keyspace.CreateKey("cfg");
+        EtcdKeyValue keyValue = null!;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRecordEnvelope.Read(key, keyValue)
+        );
+
+        Assert.Equal("keyValue", exception.ParamName);
     }
 
     #endregion
