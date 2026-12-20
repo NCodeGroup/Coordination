@@ -18,6 +18,14 @@ public sealed class EtcdServerTests : IDisposable
     private static EtcdSettings DefaultSettings { get; } =
         new([First, Second], EtcdTestScope.KeyPrefix);
 
+    private static byte[] Redirect =>
+        (
+            "HTTP/1.1 307 Temporary Redirect\r\n"u8
+            + "Location: http://127.0.0.9:2379/v3/kv/range\r\n"u8
+            + "Content-Length: 0\r\n"u8
+            + "Connection: close\r\n\r\n"u8
+        ).ToArray();
+
     private StubHandler Handler { get; } = new();
 
     private EtcdTestScope Scope { get; } = new();
@@ -428,6 +436,36 @@ public sealed class EtcdServerTests : IDisposable
         var response = await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Null(response.Kvs);
+    }
+
+    [Fact]
+    public async Task RangeAsync_RedirectThroughTheOwnHandler_IsKnownUnavailableAndFollowsNothing()
+    {
+        List<string> hosts = [];
+        using var handler = EtcdTransport.CreateHandler();
+        handler.ConnectCallback = (context, _) =>
+        {
+            hosts.Add(context.DnsEndPoint.Host);
+            Stream connection = new AnswerStream(Redirect);
+            return ValueTask.FromResult(connection);
+        };
+        using var client = new HttpClient(handler, disposeHandler: false)
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+        };
+        using var transport = EtcdTransport.FromHostClient(client);
+        using var server = new EtcdServer(transport, DefaultSettings, null);
+        var request = RangeRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains("answered 307", exception.Message);
+        var host = Assert.Single(hosts);
+        Assert.Equal("127.0.0.1", host);
     }
 
     #endregion
@@ -902,6 +940,65 @@ public sealed class EtcdServerTests : IDisposable
         {
             length = declaredLength ?? 0;
             return declaredLength is not null;
+        }
+    }
+
+    private sealed class AnswerStream(byte[] answer) : Stream
+    {
+        private int Sent { get; set; }
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => true;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var destination = buffer.AsMemory(offset, count);
+            return Fill(destination);
+        }
+
+        public override ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default
+        )
+        {
+            var read = Fill(buffer);
+            return ValueTask.FromResult(read);
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) { }
+
+        public override ValueTask WriteAsync(
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default
+        ) => ValueTask.CompletedTask;
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) =>
+            throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        private int Fill(Memory<byte> destination)
+        {
+            var rest = answer.AsMemory(Sent);
+            var length = Math.Min(rest.Length, destination.Length);
+            var source = rest[..length];
+            var target = destination[..length];
+            source.CopyTo(target);
+            Sent += length;
+            return length;
         }
     }
 }

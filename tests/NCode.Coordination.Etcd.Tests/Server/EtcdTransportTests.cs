@@ -41,6 +41,14 @@ public sealed class EtcdTransportTests
         Assert.Equal(EtcdTransport.PooledConnectionLifetime, handler.PooledConnectionLifetime);
     }
 
+    [Fact]
+    public void CreateHandler_Always_FollowsNoRedirect()
+    {
+        using var handler = EtcdTransport.CreateHandler();
+
+        Assert.False(handler.AllowAutoRedirect);
+    }
+
     #endregion
 
     #region FromHostClient Tests

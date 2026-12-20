@@ -52,13 +52,15 @@ internal sealed class EtcdTransport : IDisposable
     }
 
     /// <summary>
-    /// Creates the handler of a client that the transport owns: it allows only TLS 1.2 and 1.3, and its pooled
-    /// connections live <see cref="PooledConnectionLifetime"/>.
+    /// Creates the handler of a client that the transport owns: it allows only TLS 1.2 and 1.3, follows no redirect,
+    /// so a request goes only to an endpoint the settings name, and its pooled connections live
+    /// <see cref="PooledConnectionLifetime"/>.
     /// </summary>
     /// <returns>The handler.</returns>
     public static SocketsHttpHandler CreateHandler() =>
         new()
         {
+            AllowAutoRedirect = false,
             PooledConnectionLifetime = PooledConnectionLifetime,
             SslOptions = { EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 },
         };
