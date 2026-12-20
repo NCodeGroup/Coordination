@@ -451,7 +451,8 @@ internal sealed class EtcdServer(
     /// <param name="cancellationToken">The token that cancels the read.</param>
     /// <returns>The bytes of the body.</returns>
     /// <exception cref="CoordinationException">
-    /// The body declares or holds more bytes than <see cref="EtcdSettings.MaxResponseBytes"/>.
+    /// The body declares or holds more bytes than <see cref="EtcdSettings.MaxResponseBytes"/>, or than the longest
+    /// array holds.
     /// </exception>
     private async ValueTask<ReadOnlyMemory<byte>> ReadBodyAsync(
         HttpContent content,
@@ -459,11 +460,11 @@ internal sealed class EtcdServer(
         CancellationToken cancellationToken
     )
     {
-        var limit = Settings.MaxResponseBytes;
+        var limit = Math.Min(Settings.MaxResponseBytes, Array.MaxLength - 1);
         var declared = content.Headers.ContentLength;
         if (declared > limit)
         {
-            throw TooLarge(write);
+            throw TooLarge(write, limit);
         }
 
         var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -488,7 +489,7 @@ internal sealed class EtcdServer(
             length += read;
             if (length > limit)
             {
-                throw TooLarge(write);
+                throw TooLarge(write, limit);
             }
         }
     }
@@ -497,10 +498,11 @@ internal sealed class EtcdServer(
     /// Creates the failure of an answer longer than the settings allow.
     /// </summary>
     /// <param name="write">True when the request writes, so it may have taken effect.</param>
+    /// <param name="limit">The most bytes that the seam reads of an answer.</param>
     /// <returns>A limit-exceeded failure whose outcome is unknown for a write.</returns>
-    private CoordinationException TooLarge(bool write)
+    private static CoordinationException TooLarge(bool write, int limit)
     {
-        var allowed = Settings.MaxResponseBytes.ToString(CultureInfo.InvariantCulture);
+        var allowed = limit.ToString(CultureInfo.InvariantCulture);
         return new CoordinationException(
             CoordinationErrorCodes.LimitExceeded,
             write,

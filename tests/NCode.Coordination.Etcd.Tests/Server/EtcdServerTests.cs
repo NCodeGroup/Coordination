@@ -397,6 +397,25 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
+    public async Task RangeAsync_DeclaredLengthOverTheLongestArray_IsKnownLimitExceeded()
+    {
+        var server = CreateServer(DefaultSettings with { MaxResponseBytes = int.MaxValue });
+        var content = new StubContent([], declaredLength: int.MaxValue);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = RangeRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        var longest = Array.MaxLength - 1;
+        Assert.Contains($"longer than the {longest} bytes", exception.Message);
+    }
+
+    [Fact]
     public async Task RangeAsync_UndeclaredBodyAtMaxResponseBytes_IsRead()
     {
         var server = CreateServer(DefaultSettings with { MaxResponseBytes = 2 });
