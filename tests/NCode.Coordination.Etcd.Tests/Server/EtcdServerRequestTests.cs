@@ -54,33 +54,21 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task PutAsync_ThenRangeAsyncAndDeleteRangeAsync_RoundTripTheValue(string release)
+    public async Task PutAsync_NewKey_CreatesItAtTheRevisionItAnswers(string release)
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Endpoints, User);
         var key = NewKey();
-        var rangeEnd = EtcdKeys.RangeEnd(key);
-        byte[] value = [1, 2];
-        var put = new EtcdPutRequest { Key = key, Value = value };
-        var range = new EtcdRangeRequest { Key = key, RangeEnd = rangeEnd };
-        var delete = new EtcdDeleteRangeRequest { Key = key, PrevKv = true };
+        var put = new EtcdPutRequest { Key = key, Value = [1, 2] };
+        var range = new EtcdRangeRequest { Key = key };
 
-        var putResponse = await server.PutAsync(put, TestContext.Current.CancellationToken);
-        var rangeResponse = await server.RangeAsync(range, TestContext.Current.CancellationToken);
-        var deleteResponse = await server.DeleteRangeAsync(
-            delete,
-            TestContext.Current.CancellationToken
-        );
+        var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
 
-        Assert.NotNull(putResponse.Header);
-        Assert.NotNull(rangeResponse.Kvs);
-        var stored = Assert.Single(rangeResponse.Kvs);
-        Assert.Equal(value, stored.Value);
-        Assert.Equal(putResponse.Header.Revision, stored.CreateRevision);
-        Assert.Equal(1, deleteResponse.Deleted);
-        Assert.NotNull(deleteResponse.PrevKvs);
-        var previous = Assert.Single(deleteResponse.PrevKvs);
-        Assert.Equal(value, previous.Value);
+        var stored = await server.RangeAsync(range, TestContext.Current.CancellationToken);
+        Assert.NotNull(response.Header);
+        Assert.NotNull(stored.Kvs);
+        var created = Assert.Single(stored.Kvs);
+        Assert.Equal(response.Header.Revision, created.CreateRevision);
     }
 
     [EtcdServerTheory]
@@ -170,6 +158,56 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.NotNull(response.Header);
+    }
+
+    #endregion
+
+    #region RangeAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RangeAsync_RangeOfAKey_ReturnsItsValue(string release)
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, User);
+        var key = NewKey();
+        var rangeEnd = EtcdKeys.RangeEnd(key);
+        byte[] value = [1, 2];
+        var put = new EtcdPutRequest { Key = key, Value = value };
+        var range = new EtcdRangeRequest { Key = key, RangeEnd = rangeEnd };
+        await server.PutAsync(put, TestContext.Current.CancellationToken);
+
+        var response = await server.RangeAsync(range, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(response.Kvs);
+        var stored = Assert.Single(response.Kvs);
+        Assert.Equal(value, stored.Value);
+    }
+
+    #endregion
+
+    #region DeleteRangeAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task DeleteRangeAsync_WithPrevKv_DeletesTheKeyAndReturnsItsValue(string release)
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, User);
+        var key = NewKey();
+        byte[] value = [1, 2];
+        var put = new EtcdPutRequest { Key = key, Value = value };
+        var delete = new EtcdDeleteRangeRequest { Key = key, PrevKv = true };
+        await server.PutAsync(put, TestContext.Current.CancellationToken);
+
+        var response = await server.DeleteRangeAsync(delete, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, response.Deleted);
+        Assert.NotNull(response.PrevKvs);
+        var previous = Assert.Single(response.PrevKvs);
+        Assert.Equal(value, previous.Value);
     }
 
     #endregion

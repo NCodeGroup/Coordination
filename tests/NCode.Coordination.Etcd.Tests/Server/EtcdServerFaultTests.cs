@@ -13,6 +13,8 @@ public sealed class EtcdServerFaultTests
 {
     private const string KeyPrefix = "ncode-coordination/";
 
+    private static TimeSpan FollowerTimeout { get; } = TimeSpan.FromSeconds(20);
+
     private static byte[] NewKey()
     {
         var id = Guid.NewGuid().ToString("N");
@@ -31,12 +33,27 @@ public sealed class EtcdServerFaultTests
         return new EtcdServer(transport, settings, null);
     }
 
+    private static async Task<byte[]> WriteAndPauseFollowersAsync(
+        EtcdCluster cluster,
+        EtcdServer server
+    )
+    {
+        var key = NewKey();
+        var put = new EtcdPutRequest { Key = key, Value = [1] };
+        var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
+        Assert.NotNull(response.Header);
+        await cluster.PauseAsync(1, TestContext.Current.CancellationToken);
+        await cluster.PauseAsync(2, TestContext.Current.CancellationToken);
+
+        return key;
+    }
+
     #region PutAsync Tests
 
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task PutAsync_WithPausedFollowers_IsUnknownWhileRangeAsyncIsKnown(string release)
+    public async Task PutAsync_WithPausedFollowers_IsUnavailableAndUnknown(string release)
     {
         var image = EtcdImages.Of(release);
         await using var cluster = await EtcdCluster.StartAsync(
@@ -45,27 +62,16 @@ public sealed class EtcdServerFaultTests
             TestContext.Current.CancellationToken
         );
         using var transport = EtcdTransport.Create();
-        var timeout = TimeSpan.FromSeconds(20);
-        using var server = CreateServer(transport, [cluster.Endpoints[0]], timeout);
-        var key = NewKey();
-        var put = new EtcdPutRequest { Key = key, Value = [1] };
-        var range = new EtcdRangeRequest { Key = key, RangeEnd = EtcdKeys.RangeEnd(key) };
-        var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
-        await cluster.PauseAsync(1, TestContext.Current.CancellationToken);
-        await cluster.PauseAsync(2, TestContext.Current.CancellationToken);
+        using var server = CreateServer(transport, [cluster.Endpoints[0]], FollowerTimeout);
+        var key = await WriteAndPauseFollowersAsync(cluster, server);
+        var put = new EtcdPutRequest { Key = key, Value = [2] };
 
-        var writeException = await Assert.ThrowsAsync<CoordinationException>(() =>
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.PutAsync(put, TestContext.Current.CancellationToken).AsTask()
         );
-        var readException = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(range, TestContext.Current.CancellationToken).AsTask()
-        );
 
-        Assert.NotNull(response.Header);
-        Assert.Equal(CoordinationErrorCodes.Unavailable, writeException.Code);
-        Assert.True(writeException.OutcomeUnknown);
-        Assert.Equal(CoordinationErrorCodes.Unavailable, readException.Code);
-        Assert.False(readException.OutcomeUnknown);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
     }
 
     [EtcdServerTheory]
@@ -95,6 +101,35 @@ public sealed class EtcdServerFaultTests
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
         Assert.IsAssignableFrom<OperationCanceledException>(exception.InnerException);
+    }
+
+    #endregion
+
+    #region RangeAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RangeAsync_WithPausedFollowers_IsUnavailableAndKnown(string release)
+    {
+        var image = EtcdImages.Of(release);
+        await using var cluster = await EtcdCluster.StartAsync(
+            image,
+            3,
+            TestContext.Current.CancellationToken
+        );
+        using var transport = EtcdTransport.Create();
+        using var server = CreateServer(transport, [cluster.Endpoints[0]], FollowerTimeout);
+        var key = await WriteAndPauseFollowersAsync(cluster, server);
+        var rangeEnd = EtcdKeys.RangeEnd(key);
+        var range = new EtcdRangeRequest { Key = key, RangeEnd = rangeEnd };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(range, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
     }
 
     #endregion

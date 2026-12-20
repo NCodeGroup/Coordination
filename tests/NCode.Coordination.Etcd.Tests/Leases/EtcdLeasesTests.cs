@@ -204,19 +204,20 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task AttachAsync_ForTwoSeconds_KeepsTheKeyForTwoSecondsAndNoMore(string release)
+    public async Task AttachAsync_ForTwoSeconds_WritesTheKeyUnderALeaseThatEndsWithinTwoSeconds(
+        string release
+    )
     {
         var (server, leases) = Create(release);
         var key = NewKey();
         var twoSeconds = TimeSpan.FromSeconds(2);
-        var oneSecond = TimeSpan.FromSeconds(1);
         var limit = TimeSpan.FromSeconds(15);
         var timeToLive = new TimeToLive(twoSeconds);
         var put = PutWith(server, key);
 
-        await leases.AttachAsync(timeToLive, put, TestContext.Current.CancellationToken);
-        await Task.Delay(oneSecond, TestContext.Current.CancellationToken);
-        var presentAfterOneSecond = await ExistsAsync(server, key);
+        var id = await leases.AttachAsync(timeToLive, put, TestContext.Current.CancellationToken);
+        var present = await ExistsAsync(server, key);
+        var live = await leases.TimeToLiveAsync(id, TestContext.Current.CancellationToken);
         var elapsed = Stopwatch.StartNew();
         while (await ExistsAsync(server, key))
         {
@@ -224,7 +225,9 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
             await Task.Delay(100, TestContext.Current.CancellationToken);
         }
 
-        Assert.True(presentAfterOneSecond);
+        Assert.True(present);
+        Assert.NotNull(live);
+        Assert.InRange(live.Value, 1, 2);
     }
 
     [EtcdServerTheory]
