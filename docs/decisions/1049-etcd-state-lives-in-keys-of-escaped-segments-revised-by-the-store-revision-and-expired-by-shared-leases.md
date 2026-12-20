@@ -80,14 +80,20 @@ to live is an etcd lease measured on etcd's clock, shared by writes whose deadli
    exceeds 64 characters is `h` and the base64url SHA-256 digest of its UTF-8 bytes, without padding. A segment is at
    most 66 bytes with its `/`, so a key stays under 2,048 bytes. Every value carries its key's typed segments, so a
    listing and a watch read a digested key from the value.
-3. **Values.** A versioned envelope of the provider's own: the key's segments, the lifetime and the record's bytes, or
-   the primitive's state, such as a count, a grant, a member or a topic's message.
+3. **Values.** A versioned envelope of the provider's own: the key's segments and the record's bytes, or the
+   primitive's state, such as a count, a grant, a member or a topic's message. A record's envelope is binary: the
+   version byte 1, the count of the key's segments, each segment as its kind letter and its value, then the record's
+   bytes. It holds nothing else, so the same key and bytes always give the same envelope, which a value-equals
+   condition compares with the stored value (ADR-1048 rule 8), and a key's lease, not its value, gives its lifetime.
+   JSON would carry the bytes in base64, a third longer against the request limit of ADR-1048 rules 3 and 6.
 4. **Revisions.** A record's revision is its key's `mod_revision`, a listing's the range's header `revision`: etcd's
    store-wide revision, which grows with every write and need not be consecutive, as ADR-1014 rule 1 allows. Restoring a
    snapshot is outside every profile's declarations, since a revision read before it can name another write after it.
 5. **Listing.** Each page is one linearizable range from after the token to the prefix's end, its `limit` the page size,
-   in etcd's key order, so the prefix's own record comes first. The continuation token is the last key's text after the
-   listing prefix's key, at most 15 segments of 66 bytes, 990 characters; the page's revision is the range's.
+   in etcd's key order, so the prefix's own record comes first. The continuation token is the last key's text from the
+   listing prefix's closing `/` on, so the prefix's own record gives `/`: at most 15 segments of 66 bytes and that `/`,
+   991 characters. The page's revision is the range's, and a listed record's key is its envelope's segments, at
+   partition depth 0.
 6. **Leases for times to live.** A time to live is rounded up to whole seconds, and to etcd's 2-second floor. Each
    provider instance pools the leases it grants, each with its granted TTL and the instant, on the instance's monotonic
    clock, before it sent the grant. A write with time to live `t` attaches its key to a pooled lease whose remaining
