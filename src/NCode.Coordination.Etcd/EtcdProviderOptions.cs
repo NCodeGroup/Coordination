@@ -52,7 +52,7 @@ public sealed class EtcdProviderOptions
     public EtcdProfile Profile { get; set; } = EtcdProfiles.Cluster;
 
     /// <summary>
-    /// Gets or sets a value that says whether the provider may send requests without TLS to an endpoint that isn't
+    /// Gets or sets a value indicating whether the provider may send requests without TLS to an endpoint that isn't
     /// local: one other than <c>localhost</c>, an address in 127.0.0.0/8 or <c>::1</c>. It is false by default, and the
     /// provider's startup probe then fails the host's start when an endpoint is plain http to such a host.
     /// </summary>

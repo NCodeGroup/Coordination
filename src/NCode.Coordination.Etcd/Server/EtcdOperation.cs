@@ -31,7 +31,7 @@ internal sealed class EtcdOperation<TRequest, TResponse>
     public required JsonTypeInfo<TResponse> ResponseInfo { get; init; }
 
     /// <summary>
-    /// Gets a value that says whether the request writes, so it may have taken effect when it fails.
+    /// Gets a value indicating whether the request writes, so it may have taken effect when it fails.
     /// </summary>
     public required bool Write { get; init; }
 

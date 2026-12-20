@@ -44,7 +44,7 @@ internal sealed record EtcdSettings(ImmutableArray<Uri> Endpoints, string KeyPre
     public int MaxResponseBytes { get; init; } = DefaultMaxResponseBytes;
 
     /// <summary>
-    /// Gets a value that says whether requests may go out without TLS to a host that is not local.
+    /// Gets a value indicating whether requests may go out without TLS to a host that is not local.
     /// </summary>
     public bool AllowUnencryptedConnections { get; init; }
 }

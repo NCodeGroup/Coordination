@@ -33,7 +33,7 @@ internal sealed class EtcdTransport : IDisposable
     public HttpClient Client { get; }
 
     /// <summary>
-    /// Gets a value that says whether this transport disposes the client.
+    /// Gets a value indicating whether this transport disposes the client.
     /// </summary>
     public bool OwnsClient { get; }
 

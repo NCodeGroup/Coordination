@@ -58,12 +58,12 @@ internal sealed class EtcdServer(
     public EtcdSettings Settings { get; } = settings;
 
     /// <summary>
-    /// Gets a value that says whether the seam authenticates a user.
+    /// Gets a value indicating whether the seam authenticates a user.
     /// </summary>
     public bool HasUser => Credentials is not null;
 
     /// <summary>
-    /// Gets a value that says whether the client that sends the requests has a timeout, which ends a watch stream.
+    /// Gets a value indicating whether the client that sends the requests has a timeout, which ends a watch stream.
     /// </summary>
     public bool ClientHasTimeout => Transport.Client.Timeout != Timeout.InfiniteTimeSpan;
 
@@ -78,7 +78,7 @@ internal sealed class EtcdServer(
     private EtcdCredentials? Credentials { get; } = credentials;
 
     /// <summary>
-    /// Gets a value that says whether the endpoints keep the TLS rule, so that requests may go out.
+    /// Gets a value indicating whether the endpoints keep the TLS rule, so that requests may go out.
     /// </summary>
     private bool IsAllowed { get; } =
         EtcdEndpoints.IsAllowed(settings.Endpoints, settings.AllowUnencryptedConnections);
