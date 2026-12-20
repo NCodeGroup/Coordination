@@ -4,6 +4,7 @@
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
+using Xunit.Sdk;
 using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Tests.Conformance;
@@ -61,11 +62,14 @@ public sealed class EtcdConnectionsTests(EtcdServers servers) : IDisposable
     [Fact]
     public async Task DropAsync_BeforeAnyConnection_FailsTheTest()
     {
+        const string noConnection = "The drop found no connection of the provider to close.";
         var connections = new EtcdConnections();
 
-        await Assert.ThrowsAnyAsync<Exception>(() =>
+        var exception = await Assert.ThrowsAsync<TrueException>(() =>
             connections.DropAsync(TestContext.Current.CancellationToken).AsTask()
         );
+
+        Assert.Contains(noConnection, exception.Message);
     }
 
     #endregion

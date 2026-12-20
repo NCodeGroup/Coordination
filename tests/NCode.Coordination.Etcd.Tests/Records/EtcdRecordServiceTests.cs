@@ -219,6 +219,9 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         var (_, service) = CreateAt(single.Endpoints, maxResponseBytes);
         var cancellationToken = TestContext.Current.CancellationToken;
         var prefix = new CoordinationKey(Keyspace, "big");
+        var firstKey = new CoordinationKey(Keyspace, "big", 0);
+        var secondKey = new CoordinationKey(Keyspace, "big", 1);
+        var thirdKey = new CoordinationKey(Keyspace, "big", 2);
         var value = new byte[CoordinationLimits.MaxValueLength];
         for (var index = 0; index < count; index++)
         {
@@ -240,9 +243,14 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         };
         var second = await service.ListAsync(prefix, secondPage, null, cancellationToken);
 
-        Assert.Equal(2, first.Records.Length);
+        Assert.Collection(
+            first.Records,
+            x => Assert.Equal(firstKey, x.Key),
+            x => Assert.Equal(secondKey, x.Key)
+        );
         Assert.NotNull(first.ContinuationToken);
-        Assert.Single(second.Records);
+        var last = Assert.Single(second.Records);
+        Assert.Equal(thirdKey, last.Key);
         Assert.Null(second.ContinuationToken);
     }
 
