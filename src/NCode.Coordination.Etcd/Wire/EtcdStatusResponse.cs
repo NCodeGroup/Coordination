@@ -28,11 +28,16 @@ internal sealed class EtcdStatusResponse
     [JsonPropertyName("leader")]
     public ulong Leader { get; init; }
 
+    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
-    /// The errors that the member reports, or <see langword="null"/> when there are none.
+    /// Gets the errors that the member reports, empty when there are none.
     /// </summary>
     [JsonPropertyName("errors")]
-    public string[]? Errors { get; init; }
+    public string[] Errors
+    {
+        get;
+        init => field = value ?? [];
+    } = [];
 
     /// <summary>
     /// Whether the member is a learner, which does not vote.

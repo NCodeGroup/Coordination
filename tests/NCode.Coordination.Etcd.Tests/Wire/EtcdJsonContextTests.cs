@@ -108,7 +108,7 @@ public sealed class EtcdJsonContextTests
         Assert.NotNull(response);
         Assert.Equal("3.7.4", response.Version);
         Assert.Equal(10276657743932975437UL, response.Leader);
-        Assert.Null(response.Errors);
+        Assert.Empty(response.Errors);
         Assert.False(response.IsLearner);
     }
 
@@ -132,6 +132,27 @@ public sealed class EtcdJsonContextTests
         Assert.False(response.Members[0].IsLearner);
         Assert.Equal(2UL, response.Members[1].Id);
         Assert.True(response.Members[1].IsLearner);
+    }
+
+    [Fact]
+    public void Read_RangeBodyWithoutKvs_ReadsNoKeys()
+    {
+        const string json = "{\"header\":{\"revision\":\"9\"},\"count\":\"0\"}";
+
+        var response = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdRangeResponse);
+
+        Assert.NotNull(response);
+        Assert.Empty(response.Kvs);
+    }
+
+    [Fact]
+    public void Read_RangeBodyWithNullKvs_Throws()
+    {
+        const string json = "{\"kvs\":null}";
+
+        Assert.Throws<JsonException>(() =>
+            JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdRangeResponse)
+        );
     }
 
     #endregion
@@ -199,6 +220,20 @@ public sealed class EtcdJsonContextTests
         var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdStatusRequest);
 
         Assert.Equal("{}", json);
+    }
+
+    [Fact]
+    public void Write_TxnRequestWithOnlySuccess_WritesEmptyCompareAndFailure()
+    {
+        var range = new EtcdRangeRequest { Key = "b/"u8.ToArray() };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestRange = range }] };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdTxnRequest);
+
+        Assert.Equal(
+            "{\"compare\":[],\"success\":[{\"request_range\":{\"key\":\"Yi8=\"}}],\"failure\":[]}",
+            json
+        );
     }
 
     #endregion

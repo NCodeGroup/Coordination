@@ -470,7 +470,7 @@ public sealed class EtcdServerTests : IDisposable
 
         var response = await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Null(response.Kvs);
+        Assert.Empty(response.Kvs);
     }
 
     [Fact]

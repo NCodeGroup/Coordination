@@ -34,7 +34,7 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         {
             Version = version,
             Leader = leader,
-            Errors = errors,
+            Errors = errors ?? [],
         };
 
     private static EtcdMemberListResponse Members(params bool[] learners) =>

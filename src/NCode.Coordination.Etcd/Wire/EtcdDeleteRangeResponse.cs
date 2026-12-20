@@ -22,9 +22,14 @@ internal sealed class EtcdDeleteRangeResponse
     [JsonPropertyName("deleted")]
     public long Deleted { get; init; }
 
+    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
-    /// The keys deleted, when the request asked for them.
+    /// Gets the keys deleted when the request asked for them, and none otherwise.
     /// </summary>
     [JsonPropertyName("prev_kvs")]
-    public EtcdKeyValue[]? PrevKvs { get; init; }
+    public EtcdKeyValue[] PrevKvs
+    {
+        get;
+        init => field = value ?? [];
+    } = [];
 }

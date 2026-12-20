@@ -16,11 +16,16 @@ internal sealed class EtcdRangeResponse
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
+    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
-    /// The keys read, or <see langword="null"/> when there are none.
+    /// Gets the keys read, empty when the range holds none.
     /// </summary>
     [JsonPropertyName("kvs")]
-    public EtcdKeyValue[]? Kvs { get; init; }
+    public EtcdKeyValue[] Kvs
+    {
+        get;
+        init => field = value ?? [];
+    } = [];
 
     /// <summary>
     /// Whether more keys are in the range than the request's limit returned.

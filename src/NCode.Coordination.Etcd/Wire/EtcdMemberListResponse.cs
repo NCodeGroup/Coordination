@@ -16,9 +16,14 @@ internal sealed class EtcdMemberListResponse
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
+    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
-    /// The members of the cluster, or <see langword="null"/> when there are none.
+    /// Gets the members of the cluster, empty when the answer lists none.
     /// </summary>
     [JsonPropertyName("members")]
-    public EtcdMember[]? Members { get; init; }
+    public EtcdMember[] Members
+    {
+        get;
+        init => field = value ?? [];
+    } = [];
 }
