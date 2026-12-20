@@ -41,7 +41,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     }
 
     [Fact]
-    public void Declaration_Always_DeclaresEveryPrimitiveUnsupported()
+    public void Declaration_Always_DeclaresEveryPrimitiveTheProviderDoesNotServeUnsupported()
     {
         using var provider = CreateProvider([ClosedEndpoint]);
 
@@ -49,11 +49,30 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var declared = primitives.Select(support => support.Primitive);
 
         Assert.Equal<Primitive>(Primitives.All, declared);
-        Assert.All(primitives, support =>
+        var served = new[]
+        {
+            Primitives.Occurrence,
+            Primitives.Set,
+            Primitives.Counter,
+            Primitives.Sequence,
+        };
+        Assert.All(primitives.Where(support => !served.Contains(support.Primitive)), support =>
         {
             Assert.False(support.IsSupported);
             Assert.Equal(EtcdProvider.NotBuiltReason, support.UnsupportedReason);
         });
+    }
+
+    #endregion
+
+    #region Declare Tests
+
+    [Fact]
+    public void Declare_NullProfile_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdProvider.Declare(null!));
+
+        Assert.Equal("profile", exception.ParamName);
     }
 
     #endregion

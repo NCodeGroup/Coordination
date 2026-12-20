@@ -1,16 +1,18 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Occurrences;
 using NCode.Coordination.Etcd.Server;
 
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It declares every primitive unsupported until
-/// the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves occurrences, sets, counters and
+/// sequences, and declares every other primitive unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -63,8 +65,10 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
         Tokens = new EtcdRandomTokens();
-        var declared = Declare();
+        Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, new EtcdRandomJitter());
+        var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
+        Services = CreateServices();
     }
 
     /// <summary>
@@ -83,6 +87,11 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     internal EtcdKeys Keys { get; }
 
     /// <summary>
+    /// Gets the loop that repeats an attempt that another writer's change stopped.
+    /// </summary>
+    internal EtcdConflicts Conflicts { get; }
+
+    /// <summary>
     /// Gets the transport whose client sends the requests, which the provider disposes.
     /// </summary>
     private EtcdTransport Transport { get; }
@@ -97,26 +106,56 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// </summary>
     private IEtcdTokens Tokens { get; }
 
+    /// <summary>
+    /// Gets the primitive services by the interface that each implements.
+    /// </summary>
+    private FrozenDictionary<Type, object> Services { get; }
+
     /// <inheritdoc />
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: nothing is built yet, so each is unsupported.
+    /// Returns what the provider declares for every primitive: the primitives it serves with the profile's guarantees,
+    /// and the others unsupported.
     /// </summary>
-    /// <returns>Each of <see cref="Primitives.All"/>, unsupported with <see cref="NotBuiltReason"/>.</returns>
-    internal static ImmutableArray<PrimitiveSupport> Declare() =>
-        [
-            .. Primitives.All.Select(primitive =>
-                PrimitiveSupport.Unsupported(primitive, NotBuiltReason)
-            ),
-        ];
+    /// <param name="profile">The profile whose consistency the provider declares.</param>
+    /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
+    /// <exception cref="ArgumentNullException">The profile is null.</exception>
+    internal static ImmutableArray<PrimitiveSupport> Declare(EtcdProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+
+        return [.. Primitives.All.Select(primitive => Declare(primitive, profile))];
+    }
+
+    /// <summary>
+    /// Describes one primitive: the guarantees of a primitive the provider serves, or the reason it doesn't.
+    /// </summary>
+    /// <param name="primitive">The primitive.</param>
+    /// <param name="profile">The profile whose consistency the provider declares.</param>
+    /// <returns>The support of the primitive.</returns>
+    // ADR-1047 rule 8, ADR-1048 rule 7 and ADR-1049 rule 7.
+    private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
+    {
+        if (primitive == Primitives.Occurrence)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
+        return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+    }
 
     /// <inheritdoc />
     public object? GetPrimitiveService(Type serviceType)
     {
         ArgumentNullException.ThrowIfNull(serviceType);
 
-        return null;
+        return Services.GetValueOrDefault(serviceType);
     }
 
     /// <inheritdoc />
@@ -125,6 +164,20 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         await new EtcdProbe(Server, Leases, Keys, Profile, Tokens)
             .RunAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Creates the primitive services over the provider's seam to etcd.
+    /// </summary>
+    /// <returns>The services by the interface that each implements.</returns>
+    private FrozenDictionary<Type, object> CreateServices()
+    {
+        var services = new Dictionary<Type, object>
+        {
+            [typeof(IOccurrenceService)] = new EtcdOccurrenceService(Server, Leases, Keys),
+        };
+
+        return services.ToFrozenDictionary();
     }
 
     /// <inheritdoc />
