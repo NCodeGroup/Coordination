@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
+using NCode.Coordination.Etcd.Server;
 
 namespace NCode.Coordination.Etcd.Records;
 
@@ -31,17 +32,37 @@ internal static class EtcdRecordPages
         (4 * ((MaxKeyBytes + 2) / 3)) + (4 * ((MaxEnvelopeBytes + 2) / 3)) + MaxFieldBytes;
 
     /// <summary>
-    /// The most bytes of an etcd key that the provider writes, as ADR-1049 rule 2 bounds it.
+    /// The message of the failure of a listed etcd key whose text from the listing prefix's closing <c>/</c> on is not
+    /// a token.
     /// </summary>
+    public const string UnreadableKeyMessage =
+        "The etcd key of the last record listed is not one the provider writes, so no continuation token follows it.";
+
+    /// <summary>
+    /// The most bytes of an etcd key that the provider writes.
+    /// </summary>
+    // ADR-1049 rule 2.
     private const int MaxKeyBytes = 2_048;
 
     /// <summary>
-    /// The most bytes of a record's envelope: the version byte and the count of segments, 16 text segments of a kind
-    /// letter, a 16-bit length and 768 UTF-8 bytes each, and a value of 65,536 bytes.
+    /// The most UTF-8 bytes that one UTF-16 character of a text segment takes.
+    /// </summary>
+    private const int MaxUtf8BytesPerChar = 3;
+
+    /// <summary>
+    /// The most bytes of a record's envelope: its header, 16 text segments of a kind letter, a 16-bit length and 768
+    /// UTF-8 bytes each, and a value of 65,536 bytes.
     /// </summary>
     private const int MaxEnvelopeBytes =
-        2
-        + (CoordinationKey.MaxSegments * (1 + 2 + (KeySegment.MaxTextLength * 3)))
+        EtcdRecordEnvelope.HeaderSize
+        + (
+            CoordinationKey.MaxSegments
+            * (
+                EtcdRecordEnvelope.KindSize
+                + EtcdRecordEnvelope.TextLengthSize
+                + (KeySegment.MaxTextLength * MaxUtf8BytesPerChar)
+            )
+        )
         + CoordinationLimits.MaxValueLength;
 
     /// <summary>
@@ -54,6 +75,16 @@ internal static class EtcdRecordPages
     /// The separator that closes every key and so starts every token.
     /// </summary>
     private const byte Slash = (byte)'/';
+
+    /// <summary>
+    /// Gets the ASCII encoding that refuses a byte past ASCII instead of decoding it as <c>?</c>.
+    /// </summary>
+    private static Encoding StrictAscii { get; } =
+        Encoding.GetEncoding(
+            "us-ascii",
+            EncoderFallback.ExceptionFallback,
+            DecoderFallback.ExceptionFallback
+        );
 
     /// <summary>
     /// Gets the most records that the range of a page asks etcd for.
@@ -79,6 +110,10 @@ internal static class EtcdRecordPages
     /// <exception cref="ArgumentException">
     /// <paramref name="prefixKey"/> is empty, or <paramref name="lastKey"/> doesn't start with it.
     /// </exception>
+    /// <exception cref="CoordinationException">
+    /// The text of <paramref name="lastKey"/> from the prefix's closing <c>/</c> on holds a byte that no key character
+    /// is, or doesn't end with <c>/</c>, so it is not a token. The failure is unavailable, and known not applied.
+    /// </exception>
     public static string TokenAfter(ReadOnlySpan<byte> prefixKey, ReadOnlySpan<byte> lastKey)
     {
         if (prefixKey.IsEmpty || !lastKey.StartsWith(prefixKey))
@@ -89,7 +124,25 @@ internal static class EtcdRecordPages
             );
         }
 
-        return Encoding.ASCII.GetString(lastKey[(prefixKey.Length - 1)..]);
+        var tail = lastKey[(prefixKey.Length - 1)..];
+        string token;
+        try
+        {
+            token = StrictAscii.GetString(tail);
+        }
+        catch (DecoderFallbackException exception)
+        {
+            var notAscii = new FormatException(UnreadableKeyMessage, exception);
+            throw EtcdFailures.Lost(notAscii, false);
+        }
+
+        if (!IsToken(token))
+        {
+            var notToken = new FormatException(UnreadableKeyMessage);
+            throw EtcdFailures.Lost(notToken, false);
+        }
+
+        return token;
     }
 
     /// <summary>

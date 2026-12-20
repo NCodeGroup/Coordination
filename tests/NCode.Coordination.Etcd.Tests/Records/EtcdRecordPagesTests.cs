@@ -45,6 +45,17 @@ public sealed class EtcdRecordPagesTests
     }
 
     [Fact]
+    public void LimitOf_ExactlyThreeRecords_IsThree()
+    {
+        const int maxResponseBytes =
+            EtcdRecordPages.AnswerOverheadBytes + (3 * EtcdRecordPages.MaxListedRecordBytes);
+
+        var limit = EtcdRecordPages.LimitOf(CoordinationLimits.MaxPageSize, maxResponseBytes);
+
+        Assert.Equal(3, limit);
+    }
+
+    [Fact]
     public void LimitOf_TheLeastMaxResponseBytes_IsOne()
     {
         const int maxResponseBytes = 1_024;
@@ -82,6 +93,44 @@ public sealed class EtcdRecordPagesTests
         );
 
         Assert.Equal("lastKey", exception.ParamName);
+    }
+
+    [Fact]
+    public void TokenAfter_AKeyWithAByteOutsideAscii_IsUnavailableAndKnown()
+    {
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdRecordPages.TokenAfter(PrefixKey, "p/prod/_r/tcfg/t\u00e9/"u8)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        var inner = Assert.IsType<FormatException>(exception.InnerException);
+        Assert.Equal(EtcdRecordPages.UnreadableKeyMessage, inner.Message);
+        Assert.IsType<DecoderFallbackException>(inner.InnerException);
+    }
+
+    [Fact]
+    public void TokenAfter_AKeyWithACharacterNoTokenHolds_IsUnavailableAndKnown()
+    {
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdRecordPages.TokenAfter(PrefixKey, "p/prod/_r/tcfg/t a/"u8)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        var inner = Assert.IsType<FormatException>(exception.InnerException);
+        Assert.Equal(EtcdRecordPages.UnreadableKeyMessage, inner.Message);
+        Assert.Null(inner.InnerException);
+    }
+
+    #endregion
+
+    #region MaxListedRecordBytes Property Tests
+
+    [Fact]
+    public void MaxListedRecordBytes_TheLargestKeyAndEnvelopeInBase64_Is107076()
+    {
+        Assert.Equal(107_076, EtcdRecordPages.MaxListedRecordBytes);
     }
 
     #endregion

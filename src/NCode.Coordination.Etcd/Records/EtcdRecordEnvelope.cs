@@ -49,17 +49,17 @@ internal static class EtcdRecordEnvelope
     /// <summary>
     /// The size of the version byte and the count of segments.
     /// </summary>
-    private const int HeaderSize = 2;
+    public const int HeaderSize = 2;
 
     /// <summary>
     /// The size of a segment's kind letter.
     /// </summary>
-    private const int KindSize = 1;
+    public const int KindSize = 1;
 
     /// <summary>
     /// The size of the length of a text segment's bytes.
     /// </summary>
-    private const int TextLengthSize = sizeof(ushort);
+    public const int TextLengthSize = sizeof(ushort);
 
     /// <summary>
     /// The size of a number segment's value.
