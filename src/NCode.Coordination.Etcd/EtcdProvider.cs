@@ -50,7 +50,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
 
         Transport = transport;
         Profile = profile;
-        Credentials = credentials;
         Server = new EtcdServer(transport, settings, credentials);
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
@@ -77,8 +76,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
 
     private EtcdProfile Profile { get; }
 
-    private EtcdCredentials? Credentials { get; }
-
     /// <inheritdoc />
     public ProviderDeclaration Declaration { get; }
 
@@ -104,7 +101,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <inheritdoc />
     public async ValueTask ProbeAsync(CancellationToken cancellationToken)
     {
-        await new EtcdProbe(Server, Leases, Keys, Profile, Transport, Credentials is not null)
+        await new EtcdProbe(Server, Leases, Keys, Profile)
             .RunAsync(cancellationToken)
             .ConfigureAwait(false);
     }

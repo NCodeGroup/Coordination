@@ -15,16 +15,12 @@ namespace NCode.Coordination.Etcd.Server;
 /// <param name="leases">The lease layer, which grants and revokes the probe's lease.</param>
 /// <param name="keys">The key encoding, which names the probe's key.</param>
 /// <param name="profile">The profile whose requirements the cluster must meet.</param>
-/// <param name="transport">The transport whose client sends the requests.</param>
-/// <param name="hasUser">True when the provider has an etcd user to authenticate with.</param>
 // ADR-1047 rules 2, 8 and 9.
 internal sealed class EtcdProbe(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,
-    EtcdProfile profile,
-    EtcdTransport transport,
-    bool hasUser
+    EtcdProfile profile
 )
 {
     /// <summary>
@@ -66,10 +62,6 @@ internal sealed class EtcdProbe(
     private EtcdKeys Keys { get; } = keys;
 
     private EtcdProfile Profile { get; } = profile;
-
-    private EtcdTransport Transport { get; } = transport;
-
-    private bool HasUser { get; } = hasUser;
 
     /// <summary>
     /// Determines whether the provider supports a release of etcd.
@@ -155,7 +147,7 @@ internal sealed class EtcdProbe(
     /// </exception>
     public async ValueTask RunAsync(CancellationToken cancellationToken)
     {
-        if (!Transport.OwnsClient && Transport.Client.Timeout != Timeout.InfiniteTimeSpan)
+        if (Server.ClientHasTimeout)
         {
             throw Unsupported(ClientTimeoutMessage);
         }
@@ -200,7 +192,7 @@ internal sealed class EtcdProbe(
             return await Server.StatusAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (CoordinationException exception)
-            when (!HasUser && exception.Code == CoordinationErrorCodes.LimitExceeded)
+            when (!Server.HasUser && exception.Code == CoordinationErrorCodes.LimitExceeded)
         {
             throw new CoordinationException(
                 CoordinationErrorCodes.AccessDenied,

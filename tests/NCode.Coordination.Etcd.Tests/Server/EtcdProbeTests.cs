@@ -65,7 +65,7 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         var server = new EtcdServer(owned, settings, credentials);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = new EtcdKeys(KeyPrefix);
-        var probe = new EtcdProbe(server, leases, keys, profile, owned, credentials is not null);
+        var probe = new EtcdProbe(server, leases, keys, profile);
         Disposables.Add(server);
         Disposables.Add(owned);
 

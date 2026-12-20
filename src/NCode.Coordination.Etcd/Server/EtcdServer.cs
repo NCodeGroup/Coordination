@@ -49,6 +49,16 @@ internal sealed class EtcdServer(
     /// </summary>
     public Uri CurrentEndpoint => Settings.Endpoints[Volatile.Read(ref endpointIndex)];
 
+    /// <summary>
+    /// Gets a value that says whether the seam authenticates a user.
+    /// </summary>
+    public bool HasUser => Credentials is not null;
+
+    /// <summary>
+    /// Gets a value that says whether the client that sends the requests has a timeout, which ends a watch stream.
+    /// </summary>
+    public bool ClientHasTimeout => Transport.Client.Timeout != Timeout.InfiniteTimeSpan;
+
     private EtcdTransport Transport { get; } = transport;
 
     private EtcdCredentials? Credentials { get; } = credentials;
