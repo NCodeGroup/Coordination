@@ -98,7 +98,11 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var cluster = servers.Cluster(release);
         using var provider = CreateProvider(cluster.Endpoints);
 
-        await provider.ProbeAsync(TestContext.Current.CancellationToken);
+        var exception = await Record.ExceptionAsync(() =>
+            provider.ProbeAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Null(exception);
     }
 
     [Fact]
@@ -144,7 +148,8 @@ public sealed class EtcdProviderTests(EtcdServers servers)
 
         await provider.DisposeAsync();
 
-        client.CancelPendingRequests();
+        var exception = Record.Exception(client.CancelPendingRequests);
+        Assert.Null(exception);
     }
 
     #endregion

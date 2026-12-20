@@ -87,7 +87,8 @@ public sealed class EtcdTransportTests
 
         transport.Dispose();
 
-        client.CancelPendingRequests();
+        var exception = Record.Exception(client.CancelPendingRequests);
+        Assert.Null(exception);
     }
 
     #endregion

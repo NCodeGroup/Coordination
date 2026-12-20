@@ -114,7 +114,11 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         var endpoints = servers.Single(release).Endpoints;
         var (_, probe) = CreateProbe(endpoints, EtcdProfiles.SingleMember, User);
 
-        await probe.RunAsync(TestContext.Current.CancellationToken);
+        var exception = await Record.ExceptionAsync(() =>
+            probe.RunAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Null(exception);
     }
 
     [EtcdServerTheory]
@@ -283,7 +287,9 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     {
         var status = Status();
 
-        EtcdProbe.CheckStatus(status);
+        var exception = Record.Exception(() => EtcdProbe.CheckStatus(status));
+
+        Assert.Null(exception);
     }
 
     [Fact]
@@ -332,7 +338,11 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     {
         var members = Members(false, false, false);
 
-        EtcdProbe.CheckMembers(members, EtcdProfiles.Cluster);
+        var exception = Record.Exception(() =>
+            EtcdProbe.CheckMembers(members, EtcdProfiles.Cluster)
+        );
+
+        Assert.Null(exception);
     }
 
     [Fact]
