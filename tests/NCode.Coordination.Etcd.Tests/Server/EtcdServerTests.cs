@@ -432,6 +432,57 @@ public sealed class EtcdServerTests : IDisposable
         Assert.False(exception.OutcomeUnknown);
     }
 
+    [Fact]
+    public async Task AuthenticateAsync_RemoteHttpEndpointWithUser_ThrowsUnsupportedAndSendsNothing()
+    {
+        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/");
+        var credentials = new EtcdCredentials("u", "secret-password");
+        var server = CreateServer(settings, credentials);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(EtcdEndpoints.UnencryptedMessage, exception.Message);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
+    public async Task RangeAsync_RemoteHttpEndpointWithUser_ThrowsUnsupportedAndSendsNothing()
+    {
+        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/");
+        var credentials = new EtcdCredentials("u", "secret-password");
+        var server = CreateServer(settings, credentials);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(EtcdEndpoints.UnencryptedMessage, exception.Message);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_RemoteHttpEndpointAllowed_PostsToTheAuthenticatePath()
+    {
+        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/")
+        {
+            AllowUnencryptedConnections = true,
+        };
+        var credentials = new EtcdCredentials("u", "secret-password");
+        var server = CreateServer(settings, credentials);
+        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t1"}"""));
+
+        await server.AuthenticateAsync(TestContext.Current.CancellationToken);
+
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal(new Uri("http://etcd.example.com:2379/v3/auth/authenticate"), uri);
+    }
+
     #endregion
 
     #region LeaseKeepAliveAsync Tests

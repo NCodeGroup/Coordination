@@ -364,14 +364,7 @@ internal class EtcdServer(
     )
         where TResponse : class
     {
-        if (!IsAllowed)
-        {
-            throw new CoordinationException(
-                CoordinationErrorCodes.Unsupported,
-                false,
-                EtcdEndpoints.UnencryptedMessage
-            );
-        }
+        EnsureAllowed();
 
         if (requestBytes > Settings.MaxRequestBytes)
         {
@@ -508,6 +501,22 @@ internal class EtcdServer(
     }
 
     /// <summary>
+    /// Refuses to send anything when an endpoint is plain http to a remote host and the host did not allow it.
+    /// </summary>
+    /// <exception cref="CoordinationException">The endpoints break the TLS rule.</exception>
+    private void EnsureAllowed()
+    {
+        if (!IsAllowed)
+        {
+            throw new CoordinationException(
+                CoordinationErrorCodes.Unsupported,
+                false,
+                EtcdEndpoints.UnencryptedMessage
+            );
+        }
+    }
+
+    /// <summary>
     /// Authenticates the user, unless another request already replaced the token that failed.
     /// </summary>
     /// <param name="stale">The token that was sent, or null when none was.</param>
@@ -544,6 +553,8 @@ internal class EtcdServer(
     /// <returns>The token.</returns>
     private async ValueTask<string> RequestTokenAsync(CancellationToken cancellationToken)
     {
+        EnsureAllowed();
+
         var credentials = Credentials
             ?? throw new InvalidOperationException(
                 "The provider has no etcd user to authenticate."

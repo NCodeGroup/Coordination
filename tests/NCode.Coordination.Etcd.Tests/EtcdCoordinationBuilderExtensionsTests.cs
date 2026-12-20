@@ -287,6 +287,34 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal(EtcdEndpoints.UnencryptedMessage, exception.Message);
     }
 
+    [Fact]
+    public async Task AddEtcdProvider_PlainHttpToARemoteHostWithAUser_ProbeSendsNothing()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        var handler = new RecordingHandler();
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+
+        builder.Object.AddEtcdProvider(options =>
+        {
+            options.Endpoints.Add(new Uri("http://etcd.invalid:2379"));
+            options.UserName = "etcd-user";
+            options.Password = "etcd-secret";
+            options.HttpClient = _ => client;
+        });
+
+        Assert.NotNull(factory);
+        using var provider = Assert.IsType<EtcdProvider>(factory(services));
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            provider.ProbeAsync(cancellationToken).AsTask()
+        );
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Equal(EtcdEndpoints.UnencryptedMessage, exception.Message);
+        Assert.Empty(handler.Uris);
+    }
+
     #endregion
 
     private sealed class RecordingHandler : HttpMessageHandler
