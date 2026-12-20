@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using System.Globalization;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
@@ -60,7 +61,11 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         var peers = names.Select(name => $"{name}=http://{name}:{PeerPort}");
         var initial = string.Join(',', peers);
         var containers = names
-            .Select(name => CreateMember(image, network, name, initial, token))
+            .Select(name =>
+            {
+                var flags = new EtcdMemberFlags(name, initial, token);
+                return CreateMember(image, network, flags);
+            })
             .ToImmutableArray();
 
         try
@@ -110,43 +115,35 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// </summary>
     /// <param name="image">The image of the member.</param>
     /// <param name="network">The network that the members share.</param>
-    /// <param name="name">The name and network alias of the member.</param>
-    /// <param name="initial">The <c>--initial-cluster</c> value, which names every member.</param>
-    /// <param name="token">The <c>--initial-cluster-token</c> value.</param>
+    /// <param name="flags">The member's name and the cluster that it starts with.</param>
     /// <returns>The container of the member.</returns>
-    private static IContainer CreateMember(
-        string image,
-        INetwork network,
-        string name,
-        string initial,
-        string token
-    )
+    private static IContainer CreateMember(string image, INetwork network, EtcdMemberFlags flags)
     {
         var waitStrategy = Wait.ForUnixContainer()
             .UntilHttpRequestIsSucceeded(request => request.ForPort(ClientPort).ForPath("/health"));
 
         return new ContainerBuilder(image)
             .WithNetwork(network)
-            .WithNetworkAliases(name)
+            .WithNetworkAliases(flags.Name)
             .WithPortBinding(ClientPort, assignRandomHostPort: true)
             .WithCommand(
                 "/usr/local/bin/etcd",
                 "--name",
-                name,
+                flags.Name,
                 "--data-dir",
                 "/var/lib/etcd",
                 "--listen-client-urls",
                 $"http://0.0.0.0:{ClientPort}",
                 "--advertise-client-urls",
-                $"http://{name}:{ClientPort}",
+                $"http://{flags.Name}:{ClientPort}",
                 "--listen-peer-urls",
                 $"http://0.0.0.0:{PeerPort}",
                 "--initial-advertise-peer-urls",
-                $"http://{name}:{PeerPort}",
+                $"http://{flags.Name}:{PeerPort}",
                 "--initial-cluster",
-                initial,
+                flags.InitialCluster,
                 "--initial-cluster-token",
-                token,
+                flags.ClusterToken,
                 "--initial-cluster-state",
                 "new"
             )
@@ -172,7 +169,8 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         .. members.Select(member =>
         {
             var port = member.GetMappedPublicPort(ClientPort);
-            return new Uri($"http://127.0.0.1:{port}/");
+            var endpoint = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/");
+            return new Uri(endpoint);
         }),
     ];
 

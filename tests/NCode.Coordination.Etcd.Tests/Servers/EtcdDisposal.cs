@@ -26,7 +26,7 @@ internal static class EtcdDisposal
         Exception? failure
     )
     {
-        List<Exception> failures = [];
+        List<Exception>? failures = null;
         foreach (var disposable in disposables)
         {
             try
@@ -35,11 +35,12 @@ internal static class EtcdDisposal
             }
             catch (Exception exception)
             {
+                failures ??= [];
                 failures.Add(exception);
             }
         }
 
-        if (failures.Count == 0)
+        if (failures is null)
         {
             return;
         }
