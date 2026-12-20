@@ -68,11 +68,18 @@ clock.**
 
 ## References
 
-- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md)
-- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md)
-- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)
-- [ADR-1014](1014-records-carry-a-keyspace-wide-revision-and-watches-and-transactions-are-written-in-it.md)
-- [ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)
-- [ADR-0132](project-template/0132-implementation-packages-depend-only-on-abstractions.md)
+- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md):
+  Every provider passes one conformance kit that checks recorded histories against each guarantee.
+- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md):
+  Expiry is a duration on the provider's declared clock, and an instant becomes one at the caller with an allowance for
+  skew.
+- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md):
+  Each primitive is an interface whose operations are named with the guarantee dimensions they carry.
+- [ADR-1014](1014-records-carry-a-keyspace-wide-revision-and-watches-and-transactions-are-written-in-it.md):
+  Records carry a keyspace-wide revision, and watches and transactions are written in it.
+- [ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md):
+  Occurrences fail closed, windows align to the epoch, and notifications number each topic's messages.
+- [ADR-0132](project-template/0132-implementation-packages-depend-only-on-abstractions.md):
+  Implementation packages depend only on abstractions; the composition root wires them.
 - xUnit.net, "What NuGet packages should I use? (v3)" (<https://xunit.net/docs/nuget-packages-v3>), read 2026-11-25
 - xUnit.net, "What's new in v3" (<https://xunit.net/docs/getting-started/v3/whats-new>), read 2026-11-25

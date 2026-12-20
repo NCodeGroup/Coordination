@@ -49,8 +49,11 @@ treats the ownership as lost once it passes.**
 
 ## References
 
-- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md)
-- [ADR-1013](1013-ownership-is-granted-with-a-fencing-token-and-an-owner-token-and-bound-to-a-session-or-a-time-to-live.md)
+- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md):
+  Expiry is a duration on the provider's declared clock, and an instant becomes one at the caller with an allowance for
+  skew.
+- [ADR-1013](1013-ownership-is-granted-with-a-fencing-token-and-an-owner-token-and-bound-to-a-session-or-a-time-to-live.md):
+  Ownership is granted with a fencing token and an owner token, and bound to a session or a time to live.
 - Gray, Cheriton, "Leases: An efficient fault-tolerant mechanism for distributed file cache consistency", SOSP 1989
 - Burrows, "The Chubby lock service for loosely-coupled distributed systems", OSDI 2006
 - Kleppmann, "Designing Data-Intensive Applications", O'Reilly 2017, chapter 8 (unreliable clocks, process pauses)

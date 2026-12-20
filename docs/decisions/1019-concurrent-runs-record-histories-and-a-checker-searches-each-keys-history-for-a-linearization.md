@@ -93,9 +93,12 @@ for notifications and record watches.**
 
 ## References
 
-- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md)
-- [ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md)
-- [ADR-1017](1017-the-conformance-kit-is-a-set-of-xunit-contract-classes-a-providers-tests-derive-from.md)
+- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md):
+  Every provider passes one conformance kit that checks recorded histories against each guarantee.
+- [ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md):
+  An operation returns its outcome, and throws a coded failure that says whether it may have taken effect.
+- [ADR-1017](1017-the-conformance-kit-is-a-set-of-xunit-contract-classes-a-providers-tests-derive-from.md):
+  The conformance kit is a set of xUnit contract classes a provider's tests derive from.
 - [ORIGINALITY.md](../../ORIGINALITY.md)
 - Herlihy, Wing, "Linearizability: A correctness condition for concurrent objects", ACM TOPLAS 12(3), 1990
 - Wing, Gong, "Testing and verifying concurrent objects", Journal of Parallel and Distributed Computing 17(1-2), 1993

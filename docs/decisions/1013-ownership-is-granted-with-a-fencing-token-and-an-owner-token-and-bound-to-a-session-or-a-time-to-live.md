@@ -62,8 +62,11 @@ live. Acquisition never blocks.**
 
 ## References
 
-- [ADR-1004](1004-a-node-holds-a-session-that-binds-its-leases-and-membership-and-every-lease-grant-carries-a-fencing-token.md)
-- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md)
+- [ADR-1004](1004-a-node-holds-a-session-that-binds-its-leases-and-membership-and-every-lease-grant-carries-a-fencing-token.md):
+  A node holds a session that binds its leases and membership, and every lease grant carries a fencing token.
+- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md):
+  Expiry is a duration on the provider's declared clock, and an instant becomes one at the caller with an allowance for
+  skew.
 - Burrows, "The Chubby lock service for loosely-coupled distributed systems", OSDI 2006
 - Kleppmann, "Designing Data-Intensive Applications", O'Reilly 2017, chapter 8
 - etcd v3.5, "etcd API" and "API concurrency reference" (read 2026-11-25)

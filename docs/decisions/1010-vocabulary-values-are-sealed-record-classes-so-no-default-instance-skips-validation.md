@@ -48,6 +48,9 @@ checks did not accept.**
 ## References
 
 - [Coordination design](../designs/coordination.md)
-- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md)
-- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md)
+- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md):
+  Primitives declare guarantees, and the composition refuses a requirement no provider meets.
+- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md):
+  Expiry is a duration on the provider's declared clock, and an instant becomes one at the caller with an allowance for
+  skew.
 - [C# conventions](../../.github/instructions/csharp.instructions.md)

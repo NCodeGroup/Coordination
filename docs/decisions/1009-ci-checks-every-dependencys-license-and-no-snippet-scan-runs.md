@@ -68,5 +68,6 @@ check against reproduced code.**
 ## References
 
 - [`ORIGINALITY.md`](../../ORIGINALITY.md)
-- [ADR-1001](1001-the-product-is-an-original-work-and-a-clean-room-method-keeps-it-free-of-derivative-work.md)
+- [ADR-1001](1001-the-product-is-an-original-work-and-a-clean-room-method-keeps-it-free-of-derivative-work.md):
+  The product is an original work, and a clean-room method keeps it free of derivative work.
 - [Provenance](../provenance.md): SCANOSS, nuget-license, GitHub dependency graph, FOSSA and ScanCode documentation

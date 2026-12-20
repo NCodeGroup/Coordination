@@ -174,9 +174,12 @@ its `HttpClient`, or hands it the host's. No client package and no HTTP type rea
   [ADR-1035](1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
 - [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md),
   whose key prefix the configurator takes
-- [ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md)
-  and [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
-  whose rules the failures, profiles and blocking reads cite
+- [ADR-1040](1040-the-consul-provider-runs-each-operation-as-one-request-one-transaction-or-a-bounded-loop-of-a-read-and-a-check-and-set.md):
+  The Consul provider runs each operation as one request, one transaction or a bounded loop of a read and a
+  check-and-set.
+- [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md):
+  Consul notifications keep a topic's recent messages in its key, and watches diff blocking reads. The failures,
+  profiles and blocking reads cite the rules of ADR-1040 and ADR-1043.
 - [Consul: KV store HTTP API](https://developer.hashicorp.com/consul/api-docs/kv), read 2026-11-29: value size, 404 for
   an absent key, `recurse`, the entry's indexes and `Flags`, `cas`, and the index of a recursive read
 - [Consul: Transactions HTTP API](https://developer.hashicorp.com/consul/api-docs/txn), read 2026-11-29: all or

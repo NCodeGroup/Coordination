@@ -76,8 +76,13 @@ Consul providers, further vendor profiles and the native server follow as additi
 ## References
 
 - [Design: Rollout and Phases](../designs/coordination.md#rollout-and-phases)
-- [ADR-1000](1000-ncode-coordination-is-a-general-coordination-library-for-the-nodes-of-a-cluster.md)
-- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md)
-- [ADR-1003](1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md)
-- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md)
-- [ADR-0015](project-template/0015-a-pre-release-project-describes-the-product-as-it-is.md)
+- [ADR-1000](1000-ncode-coordination-is-a-general-coordination-library-for-the-nodes-of-a-cluster.md):
+  NCode.Coordination is a general coordination library for the nodes of a cluster.
+- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md):
+  Primitives declare guarantees, and the composition refuses a requirement no provider meets.
+- [ADR-1003](1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md):
+  Providers are named for the protocol they speak and carry a profile per vendor.
+- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md):
+  Every provider passes one conformance kit that checks recorded histories against each guarantee.
+- [ADR-0015](project-template/0015-a-pre-release-project-describes-the-product-as-it-is.md):
+  A pre-release project describes the product as it is and keeps no compatibility.

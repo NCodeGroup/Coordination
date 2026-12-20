@@ -59,10 +59,14 @@ constants.**
 
 ## References
 
-- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md)
-- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md)
-- [ADR-1007](1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md)
-- [ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md)
+- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md):
+  Primitives declare guarantees, and the composition refuses a requirement no provider meets.
+- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md):
+  Every provider passes one conformance kit that checks recorded histories against each guarantee.
+- [ADR-1007](1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md):
+  The first stable release carries the whole model, proven on three providers and by its first consumer.
+- [ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md):
+  An operation returns its outcome, and throws a coded failure that says whether it may have taken effect.
 - etcd v3.5, "etcd API" (read 2026-11-25)
 - Consul HTTP API, KV and transaction pages (read 2026-11-25)
 - [Provenance log](../provenance.md)

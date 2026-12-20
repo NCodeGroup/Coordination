@@ -64,10 +64,15 @@ on the store's state, and a transaction is conditions plus two branches of write
 
 ## References
 
-- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md)
-- [ADR-1005](1005-notifications-carry-a-sequence-and-tell-a-subscriber-to-resync-and-the-product-brokers-no-messages.md)
-- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md)
-- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)
+- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md):
+  Primitives declare guarantees, and the composition refuses a requirement no provider meets.
+- [ADR-1005](1005-notifications-carry-a-sequence-and-tell-a-subscriber-to-resync-and-the-product-brokers-no-messages.md):
+  Notifications carry a sequence and tell a subscriber to resync, and the product brokers no messages.
+- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md):
+  Expiry is a duration on the provider's declared clock, and an instant becomes one at the caller with an allowance for
+  skew.
+- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md):
+  Each primitive is an interface whose operations are named with the guarantee dimensions they carry.
 - etcd v3.5, "etcd API" (<https://etcd.io/docs/v3.5/learning/api/>), read 2026-11-25
 - Consul HTTP API, [KV](https://developer.hashicorp.com/consul/api-docs/kv),
   [transactions](https://developer.hashicorp.com/consul/api-docs/txn) and
