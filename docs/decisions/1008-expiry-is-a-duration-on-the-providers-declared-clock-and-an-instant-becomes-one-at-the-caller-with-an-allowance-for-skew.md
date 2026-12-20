@@ -87,5 +87,7 @@ ownership give it up at a conservative local deadline and rely on fencing for th
 - Kleppmann, "Designing Data-Intensive Applications", O'Reilly 2017, chapter 8 (unreliable clocks, process pauses)
 - [RFC 7519](https://www.rfc-editor.org/rfc/rfc7519), JSON Web Token, §4.1.4
 - [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449), OAuth 2.0 Demonstrating Proof of Possession
-- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md)
-- [ADR-1004](1004-a-node-holds-a-session-that-binds-its-leases-and-membership-and-every-lease-grant-carries-a-fencing-token.md)
+- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md):
+  Primitives declare guarantees, and the composition refuses a requirement no provider meets.
+- [ADR-1004](1004-a-node-holds-a-session-that-binds-its-leases-and-membership-and-every-lease-grant-carries-a-fencing-token.md):
+  A node holds a session that binds its leases and membership, and every lease grant carries a fencing token.

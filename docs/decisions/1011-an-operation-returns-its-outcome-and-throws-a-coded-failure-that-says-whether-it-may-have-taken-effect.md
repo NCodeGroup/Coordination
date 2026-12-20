@@ -49,8 +49,10 @@ whether the operation may have taken effect.**
 
 ## References
 
-- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md)
-- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md)
+- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md):
+  Primitives declare guarantees, and the composition refuses a requirement no provider meets.
+- [ADR-1006](1006-every-provider-passes-one-conformance-kit-that-checks-recorded-histories-against-each-guarantee.md):
+  Every provider passes one conformance kit that checks recorded histories against each guarantee.
 - etcd v3.5, "etcd API" (<https://etcd.io/docs/v3.5/learning/api/>)
 - Consul HTTP API, [KV](https://developer.hashicorp.com/consul/api-docs/kv) and
   [transactions](https://developer.hashicorp.com/consul/api-docs/txn)
