@@ -84,7 +84,6 @@ internal class EtcdServer(
     /// <returns>The answer of etcd.</returns>
     /// <exception cref="ArgumentNullException">The request is null.</exception>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
     public ValueTask<EtcdRangeResponse> RangeAsync(
         EtcdRangeRequest request,
         CancellationToken cancellationToken
@@ -100,6 +99,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdRangeResponse,
             requestBytes,
             write: false,
+            namesLease: false,
             cancellationToken
         );
     }
@@ -112,7 +112,7 @@ internal class EtcdServer(
     /// <returns>The answer of etcd.</returns>
     /// <exception cref="ArgumentNullException">The request is null.</exception>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
+    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404 to a write that names a lease.</exception>
     public ValueTask<EtcdPutResponse> PutAsync(
         EtcdPutRequest request,
         CancellationToken cancellationToken
@@ -121,6 +121,7 @@ internal class EtcdServer(
         ArgumentNullException.ThrowIfNull(request);
 
         var requestBytes = EtcdRequestSize.Of(request);
+        var namesLease = EtcdLeaseUse.Names(request);
         return SendAsync(
             "v3/kv/put",
             request,
@@ -128,6 +129,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdPutResponse,
             requestBytes,
             write: true,
+            namesLease,
             cancellationToken
         );
     }
@@ -140,7 +142,6 @@ internal class EtcdServer(
     /// <returns>The answer of etcd.</returns>
     /// <exception cref="ArgumentNullException">The request is null.</exception>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
     public ValueTask<EtcdDeleteRangeResponse> DeleteRangeAsync(
         EtcdDeleteRangeRequest request,
         CancellationToken cancellationToken
@@ -156,6 +157,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdDeleteRangeResponse,
             requestBytes,
             write: true,
+            namesLease: false,
             cancellationToken
         );
     }
@@ -168,7 +170,7 @@ internal class EtcdServer(
     /// <returns>The answer of etcd.</returns>
     /// <exception cref="ArgumentNullException">The request is null.</exception>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
+    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404 to a write that names a lease.</exception>
     public ValueTask<EtcdTxnResponse> TxnAsync(
         EtcdTxnRequest request,
         CancellationToken cancellationToken
@@ -177,6 +179,7 @@ internal class EtcdServer(
         ArgumentNullException.ThrowIfNull(request);
 
         var requestBytes = EtcdRequestSize.Of(request);
+        var namesLease = EtcdLeaseUse.Names(request);
         return SendAsync(
             "v3/kv/txn",
             request,
@@ -184,6 +187,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdTxnResponse,
             requestBytes,
             write: true,
+            namesLease,
             cancellationToken
         );
     }
@@ -195,7 +199,6 @@ internal class EtcdServer(
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The answer of etcd, with the ID and the granted time to live.</returns>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
     public ValueTask<EtcdLeaseResponse> LeaseGrantAsync(
         long seconds,
         CancellationToken cancellationToken
@@ -209,6 +212,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdLeaseResponse,
             0,
             write: true,
+            namesLease: false,
             cancellationToken
         );
     }
@@ -234,6 +238,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdLeaseResponse,
             0,
             write: true,
+            namesLease: true,
             cancellationToken
         );
     }
@@ -259,6 +264,7 @@ internal class EtcdServer(
                 EtcdJsonContext.Default.EtcdLeaseKeepAliveResponse,
                 0,
                 write: true,
+                namesLease: true,
                 cancellationToken
             )
             .ConfigureAwait(false);
@@ -293,6 +299,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdLeaseResponse,
             0,
             write: false,
+            namesLease: true,
             cancellationToken
         );
     }
@@ -303,7 +310,6 @@ internal class EtcdServer(
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The answer of etcd.</returns>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
     public ValueTask<EtcdStatusResponse> StatusAsync(CancellationToken cancellationToken)
     {
         var status = new EtcdStatusRequest();
@@ -314,6 +320,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdStatusResponse,
             0,
             write: false,
+            namesLease: false,
             cancellationToken
         );
     }
@@ -324,7 +331,6 @@ internal class EtcdServer(
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The answer of etcd.</returns>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
     public ValueTask<EtcdMemberListResponse> MemberListAsync(CancellationToken cancellationToken)
     {
         var members = new EtcdMemberListRequest { Linearizable = true };
@@ -335,6 +341,7 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdMemberListResponse,
             0,
             write: false,
+            namesLease: false,
             cancellationToken
         );
     }
@@ -369,6 +376,7 @@ internal class EtcdServer(
     /// <param name="responseInfo">The serialization metadata of the answer.</param>
     /// <param name="requestBytes">The bytes of keys and values the request carries.</param>
     /// <param name="write">True when the request writes, so it may have taken effect when it fails.</param>
+    /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The answer of etcd.</returns>
     private async ValueTask<TResponse> SendAsync<TRequest, TResponse>(
@@ -378,6 +386,7 @@ internal class EtcdServer(
         JsonTypeInfo<TResponse> responseInfo,
         long requestBytes,
         bool write,
+        bool namesLease,
         CancellationToken cancellationToken
     )
         where TResponse : class
@@ -409,13 +418,27 @@ internal class EtcdServer(
                 ?? await RenewTokenAsync(null, cancellationToken).ConfigureAwait(false);
         }
 
-        var (status, answer) = await PostAsync(path, body, sent, write, cancellationToken)
+        var (status, answer) = await PostAsync(
+                path,
+                body,
+                sent,
+                write,
+                namesLease,
+                cancellationToken
+            )
             .ConfigureAwait(false);
 
         if (status == HttpStatusCode.Unauthorized && Credentials is not null)
         {
             var renewed = await RenewTokenAsync(sent, cancellationToken).ConfigureAwait(false);
-            (status, answer) = await PostAsync(path, body, renewed, write, cancellationToken)
+            (status, answer) = await PostAsync(
+                    path,
+                    body,
+                    renewed,
+                    write,
+                    namesLease,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
         }
 
@@ -424,7 +447,7 @@ internal class EtcdServer(
             return Deserialize(answer.Span, responseInfo, write);
         }
 
-        throw Fail(status, answer.Span, write);
+        throw Fail(status, answer.Span, write, namesLease);
     }
 
     /// <summary>
@@ -434,6 +457,7 @@ internal class EtcdServer(
     /// <param name="body">The JSON body of the request.</param>
     /// <param name="authorization">The token to send, or null to send none.</param>
     /// <param name="write">True when the request writes, so it may have taken effect when it fails.</param>
+    /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The status and the body of the answer.</returns>
     private async ValueTask<(HttpStatusCode Status, ReadOnlyMemory<byte> Body)> PostAsync(
@@ -441,6 +465,7 @@ internal class EtcdServer(
         byte[] body,
         string? authorization,
         bool write,
+        bool namesLease,
         CancellationToken cancellationToken
     )
     {
@@ -489,16 +514,7 @@ internal class EtcdServer(
                 : EtcdFailures.Lost(exception, write);
         }
 
-        if (
-            status
-            is not (
-                HttpStatusCode.OK
-                or HttpStatusCode.BadRequest
-                or HttpStatusCode.Unauthorized
-                or HttpStatusCode.Forbidden
-                or HttpStatusCode.NotFound
-            )
-        )
+        if (!KeepsEndpoint(status, namesLease))
         {
             MoveToNextEndpoint(index);
         }
@@ -573,6 +589,20 @@ internal class EtcdServer(
                 + " bytes that MaxResponseBytes allows."
         );
     }
+
+    /// <summary>
+    /// Tells whether an answer leaves the next request on the same endpoint: an answer that etcd itself gave.
+    /// </summary>
+    /// <param name="status">The status of the answer.</param>
+    /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
+    /// <returns>True for 200, 400, 401 and 403, and for 404 to a request that names a lease.</returns>
+    private static bool KeepsEndpoint(HttpStatusCode status, bool namesLease) =>
+        status
+            is HttpStatusCode.OK
+                or HttpStatusCode.BadRequest
+                or HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+        || (status == HttpStatusCode.NotFound && namesLease);
 
     /// <summary>
     /// Moves the next request to the next endpoint, unless another request already moved it.
@@ -662,6 +692,7 @@ internal class EtcdServer(
                 body,
                 null,
                 false,
+                false,
                 cancellationToken
             )
             .ConfigureAwait(false);
@@ -744,12 +775,20 @@ internal class EtcdServer(
     /// <param name="status">The status of the answer.</param>
     /// <param name="answer">The body of the answer.</param>
     /// <param name="write">True when the request writes, so it may have taken effect.</param>
-    /// <returns>An <see cref="EtcdLeaseNotFoundException"/> for 404, else a failure by status.</returns>
-    private static Exception Fail(HttpStatusCode status, ReadOnlySpan<byte> answer, bool write)
+    /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
+    /// <returns>
+    /// An <see cref="EtcdLeaseNotFoundException"/> for 404 to a request that names a lease, else a failure by status.
+    /// </returns>
+    private static Exception Fail(
+        HttpStatusCode status,
+        ReadOnlySpan<byte> answer,
+        bool write,
+        bool namesLease
+    )
     {
         var error = ReadError(answer);
 
-        if (status == HttpStatusCode.NotFound)
+        if (status == HttpStatusCode.NotFound && namesLease)
         {
             var description = EtcdFailures.Describe(status, error);
             return new EtcdLeaseNotFoundException(description);

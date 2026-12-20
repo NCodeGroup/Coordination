@@ -348,6 +348,23 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
+    public async Task RangeAsync_NotFound_IsKnownUnavailableAndMoves()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
+        Handler.Answers.Enqueue(notFound);
+        var request = RangeRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(Second, server.CurrentEndpoint);
+    }
+
+    [Fact]
     public async Task RangeAsync_DeclaredLengthOverMaxResponseBytes_IsKnownLimitExceeded()
     {
         var server = CreateServer(DefaultSettings with { MaxResponseBytes = 8 });
@@ -512,7 +529,7 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
-    public async Task PutAsync_NotFound_ThrowsLeaseNotFoundAndStays()
+    public async Task PutAsync_NotFoundWithALease_ThrowsLeaseNotFoundAndStays()
     {
         var server = CreateServer();
         var notFound = Respond(
@@ -520,7 +537,12 @@ public sealed class EtcdServerTests : IDisposable
             """{"code":5,"message":"lease not found"}"""
         );
         Handler.Answers.Enqueue(notFound);
-        var request = PutRequest();
+        var request = new EtcdPutRequest
+        {
+            Key = "k/"u8.ToArray(),
+            Value = "v"u8.ToArray(),
+            Lease = 7,
+        };
 
         var exception = await Assert.ThrowsAsync<EtcdLeaseNotFoundException>(() =>
             server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
@@ -528,6 +550,23 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Contains("lease not found", exception.Message);
         Assert.Equal(First, server.CurrentEndpoint);
+    }
+
+    [Fact]
+    public async Task PutAsync_NotFoundWithoutALease_IsUnknownUnavailableAndMoves()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
+        Handler.Answers.Enqueue(notFound);
+        var request = PutRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
+        Assert.Equal(Second, server.CurrentEndpoint);
     }
 
     [Fact]
@@ -545,6 +584,89 @@ public sealed class EtcdServerTests : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
         Assert.IsType<JsonException>(exception.InnerException);
+    }
+
+    #endregion
+
+    #region TxnAsync Tests
+
+    [Fact]
+    public async Task TxnAsync_NotFoundWithANestedPutWithALease_ThrowsLeaseNotFound()
+    {
+        var server = CreateServer();
+        var notFound = Respond(
+            HttpStatusCode.NotFound,
+            """{"code":5,"message":"lease not found"}"""
+        );
+        Handler.Answers.Enqueue(notFound);
+        var put = new EtcdPutRequest { Key = "k/"u8.ToArray(), Lease = 7 };
+        var inner = new EtcdTxnRequest { Failure = [new EtcdRequestOp { RequestPut = put }] };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestTxn = inner }] };
+
+        var exception = await Assert.ThrowsAsync<EtcdLeaseNotFoundException>(() =>
+            server.TxnAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Contains("lease not found", exception.Message);
+        Assert.Equal(First, server.CurrentEndpoint);
+    }
+
+    [Fact]
+    public async Task TxnAsync_NotFoundWithoutALease_IsUnknownUnavailable()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
+        Handler.Answers.Enqueue(notFound);
+        var put = new EtcdPutRequest { Key = "k/"u8.ToArray() };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestPut = put }] };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TxnAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
+    }
+
+    #endregion
+
+    #region LeaseRevokeAsync Tests
+
+    [Fact]
+    public async Task LeaseRevokeAsync_NotFound_ThrowsLeaseNotFound()
+    {
+        var server = CreateServer();
+        var notFound = Respond(
+            HttpStatusCode.NotFound,
+            """{"code":5,"message":"lease not found"}"""
+        );
+        Handler.Answers.Enqueue(notFound);
+
+        var exception = await Assert.ThrowsAsync<EtcdLeaseNotFoundException>(() =>
+            server.LeaseRevokeAsync(7, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Contains("lease not found", exception.Message);
+    }
+
+    #endregion
+
+    #region StatusAsync Tests
+
+    [Fact]
+    public async Task StatusAsync_NotFound_IsKnownUnavailableAndMoves()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
+        Handler.Answers.Enqueue(notFound);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.StatusAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(Second, server.CurrentEndpoint);
     }
 
     #endregion
