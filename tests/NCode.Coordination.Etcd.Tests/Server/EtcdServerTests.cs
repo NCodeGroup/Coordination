@@ -37,7 +37,11 @@ public sealed class EtcdServerTests : IDisposable
         HttpStatusCode status,
         string json
     ) =>
-        _ => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(json) });
+        _ =>
+        {
+            var response = new HttpResponseMessage(status) { Content = new StringContent(json) };
+            return Task.FromResult(response);
+        };
 
     private static Func<CancellationToken, Task<HttpResponseMessage>> Fault(Exception exception) =>
         _ => Task.FromException<HttpResponseMessage>(exception);
@@ -61,11 +65,13 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task RangeAsync_RemoteHttpEndpoint_ThrowsUnsupportedAndSendsNothing()
     {
-        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/");
+        var endpoint = new Uri("http://etcd.example.com:2379/");
+        var settings = new EtcdSettings([endpoint], "p/");
         var server = CreateServer(settings);
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
@@ -77,14 +83,14 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task RangeAsync_RemoteHttpEndpointAllowed_Sends()
     {
-        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/")
-        {
-            AllowUnencryptedConnections = true,
-        };
+        var endpoint = new Uri("http://etcd.example.com:2379/");
+        var settings = new EtcdSettings([endpoint], "p/") { AllowUnencryptedConnections = true };
         var server = CreateServer(settings);
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
 
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Single(Handler.Uris);
     }
@@ -93,9 +99,10 @@ public sealed class EtcdServerTests : IDisposable
     public async Task RangeAsync_RequestOverMaxRequestBytes_ThrowsLimitExceededAndSendsNothing()
     {
         var server = CreateServer(DefaultSettings with { MaxRequestBytes = 1 });
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
@@ -109,9 +116,11 @@ public sealed class EtcdServerTests : IDisposable
     public async Task RangeAsync_RequestAtMaxRequestBytes_Sends()
     {
         var server = CreateServer(DefaultSettings with { MaxRequestBytes = 2 });
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
 
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Single(Handler.Uris);
     }
@@ -120,26 +129,34 @@ public sealed class EtcdServerTests : IDisposable
     public async Task RangeAsync_Request_PostsJsonToTheEndpoint()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
 
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Equal(new Uri("http://127.0.0.1:2379/v3/kv/range"), Assert.Single(Handler.Uris));
-        Assert.Equal("""{"key":"ay8="}""", Assert.Single(Handler.Bodies));
-        Assert.Equal("application/json", Assert.Single(Handler.ContentTypes));
-        Assert.Null(Assert.Single(Handler.Authorizations));
+        var expectedUri = new Uri("http://127.0.0.1:2379/v3/kv/range");
+        var uri = Assert.Single(Handler.Uris);
+        var body = Assert.Single(Handler.Bodies);
+        var contentType = Assert.Single(Handler.ContentTypes);
+        var authorization = Assert.Single(Handler.Authorizations);
+        Assert.Equal(expectedUri, uri);
+        Assert.Equal("""{"key":"ay8="}""", body);
+        Assert.Equal("application/json", contentType);
+        Assert.Null(authorization);
     }
 
     [Fact]
     public async Task RangeAsync_ConnectionError_IsKnownUnavailableAndMovesToTheNextEndpoint()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(
-            Fault(new HttpRequestException(HttpRequestError.ConnectionError, "refused"))
-        );
+        var refused = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
+        var fault = Fault(refused);
+        Handler.Answers.Enqueue(fault);
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -151,12 +168,13 @@ public sealed class EtcdServerTests : IDisposable
     public async Task RangeAsync_ResponseEnded_IsKnown()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(
-            Fault(new HttpRequestException(HttpRequestError.ResponseEnded, "ended"))
-        );
+        var ended = new HttpRequestException(HttpRequestError.ResponseEnded, "ended");
+        var fault = Fault(ended);
+        Handler.Answers.Enqueue(fault);
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -167,10 +185,12 @@ public sealed class EtcdServerTests : IDisposable
     public async Task RangeAsync_ServiceUnavailable_IsKnown()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.ServiceUnavailable, "{}"));
+        var unavailable = Respond(HttpStatusCode.ServiceUnavailable, "{}");
+        Handler.Answers.Enqueue(unavailable);
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -180,29 +200,39 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task RangeAsync_WithUser_AuthenticatesFirst()
     {
-        var server = CreateServer(credentials: new EtcdCredentials("u", "p"));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t1"}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var token = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(token);
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
 
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Equal(new Uri("http://127.0.0.1:2379/v3/auth/authenticate"), Handler.Uris[0]);
+        var authenticateUri = new Uri("http://127.0.0.1:2379/v3/auth/authenticate");
+        var rangeUri = new Uri("http://127.0.0.1:2379/v3/kv/range");
+        Assert.Equal(authenticateUri, Handler.Uris[0]);
         Assert.Equal("""{"name":"u","password":"p"}""", Handler.Bodies[0]);
         Assert.Null(Handler.Authorizations[0]);
-        Assert.Equal(new Uri("http://127.0.0.1:2379/v3/kv/range"), Handler.Uris[1]);
+        Assert.Equal(rangeUri, Handler.Uris[1]);
         Assert.Equal("t1", Handler.Authorizations[1]);
     }
 
     [Fact]
     public async Task RangeAsync_WithUserAfterTheFirst_SendsTheKeptToken()
     {
-        var server = CreateServer(credentials: new EtcdCredentials("u", "p"));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t1"}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var token = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(token);
+        Handler.Answers.Enqueue(ok);
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
 
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal(3, Handler.Uris.Count);
         Assert.Equal("t1", Handler.Authorizations[2]);
@@ -211,13 +241,19 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task RangeAsync_WithUserAndUnauthorized_RenewsTheTokenAndSendsAgain()
     {
-        var server = CreateServer(credentials: new EtcdCredentials("u", "p"));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t1"}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.Unauthorized, """{"code":16}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t2"}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var token1 = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        var unauthorized = Respond(HttpStatusCode.Unauthorized, """{"code":16}""");
+        var token2 = Respond(HttpStatusCode.OK, """{"token":"t2"}""");
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(token1);
+        Handler.Answers.Enqueue(unauthorized);
+        Handler.Answers.Enqueue(token2);
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
 
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal<string?>([null, "t1", null, "t2"], Handler.Authorizations);
         Assert.Equal(First, server.CurrentEndpoint);
@@ -226,14 +262,19 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task RangeAsync_WithUserAndTwoUnauthorized_IsAccessDenied()
     {
-        var server = CreateServer(credentials: new EtcdCredentials("u", "p"));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t1"}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.Unauthorized, """{"code":16}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t2"}"""));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.Unauthorized, """{"code":16}"""));
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var token1 = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        var unauthorized = Respond(HttpStatusCode.Unauthorized, """{"code":16}""");
+        var token2 = Respond(HttpStatusCode.OK, """{"token":"t2"}""");
+        Handler.Answers.Enqueue(token1);
+        Handler.Answers.Enqueue(unauthorized);
+        Handler.Answers.Enqueue(token2);
+        Handler.Answers.Enqueue(unauthorized);
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
@@ -245,10 +286,12 @@ public sealed class EtcdServerTests : IDisposable
     public async Task RangeAsync_WithoutUserAndUnauthorized_IsAccessDeniedWithoutRenewing()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.Unauthorized, """{"code":16}"""));
+        var unauthorized = Respond(HttpStatusCode.Unauthorized, """{"code":16}""");
+        Handler.Answers.Enqueue(unauthorized);
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
@@ -258,16 +301,19 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task RangeAsync_WithUserAndAnotherRequestRenewedTheToken_SendsTheNewTokenWithoutAuthenticating()
     {
-        var server = CreateServer(credentials: new EtcdCredentials("u", "p"));
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
         server.UseToken("t1");
         Handler.Answers.Enqueue(cancellationToken =>
         {
             server.UseToken("t2");
             return Respond(HttpStatusCode.Unauthorized, """{"code":16}""")(cancellationToken);
         });
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
 
-        await server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken);
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal<string?>(["t1", "t2"], Handler.Authorizations);
         Assert.All(Handler.Uris, uri => Assert.EndsWith("/v3/kv/range", uri.AbsolutePath));
@@ -276,12 +322,14 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task RangeAsync_RemoteHttpEndpointWithUser_ThrowsUnsupportedAndSendsNothing()
     {
-        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/");
+        var endpoint = new Uri("http://etcd.example.com:2379/");
+        var settings = new EtcdSettings([endpoint], "p/");
         var credentials = new EtcdCredentials("u", "secret-password");
         var server = CreateServer(settings, credentials);
+        var request = RangeRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.RangeAsync(RangeRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
@@ -298,12 +346,13 @@ public sealed class EtcdServerTests : IDisposable
     public async Task PutAsync_ResponseEnded_IsUnknown()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(
-            Fault(new HttpRequestException(HttpRequestError.ResponseEnded, "ended"))
-        );
+        var ended = new HttpRequestException(HttpRequestError.ResponseEnded, "ended");
+        var fault = Fault(ended);
+        Handler.Answers.Enqueue(fault);
+        var request = PutRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.PutAsync(PutRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -313,20 +362,18 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task PutAsync_Timeout_IsUnknownWithACancellationInner()
     {
-        var server = CreateServer(
-            DefaultSettings with
-            {
-                RequestTimeout = TimeSpan.FromMilliseconds(50),
-            }
-        );
+        var timeout = TimeSpan.FromMilliseconds(50);
+        var settings = DefaultSettings with { RequestTimeout = timeout };
+        var server = CreateServer(settings);
         Handler.Answers.Enqueue(async cancellationToken =>
         {
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
+        var request = PutRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.PutAsync(PutRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -347,9 +394,10 @@ public sealed class EtcdServerTests : IDisposable
             await Task.Delay(Timeout.Infinite, cancellationToken);
             return new HttpResponseMessage(HttpStatusCode.OK);
         });
+        var request = PutRequest();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            server.PutAsync(PutRequest(), source.Token).AsTask()
+            server.PutAsync(request, source.Token).AsTask()
         );
     }
 
@@ -367,12 +415,12 @@ public sealed class EtcdServerTests : IDisposable
     )
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(
-            Respond((HttpStatusCode)status, """{"code":14,"message":"no leader"}""")
-        );
+        var response = Respond((HttpStatusCode)status, """{"code":14,"message":"no leader"}""");
+        Handler.Answers.Enqueue(response);
+        var request = PutRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.PutAsync(PutRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(code, exception.Code);
@@ -385,12 +433,15 @@ public sealed class EtcdServerTests : IDisposable
     public async Task PutAsync_NotFound_ThrowsLeaseNotFoundAndStays()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(
-            Respond(HttpStatusCode.NotFound, """{"code":5,"message":"lease not found"}""")
+        var notFound = Respond(
+            HttpStatusCode.NotFound,
+            """{"code":5,"message":"lease not found"}"""
         );
+        Handler.Answers.Enqueue(notFound);
+        var request = PutRequest();
 
         var exception = await Assert.ThrowsAsync<EtcdLeaseNotFoundException>(() =>
-            server.PutAsync(PutRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Contains("lease not found", exception.Message);
@@ -401,10 +452,12 @@ public sealed class EtcdServerTests : IDisposable
     public async Task PutAsync_OkWithAnUnparsableBody_IsUnknown()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "<html>"));
+        var html = Respond(HttpStatusCode.OK, "<html>");
+        Handler.Answers.Enqueue(html);
+        var request = PutRequest();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.PutAsync(PutRequest(), TestContext.Current.CancellationToken).AsTask()
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -419,10 +472,13 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task AuthenticateAsync_BadRequest_IsAccessDeniedWithoutThePassword()
     {
-        var server = CreateServer(credentials: new EtcdCredentials("u", "secret-password"));
-        Handler.Answers.Enqueue(
-            Respond(HttpStatusCode.BadRequest, """{"code":3,"message":"invalid auth"}""")
+        var credentials = new EtcdCredentials("u", "secret-password");
+        var server = CreateServer(credentials: credentials);
+        var badRequest = Respond(
+            HttpStatusCode.BadRequest,
+            """{"code":3,"message":"invalid auth"}"""
         );
+        Handler.Answers.Enqueue(badRequest);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
@@ -438,8 +494,10 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task AuthenticateAsync_OkWithoutAToken_IsKnownUnavailable()
     {
-        var server = CreateServer(credentials: new EtcdCredentials("u", "p"));
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
@@ -452,7 +510,8 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task AuthenticateAsync_RemoteHttpEndpointWithUser_ThrowsUnsupportedAndSendsNothing()
     {
-        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/");
+        var endpoint = new Uri("http://etcd.example.com:2379/");
+        var settings = new EtcdSettings([endpoint], "p/");
         var credentials = new EtcdCredentials("u", "secret-password");
         var server = CreateServer(settings, credentials);
 
@@ -469,18 +528,18 @@ public sealed class EtcdServerTests : IDisposable
     [Fact]
     public async Task AuthenticateAsync_RemoteHttpEndpointAllowed_PostsToTheAuthenticatePath()
     {
-        var settings = new EtcdSettings([new Uri("http://etcd.example.com:2379/")], "p/")
-        {
-            AllowUnencryptedConnections = true,
-        };
+        var endpoint = new Uri("http://etcd.example.com:2379/");
+        var settings = new EtcdSettings([endpoint], "p/") { AllowUnencryptedConnections = true };
         var credentials = new EtcdCredentials("u", "secret-password");
         var server = CreateServer(settings, credentials);
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, """{"token":"t1"}"""));
+        var token = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        Handler.Answers.Enqueue(token);
 
         await server.AuthenticateAsync(TestContext.Current.CancellationToken);
 
         var uri = Assert.Single(Handler.Uris);
-        Assert.Equal(new Uri("http://etcd.example.com:2379/v3/auth/authenticate"), uri);
+        var expected = new Uri("http://etcd.example.com:2379/v3/auth/authenticate");
+        Assert.Equal(expected, uri);
     }
 
     #endregion
@@ -491,7 +550,8 @@ public sealed class EtcdServerTests : IDisposable
     public async Task LeaseKeepAliveAsync_EmptyAnswer_IsUnknown()
     {
         var server = CreateServer();
-        Handler.Answers.Enqueue(Respond(HttpStatusCode.OK, "{}"));
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.LeaseKeepAliveAsync(7, TestContext.Current.CancellationToken).AsTask()
@@ -520,20 +580,19 @@ public sealed class EtcdServerTests : IDisposable
             CancellationToken cancellationToken
         )
         {
-            Uris.Add(
-                request.RequestUri ?? throw new InvalidOperationException("The request has no URI.")
-            );
-            Bodies.Add(
-                request.Content is { } content
-                    ? await content.ReadAsStringAsync(cancellationToken)
-                    : string.Empty
-            );
-            ContentTypes.Add(request.Content?.Headers.ContentType?.ToString());
-            Authorizations.Add(
-                request.Headers.TryGetValues("Authorization", out var values)
-                    ? Assert.Single(values)
-                    : null
-            );
+            var uri = request.RequestUri
+                ?? throw new InvalidOperationException("The request has no URI.");
+            Uris.Add(uri);
+            var body = request.Content is { } content
+                ? await content.ReadAsStringAsync(cancellationToken)
+                : string.Empty;
+            Bodies.Add(body);
+            var contentType = request.Content?.Headers.ContentType?.ToString();
+            ContentTypes.Add(contentType);
+            var authorization = request.Headers.TryGetValues("Authorization", out var values)
+                ? Assert.Single(values)
+                : null;
+            Authorizations.Add(authorization);
 
             if (!Answers.TryDequeue(out var answer))
             {
