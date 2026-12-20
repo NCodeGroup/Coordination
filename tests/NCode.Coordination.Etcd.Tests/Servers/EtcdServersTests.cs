@@ -39,7 +39,7 @@ public sealed class EtcdServersTests(EtcdServers servers)
         var single = servers.Single(release);
         var endpoint = Assert.Single(single.Endpoints);
 
-        var (status, body) = await PostAsync(
+        var (status, _) = await PostAsync(
             client,
             endpoint,
             "v3/maintenance/status",
