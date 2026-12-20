@@ -72,8 +72,12 @@ public sealed class EtcdEndpointsTests
 
     [Theory]
     [InlineData("http://localhost:2379/")]
+    [InlineData("http://LocalHost:2379/")]
     [InlineData("http://127.10.0.2:2379/")]
+    [InlineData("http://127.1.2.3:2379/")]
     [InlineData("http://[::1]:2379/")]
+    [InlineData("http://0x7f000001:2379/")]
+    [InlineData("http://loopback:2379/")]
     public void IsLocal_LocalHost_ReturnsTrue(string text)
     {
         var endpoint = new Uri(text);
@@ -86,6 +90,10 @@ public sealed class EtcdEndpointsTests
     [Theory]
     [InlineData("http://etcd:2379/")]
     [InlineData("http://10.0.0.1:2379/")]
+    [InlineData("http://128.0.0.1:2379/")]
+    [InlineData("http://[::2]:2379/")]
+    [InlineData("http://localhost.:2379/")]
+    [InlineData("http://localhost.example:2379/")]
     public void IsLocal_RemoteHost_ReturnsFalse(string text)
     {
         var endpoint = new Uri(text);
@@ -93,6 +101,14 @@ public sealed class EtcdEndpointsTests
         var isLocal = EtcdEndpoints.IsLocal(endpoint);
 
         Assert.False(isLocal);
+    }
+
+    [Fact]
+    public void IsLocal_NullEndpoint_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdEndpoints.IsLocal(null!));
+
+        Assert.Equal("endpoint", exception.ParamName);
     }
 
     #endregion
@@ -137,6 +153,16 @@ public sealed class EtcdEndpointsTests
         var isAllowed = EtcdEndpoints.IsAllowed(endpoints, false);
 
         Assert.False(isAllowed);
+    }
+
+    [Fact]
+    public void IsAllowed_NullEndpoints_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdEndpoints.IsAllowed(null!, false)
+        );
+
+        Assert.Equal("endpoints", exception.ParamName);
     }
 
     #endregion

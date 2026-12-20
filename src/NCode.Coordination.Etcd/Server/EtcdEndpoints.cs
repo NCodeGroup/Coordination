@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Net;
+
 namespace NCode.Coordination.Etcd.Server;
 
 /// <summary>
@@ -20,6 +22,11 @@ internal static class EtcdEndpoints
     /// </summary>
     public const string UnencryptedMessage =
         "An etcd endpoint uses plain http to a host that isn't localhost, an address in 127.0.0.0/8 or ::1: use https, or set EtcdProviderOptions.AllowUnencryptedConnections to send requests without TLS.";
+
+    /// <summary>
+    /// The host name that always means the local machine.
+    /// </summary>
+    private const string LocalHostName = "localhost";
 
     /// <summary>
     /// Checks an endpoint and normalizes it.
@@ -51,16 +58,20 @@ internal static class EtcdEndpoints
         return new Uri(authority + "/");
     }
 
+    // ADR-1054 rule 2; RespTransport.IsLocal and PgTransport.IsLocalHost apply the same rule.
     /// <summary>
-    /// Determines whether an endpoint is on the local host.
+    /// Determines whether an endpoint is on the local host: its host is localhost or a loopback address.
     /// </summary>
     /// <param name="endpoint">The endpoint.</param>
-    /// <returns>True for localhost, an address in 127.0.0.0/8 and ::1.</returns>
+    /// <returns>True for localhost in any case, an address in 127.0.0.0/8 and ::1.</returns>
+    /// <exception cref="ArgumentNullException">The endpoint is null.</exception>
     public static bool IsLocal(Uri endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
 
-        return endpoint.IsLoopback;
+        var host = endpoint.IdnHost;
+        return string.Equals(host, LocalHostName, StringComparison.OrdinalIgnoreCase)
+            || (IPAddress.TryParse(host, out var address) && IPAddress.IsLoopback(address));
     }
 
     /// <summary>
