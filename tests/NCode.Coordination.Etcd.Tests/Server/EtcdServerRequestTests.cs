@@ -147,10 +147,12 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task PutAsync_AfterAClosedEndpoint_FailsOnceAndThenWorks(string release)
+    public async Task PutAsync_AfterARefusedEndpoint_FailsOnceAndThenWorks(string release)
     {
         ImmutableArray<Uri> endpoints = [ClosedEndpoint, .. servers.Cluster(release).Endpoints];
-        var server = CreateServer(endpoints, null);
+        var inner = EtcdTransport.CreateHandler();
+        var refusing = new RefusingHandler(inner, ClosedEndpoint);
+        var server = CreateServer(endpoints, null, refusing);
         var put = new EtcdPutRequest { Key = NewKey("test"), Value = [1] };
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
@@ -355,6 +357,27 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
             var response = await base.SendAsync(request, cancellationToken);
             StaleStatus = response.StatusCode;
             return response;
+        }
+    }
+
+    /// <summary>
+    /// Refuses each request to one endpoint, as a closed port does, and sends every other request on.
+    /// </summary>
+    private sealed class RefusingHandler(HttpMessageHandler inner, Uri refused)
+        : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            if (request.RequestUri?.Authority != refused.Authority)
+            {
+                return base.SendAsync(request, cancellationToken);
+            }
+
+            var error = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
+            return Task.FromException<HttpResponseMessage>(error);
         }
     }
 }

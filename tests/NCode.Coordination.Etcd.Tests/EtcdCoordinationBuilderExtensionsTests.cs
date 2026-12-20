@@ -308,7 +308,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal("etcd-cluster", provider.Declaration.Profile);
         Assert.Equal(EtcdKeys.DefaultPrefix, provider.Keys.Prefix);
         var settings = provider.Server.Settings;
-        Assert.Equal([Endpoint], settings.Endpoints);
+        Assert.Equal<Uri>([Endpoint], settings.Endpoints);
         Assert.Equal(EtcdKeys.DefaultPrefix, settings.KeyPrefix);
         var expectedTimeout = TimeSpan.FromSeconds(10);
         Assert.Equal(expectedTimeout, settings.RequestTimeout);
@@ -358,7 +358,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var settings = provider.Server.Settings;
         var normalizedA = new Uri("https://etcd-a.invalid:2379/");
         var normalizedB = new Uri("https://etcd-b.invalid:2379/");
-        Assert.Equal([normalizedA, normalizedB], settings.Endpoints);
+        Assert.Equal<Uri>([normalizedA, normalizedB], settings.Endpoints);
         Assert.Equal("tenant/", settings.KeyPrefix);
         Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(10 << 20, settings.MaxRequestBytes);

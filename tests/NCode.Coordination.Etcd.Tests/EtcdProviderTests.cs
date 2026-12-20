@@ -105,10 +105,13 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     }
 
     [Fact]
-    public async Task ProbeAsync_OnAClosedPort_IsUnavailable()
+    public async Task ProbeAsync_WhenTheConnectionIsRefused_IsUnavailable()
     {
-        var closedEndpoint = new Uri("http://127.0.0.1:1/");
-        using var provider = CreateProvider([closedEndpoint]);
+        var handler = new RefusingHandler();
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var transport = EtcdTransport.FromHostClient(client);
+        var endpoint = new Uri("http://127.0.0.1:2379/");
+        using var provider = CreateProvider([endpoint], transport);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             provider.ProbeAsync(TestContext.Current.CancellationToken).AsTask()
@@ -152,4 +155,16 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     }
 
     #endregion
+
+    private sealed class RefusingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            var refused = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
+            return Task.FromException<HttpResponseMessage>(refused);
+        }
+    }
 }
