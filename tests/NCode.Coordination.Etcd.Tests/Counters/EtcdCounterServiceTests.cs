@@ -9,7 +9,7 @@ using NCode.Coordination.Etcd.Values;
 
 namespace NCode.Coordination.Etcd.Counters.Tests;
 
-public sealed class EtcdCounterServiceTests : IDisposable
+public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
 {
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
@@ -262,6 +262,54 @@ public sealed class EtcdCounterServiceTests : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdCounterService.MissingRangeMessage, exception.Message);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task IncrementBatchAsync_WhenEtcdEndedThePooledLeaseOfEachTerm_GrantsEachAgainAndApplies(
+        string release
+    )
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        using var setup = new EtcdServiceSetup<(EtcdLeases Leases, EtcdCounterService Service)>(
+            servers,
+            (server, leases, keys) =>
+            {
+                var conflicts = CreateConflicts();
+                var service = new EtcdCounterService(server, leases, keys, conflicts);
+                return (leases, service);
+            }
+        );
+        var (_, created) = setup.Create(release);
+        var (leases, service) = created;
+        var twoMinutes = TimeSpan.FromMinutes(2);
+        var longer = new TimeToLive(twoMinutes);
+        var pooledShorter = setup.Keyspace.CreateKey("pooled-shorter");
+        var pooledLonger = setup.Keyspace.CreateKey("pooled-longer");
+        var shorter = setup.Keyspace.CreateKey("shorter");
+        var longerKey = setup.Keyspace.CreateKey("longer");
+        var firstShorter = new CounterIncrement(pooledShorter, 1, long.MaxValue, TimeToLive);
+        var firstLonger = new CounterIncrement(pooledLonger, 1, long.MaxValue, longer);
+        CounterIncrement[] pooling = [firstShorter, firstLonger];
+        await service.IncrementBatchAsync(pooling, null, cancellationToken);
+        var foundShorter = leases.Pool.TryFind(60, out var shorterLease);
+        var foundLonger = leases.Pool.TryFind(120, out var longerLease);
+        Assert.True(foundShorter);
+        Assert.NotNull(shorterLease);
+        Assert.True(foundLonger);
+        Assert.NotNull(longerLease);
+        await leases.RevokeAsync(shorterLease.Id, cancellationToken);
+        await leases.RevokeAsync(longerLease.Id, cancellationToken);
+        var secondShorter = new CounterIncrement(shorter, 1, long.MaxValue, TimeToLive);
+        var secondLonger = new CounterIncrement(longerKey, 1, long.MaxValue, longer);
+        CounterIncrement[] batch = [secondShorter, secondLonger];
+
+        var result = await service.IncrementBatchAsync(batch, null, cancellationToken);
+
+        Assert.Equal([1L, 1L], result.Counts);
+        Assert.Null(result.ExceededIndex);
+        Assert.Equal(2, leases.Pool.Count);
     }
 
     #endregion

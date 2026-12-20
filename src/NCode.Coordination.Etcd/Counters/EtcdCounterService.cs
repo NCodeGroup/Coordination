@@ -308,65 +308,27 @@ internal sealed class EtcdCounterService(
     /// <param name="written">The counters to write, with the counts to write.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>True when the transaction held; false when another writer changed a counter.</returns>
-    /// <exception cref="CoordinationException">The request failed, or a lease ended before the write reached it.</exception>
+    /// <exception cref="CoordinationException">
+    /// A request to grant a lease or the write failed, or a lease ended before the write reached it twice.
+    /// </exception>
     private async ValueTask<bool> WriteCountersAsync(
         List<EtcdCounterWrite> written,
         CancellationToken cancellationToken
     )
     {
-        var terms = new List<EtcdCounterWrite>();
-        var termIndexes = new Dictionary<long, int>();
+        var timesToLive = new List<TimeToLive>(written.Count);
         foreach (var counter in written)
         {
-            if (counter.Stored is null && termIndexes.TryAdd(counter.Seconds, terms.Count))
+            if (counter.Stored is null)
             {
-                terms.Add(counter);
+                timesToLive.Add(counter.TimeToLive);
             }
         }
 
-        var leases = new long[terms.Count];
-
-        return await AttachEachAsync(
-                terms,
-                0,
-                leases,
-                token => TxnAsync(written, termIndexes, leases, token),
-                cancellationToken
-            )
-            .ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Attaches the lease of each term in turn, nested, and then runs the write with every lease attached.
-    /// </summary>
-    /// <param name="terms">The first absent counter of each distinct whole-second term.</param>
-    /// <param name="index">The index of the term to attach next.</param>
-    /// <param name="leases">The ID of the lease of each term, which this method fills in.</param>
-    /// <param name="write">The write, which runs once every term has a lease.</param>
-    /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>What the write returned.</returns>
-    /// <exception cref="CoordinationException">The request failed, or a lease ended before the write reached it.</exception>
-    private async ValueTask<bool> AttachEachAsync(
-        List<EtcdCounterWrite> terms,
-        int index,
-        long[] leases,
-        Func<CancellationToken, ValueTask<bool>> write,
-        CancellationToken cancellationToken
-    )
-    {
-        if (index >= terms.Count)
-        {
-            return await write(cancellationToken).ConfigureAwait(false);
-        }
-
         return await Leases
-            .AttachAsync(
-                terms[index].TimeToLive,
-                (lease, token) =>
-                {
-                    leases[index] = lease;
-                    return AttachEachAsync(terms, index + 1, leases, write, token);
-                },
+            .AttachEachAsync(
+                timesToLive,
+                (leases, token) => TxnAsync(written, leases, token),
                 cancellationToken
             )
             .ConfigureAwait(false);
@@ -376,15 +338,13 @@ internal sealed class EtcdCounterService(
     /// Sends the transaction that writes the counters: a compare and a put for each.
     /// </summary>
     /// <param name="written">The counters to write, with the counts to write.</param>
-    /// <param name="termIndexes">The index in <paramref name="leases"/> of the lease of each whole-second term.</param>
-    /// <param name="leases">The ID of the lease of each term.</param>
+    /// <param name="leases">The ID of the lease of each time to live, keyed by its whole seconds.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>True when the transaction held; false when another writer changed a counter.</returns>
     /// <exception cref="CoordinationException">The request failed.</exception>
     private async ValueTask<bool> TxnAsync(
         List<EtcdCounterWrite> written,
-        Dictionary<long, int> termIndexes,
-        long[] leases,
+        IReadOnlyDictionary<long, long> leases,
         CancellationToken cancellationToken
     )
     {
@@ -407,7 +367,7 @@ internal sealed class EtcdCounterService(
             }
             else
             {
-                var lease = leases[termIndexes[counter.Seconds]];
+                var lease = leases[counter.Seconds];
                 compares[position] = EtcdCompares.Absent(counter.Name);
                 put = new EtcdPutRequest
                 {
