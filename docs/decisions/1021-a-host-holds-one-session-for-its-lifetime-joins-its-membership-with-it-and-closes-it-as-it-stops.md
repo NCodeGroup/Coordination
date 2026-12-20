@@ -124,10 +124,16 @@ every other hosted service has stopped.**
 
 ## References
 
-- [ADR-1004](1004-a-node-holds-a-session-that-binds-its-leases-and-membership-and-every-lease-grant-carries-a-fencing-token.md)
-- [ADR-1016](1016-a-host-binds-providers-by-primitive-and-keyspace-and-its-start-fails-on-every-requirement-a-binding-cannot-keep.md)
-- [ADR-1018](1018-a-holders-local-deadline-starts-before-its-request-and-ends-an-allowance-for-drift-before-the-time-to-live.md)
-- [ADR-0106](project-template/0106-configuration-binds-strictly-and-is-validated-at-startup.md)
-- [ADR-0128](project-template/0128-liveness-never-checks-dependencies-readiness-does.md)
-- [ADR-0132](project-template/0132-implementation-packages-depend-only-on-abstractions.md)
+- [ADR-1004](1004-a-node-holds-a-session-that-binds-its-leases-and-membership-and-every-lease-grant-carries-a-fencing-token.md):
+  A node holds a session that binds its leases and membership, and every lease grant carries a fencing token.
+- [ADR-1016](1016-a-host-binds-providers-by-primitive-and-keyspace-and-its-start-fails-on-every-requirement-a-binding-cannot-keep.md):
+  A host binds providers by primitive and keyspace, and its start fails on every requirement a binding cannot keep.
+- [ADR-1018](1018-a-holders-local-deadline-starts-before-its-request-and-ends-an-allowance-for-drift-before-the-time-to-live.md):
+  A holder's local deadline starts before its request and ends an allowance for drift before the time to live.
+- [ADR-0106](project-template/0106-configuration-binds-strictly-and-is-validated-at-startup.md):
+  Configuration binds strictly and is validated when the host starts.
+- [ADR-0128](project-template/0128-liveness-never-checks-dependencies-readiness-does.md):
+  Liveness never checks dependencies; readiness does.
+- [ADR-0132](project-template/0132-implementation-packages-depend-only-on-abstractions.md):
+  Implementation packages depend only on abstractions; the composition root wires them.
 - The Microsoft Learn pages and nuget.org entries listed in the [provenance log](../provenance.md)

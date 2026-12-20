@@ -107,15 +107,24 @@ keys.**
 
 ## References
 
-- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md)
-- [ADR-1003](1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md)
-- [ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md)
-- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)
-- [ADR-0105](project-template/0105-the-canonical-implementation-is-named-defaultfoo.md)
-- [ADR-0113](project-template/0113-metrics-have-one-owner-per-signal-and-bounded-dimensions.md)
-- [ADR-0114](project-template/0114-one-activity-source-named-like-its-meter.md)
-- [ADR-0132](project-template/0132-implementation-packages-depend-only-on-abstractions.md)
-- [ADR-0133](project-template/0133-abstractions-are-framework-free-and-tiered.md)
+- [ADR-1002](1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md):
+  Primitives declare guarantees, and the composition refuses a requirement no provider meets.
+- [ADR-1003](1003-providers-are-named-for-the-protocol-they-speak-and-carry-a-profile-per-vendor.md):
+  Providers are named for the protocol they speak and carry a profile per vendor.
+- [ADR-1011](1011-an-operation-returns-its-outcome-and-throws-a-coded-failure-that-says-whether-it-may-have-taken-effect.md):
+  An operation returns its outcome, and throws a coded failure that says whether it may have taken effect.
+- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md):
+  Each primitive is an interface whose operations are named with the guarantee dimensions they carry.
+- [ADR-0105](project-template/0105-the-canonical-implementation-is-named-defaultfoo.md):
+  The single canonical implementation of an interface is named DefaultFoo.
+- [ADR-0113](project-template/0113-metrics-have-one-owner-per-signal-and-bounded-dimensions.md):
+  Metrics have one owner per signal and only bounded dimensions.
+- [ADR-0114](project-template/0114-one-activity-source-named-like-its-meter.md):
+  A project traces its own mechanisms through one activity source named like its meter.
+- [ADR-0132](project-template/0132-implementation-packages-depend-only-on-abstractions.md):
+  Implementation packages depend only on abstractions; the composition root wires them.
+- [ADR-0133](project-template/0133-abstractions-are-framework-free-and-tiered.md):
+  Abstractions packages are framework-free, tiered by dependency, and hold no logic.
 - OpenTelemetry, "Recording errors" (<https://opentelemetry.io/docs/specs/semconv/general/recording-errors/>), read
   2026-11-25
 - OpenTelemetry, "Error attributes" (<https://opentelemetry.io/docs/specs/semconv/registry/attributes/error/>), read

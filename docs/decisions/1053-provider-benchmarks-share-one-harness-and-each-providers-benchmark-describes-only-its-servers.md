@@ -55,6 +55,7 @@ benchmark is a console project that describes its servers and names the workload
 
 ## References
 
-- [ADR-1044](1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)
+- [ADR-1044](1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md):
+  A provider's benchmark is a load harness of its own, run on demand against servers in Docker.
 - [#37](https://github.com/NCodeGroup/Coordination/issues/37) and
   [#54](https://github.com/NCodeGroup/Coordination/issues/54)

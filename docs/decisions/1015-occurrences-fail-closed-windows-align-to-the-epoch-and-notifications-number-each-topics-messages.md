@@ -60,9 +60,13 @@ from the Unix epoch. A notification topic numbers its messages.**
 
 ## References
 
-- [ADR-1005](1005-notifications-carry-a-sequence-and-tell-a-subscriber-to-resync-and-the-product-brokers-no-messages.md)
-- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md)
-- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)
+- [ADR-1005](1005-notifications-carry-a-sequence-and-tell-a-subscriber-to-resync-and-the-product-brokers-no-messages.md):
+  Notifications carry a sequence and tell a subscriber to resync, and the product brokers no messages.
+- [ADR-1008](1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md):
+  Expiry is a duration on the provider's declared clock, and an instant becomes one at the caller with an allowance for
+  skew.
+- [ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md):
+  Each primitive is an interface whose operations are named with the guarantee dimensions they carry.
 - [The design](../designs/coordination.md), its Context
 - etcd v3.5, "etcd API" (<https://etcd.io/docs/v3.5/learning/api/>), read 2026-11-25
 - Consul HTTP API, [KV](https://developer.hashicorp.com/consul/api-docs/kv) and
