@@ -61,6 +61,20 @@ public sealed class EtcdServerTests : IDisposable
         _ => Task.FromException<HttpResponseMessage>(exception);
 
     /// <summary>
+    /// Builds an answer to the authentication of exactly the most bytes that the seam reads of one, and its token.
+    /// </summary>
+    private static (string Token, byte[] Answer) LongestAuthenticationAnswer()
+    {
+        const int jsonBytes = 12;
+        var token = new string('t', EtcdServer.AuthenticationAnswerBytes - jsonBytes);
+        var json = $$"""{"token":"{{token}}"}""";
+        var answer = Encoding.UTF8.GetBytes(json);
+
+        Assert.Equal(EtcdServer.AuthenticationAnswerBytes, answer.Length);
+        return (token, answer);
+    }
+
+    /// <summary>
     /// Reads the bytes that a content holds, which stay in the memory it sends after the content is disposed, though
     /// every stream over it is closed.
     /// </summary>
@@ -522,6 +536,43 @@ public sealed class EtcdServerTests : IDisposable
         Assert.Contains("answered 307", exception.Message);
         var host = Assert.Single(hosts);
         Assert.Equal("127.0.0.1", host);
+    }
+
+    [Fact]
+    public async Task RangeAsync_WithUserAndADeclaredTokenAnswerAtTheLimit_SendsTheToken()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var (token, longest) = LongestAuthenticationAnswer();
+        var content = new StubContent(longest, longest.Length);
+        var answer = RespondWith(content);
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(answer);
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
+
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal<string?>([null, token], Handler.Authorizations);
+    }
+
+    [Fact]
+    public async Task RangeAsync_WithUserAndAnUndeclaredTokenAnswerAtTheLimit_SendsTheToken()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var (token, longest) = LongestAuthenticationAnswer();
+        var stream = new AnswerStream(longest);
+        var content = new StreamContent(stream);
+        var answer = RespondWith(content);
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(answer);
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
+
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal<string?>([null, token], Handler.Authorizations);
     }
 
     #endregion

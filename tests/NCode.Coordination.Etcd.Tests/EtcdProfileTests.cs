@@ -34,6 +34,20 @@ public sealed class EtcdProfileTests
     }
 
     [Fact]
+    public void Constructor_NameOf128Characters_KeepsTheName()
+    {
+        var name = new string('a', 128);
+
+        var profile = new EtcdProfile(
+            name,
+            Guarantees.LinearizableAcrossFailover,
+            minimumVotingMembers: 3
+        );
+
+        Assert.Equal(name, profile.Name);
+    }
+
+    [Fact]
     public void Constructor_NullName_Throws()
     {
         var exception = Assert.Throws<ArgumentNullException>(() =>
