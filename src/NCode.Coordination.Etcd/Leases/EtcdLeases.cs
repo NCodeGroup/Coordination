@@ -141,39 +141,17 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
         ArgumentNullException.ThrowIfNull(timeToLive);
         ArgumentNullException.ThrowIfNull(write);
 
+        // One time to live is the case of several that holds one, so the retry after an ended lease lives only in
+        // AttachEachAsync.
         var seconds = EtcdLeaseTerm.ToSeconds(timeToLive.Duration);
-        Pool.DropEnded();
-        if (!Pool.TryFind(seconds, out var lease))
-        {
-            lease = await GrantForAsync(seconds, cancellationToken).ConfigureAwait(false);
-        }
+        TimeToLive[] timesToLive = [timeToLive];
 
-        try
-        {
-            return await write(lease.Id, cancellationToken).ConfigureAwait(false);
-        }
-        catch (EtcdLeaseNotFoundException)
-        {
-            Pool.Drop(lease.Id);
-        }
-
-        lease = await GrantForAsync(seconds, cancellationToken).ConfigureAwait(false);
-
-        try
-        {
-            return await write(lease.Id, cancellationToken).ConfigureAwait(false);
-        }
-        catch (EtcdLeaseNotFoundException exception)
-        {
-            Pool.Drop(lease.Id);
-
-            throw new CoordinationException(
-                CoordinationErrorCodes.Unavailable,
-                false,
-                LeaseEndedMessage,
-                exception
-            );
-        }
+        return await AttachEachAsync(
+                timesToLive,
+                (leases, token) => write(leases[seconds], token),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     /// <summary>

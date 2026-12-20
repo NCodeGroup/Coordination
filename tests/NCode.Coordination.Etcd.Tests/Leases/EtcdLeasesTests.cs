@@ -518,6 +518,70 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         Assert.Equal(0, leases.Pool.Count);
     }
 
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachEachAsync_WhenALeaseEndsOnce_RunsTheWriteAgainWithNewLeases(
+        string release
+    )
+    {
+        const string written = "written";
+        // A fake clock keeps the pooled lease's remaining term at the 18 seconds etcd granted, so the pool finds it.
+        var start = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(start);
+        var (_, leases) = Create(release, time);
+        var two = TimeSpan.FromSeconds(2);
+        var sixteen = TimeSpan.FromSeconds(16);
+        TimeToLive[] timesToLive = [new(two), new(sixteen)];
+        List<Dictionary<long, long>> runs = [];
+
+        var result = await leases.AttachEachAsync<string>(
+            timesToLive,
+            (leased, _) =>
+            {
+                var copy = leased.ToDictionary();
+                runs.Add(copy);
+                if (runs.Count == 1)
+                {
+                    var gone = new EtcdLeaseNotFoundException("The lease is gone.");
+                    return ValueTask.FromException<string>(gone);
+                }
+
+                return ValueTask.FromResult(written);
+            },
+            TestContext.Current.CancellationToken
+        );
+        var found = leases.Pool.TryFind(16, out var pooled);
+
+        Assert.Equal(written, result);
+        Assert.Equal(2, runs.Count);
+        var first = runs[0];
+        var second = runs[1];
+        Assert.NotEqual(first[2], second[2]);
+        Assert.NotEqual(first[16], second[16]);
+        Assert.True(found);
+        Assert.NotNull(pooled);
+        Assert.Equal(second[16], pooled.Id);
+        Assert.Equal(1, leases.Pool.Count);
+    }
+
+    [Fact]
+    public async Task AttachEachAsync_ANullTimeToLive_Throws()
+    {
+        var leases = CreateUnreached();
+        TimeToLive[] timesToLive = [null!];
+        Func<IReadOnlyDictionary<long, long>, CancellationToken, ValueTask<int>> write = (ids, _) =>
+            ValueTask.FromResult(ids.Count);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            leases
+                .AttachEachAsync(timesToLive, write, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("timesToLive", exception.ParamName);
+    }
+
     [Fact]
     public async Task AttachEachAsync_NullTimesToLive_Throws()
     {
