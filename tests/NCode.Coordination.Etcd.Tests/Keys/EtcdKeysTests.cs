@@ -359,6 +359,23 @@ public sealed class EtcdKeysTests
     }
 
     [Fact]
+    public void ForKey_PartitionDepths_NameDifferentKeys()
+    {
+        var keys = CreateKeys();
+        var unpartitioned = Keyspace.CreateKey("a", "b");
+        var partitioned = unpartitioned with { PartitionDepth = 1 };
+
+        var first = Text(keys.ForKey(unpartitioned, EtcdKeys.Occurrences));
+        var second = Text(keys.ForKey(partitioned, EtcdKeys.Occurrences));
+
+        Assert.True(
+            first != second,
+            "Keys that differ only in their partition depth share an etcd key."
+        );
+        Assert.Equal("p/prod/ttcell/n7/_o/ta/tb/p1/", second);
+    }
+
+    [Fact]
     public void ForKey_RangeOfAKey_HoldsItsChildrenOnly()
     {
         var keys = CreateKeys();
