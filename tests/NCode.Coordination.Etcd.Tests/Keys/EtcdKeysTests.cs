@@ -337,33 +337,6 @@ public sealed class EtcdKeysTests
     }
 
     [Fact]
-    public void ForKey_LongestKey_IsUnder2048Bytes()
-    {
-        var prefix = new string('p', 127) + "/";
-        var keys = new EtcdKeys(prefix);
-        var long256 = new string('\u20ac', 256);
-        var keyspaceSegments = Enumerable
-            .Range(0, Keyspace.MaxSegments)
-            .Select(_ => KeySegment.FromString(long256));
-        var keySegments = Enumerable
-            .Range(0, CoordinationKey.MaxSegments)
-            .Select(_ => KeySegment.FromString(long256))
-            .ToArray();
-        var cluster = new string('c', Keyspace.MaxClusterLength);
-        var keyspace = new Keyspace(cluster, keyspaceSegments);
-        var key = keyspace.CreateKey(keySegments) with
-        {
-            PartitionDepth = CoordinationKey.MaxSegments,
-        };
-
-        var member = KeySegment.FromString(long256);
-
-        var name = keys.ForOwnKey(key, EtcdKeys.Sets, member);
-
-        Assert.True(name.Length < 2048);
-    }
-
-    [Fact]
     public void ForKey_PartitionDepths_NameDifferentKeys()
     {
         var keys = CreateKeys();
@@ -549,6 +522,33 @@ public sealed class EtcdKeysTests
         );
 
         Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_LongestKeyAndMember_IsUnder2048Bytes()
+    {
+        var prefix = new string('p', 127) + "/";
+        var keys = new EtcdKeys(prefix);
+        var long256 = new string('\u20ac', 256);
+        var keyspaceSegments = Enumerable
+            .Range(0, Keyspace.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256));
+        var keySegments = Enumerable
+            .Range(0, CoordinationKey.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256))
+            .ToArray();
+        var cluster = new string('c', Keyspace.MaxClusterLength);
+        var keyspace = new Keyspace(cluster, keyspaceSegments);
+        var key = keyspace.CreateKey(keySegments) with
+        {
+            PartitionDepth = CoordinationKey.MaxSegments,
+        };
+
+        var member = KeySegment.FromString(long256);
+
+        var name = keys.ForOwnKey(key, EtcdKeys.Sets, member);
+
+        Assert.True(name.Length < 2048);
     }
 
     #endregion

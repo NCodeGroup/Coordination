@@ -24,7 +24,11 @@ internal sealed class EtcdScriptedHandler(params IEnumerable<string> answers) : 
     {
         if (!Answers.TryDequeue(out var json))
         {
-            throw new InvalidOperationException("The script holds no answer for this request.");
+            var exhausted = new InvalidOperationException(
+                "The script holds no answer for this request."
+            );
+
+            return Task.FromException<HttpResponseMessage>(exhausted);
         }
 
         var content = new StringContent(json, StrictUtf8, "application/json");

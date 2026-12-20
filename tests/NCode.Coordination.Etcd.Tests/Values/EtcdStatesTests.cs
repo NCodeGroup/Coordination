@@ -40,7 +40,9 @@ public sealed class EtcdStatesTests
     [Fact]
     public void Write_NullKey_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => EtcdStates.Write(null!));
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdStates.Write(null!));
+
+        Assert.Equal("key", exception.ParamName);
     }
 
     #endregion
