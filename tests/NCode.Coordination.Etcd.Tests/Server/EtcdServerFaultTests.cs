@@ -42,7 +42,6 @@ public sealed class EtcdServerFaultTests
         await using var cluster = await EtcdCluster.StartAsync(
             image,
             3,
-            authentication: false,
             TestContext.Current.CancellationToken
         );
         using var transport = EtcdTransport.Create();
@@ -78,7 +77,6 @@ public sealed class EtcdServerFaultTests
         await using var cluster = await EtcdCluster.StartAsync(
             image,
             1,
-            authentication: false,
             TestContext.Current.CancellationToken
         );
         using var transport = EtcdTransport.Create();

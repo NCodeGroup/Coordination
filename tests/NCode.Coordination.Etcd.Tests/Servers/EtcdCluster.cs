@@ -22,16 +22,6 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     public const string UserName = "coordinator";
 
     /// <summary>
-    /// The password of <see cref="UserName"/>.
-    /// </summary>
-    public const string Password = "coordinator-password";
-
-    /// <summary>
-    /// The password of the <c>root</c> user, which authentication needs.
-    /// </summary>
-    private const string RootPassword = "root-password";
-
-    /// <summary>
     /// The port on which a member serves clients inside its container.
     /// </summary>
     private const ushort ClientPort = 2379;
@@ -42,17 +32,25 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     private const ushort PeerPort = 2380;
 
     /// <summary>
-    /// Starts the members of a cluster, and turns authentication on when asked to.
+    /// Gets the password of <see cref="UserName"/>, drawn once per test run.
+    /// </summary>
+    public static string Password { get; } = "coordinator-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// Gets the password of the <c>root</c> user, which authentication needs, drawn once per test run.
+    /// </summary>
+    private static string RootPassword { get; } = "root-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// Starts the members of a cluster without authentication.
     /// </summary>
     /// <param name="image">The image of each member.</param>
     /// <param name="memberCount">The number of members.</param>
-    /// <param name="authentication">Whether to create <see cref="UserName"/> and turn authentication on.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started cluster.</returns>
     public static async ValueTask<EtcdCluster> StartAsync(
         string image,
         int memberCount,
-        bool authentication,
         CancellationToken cancellationToken
     )
     {
@@ -71,13 +69,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             var starts = containers.Select(container => container.StartAsync(cancellationToken));
             await Task.WhenAll(starts);
 
-            var cluster = new EtcdCluster(network, containers);
-            if (authentication)
-            {
-                await cluster.EnableAuthenticationAsync(cancellationToken);
-            }
-
-            return cluster;
+            return new EtcdCluster(network, containers);
         }
         catch
         {
@@ -87,6 +79,32 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             }
 
             await network.DisposeAsync();
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Starts the members of a cluster, creates <see cref="UserName"/> and turns authentication on.
+    /// </summary>
+    /// <param name="image">The image of each member.</param>
+    /// <param name="memberCount">The number of members.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>The started cluster.</returns>
+    public static async ValueTask<EtcdCluster> StartAuthenticatedAsync(
+        string image,
+        int memberCount,
+        CancellationToken cancellationToken
+    )
+    {
+        var cluster = await StartAsync(image, memberCount, cancellationToken);
+        try
+        {
+            await cluster.EnableAuthenticationAsync(cancellationToken);
+            return cluster;
+        }
+        catch
+        {
+            await cluster.DisposeAsync();
             throw;
         }
     }

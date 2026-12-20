@@ -170,7 +170,6 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         await using var cluster = await EtcdCluster.StartAsync(
             image,
             3,
-            authentication: false,
             TestContext.Current.CancellationToken
         );
         ImmutableArray<Uri> endpoints = [cluster.Endpoints[0]];

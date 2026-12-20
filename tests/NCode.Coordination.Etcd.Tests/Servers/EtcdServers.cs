@@ -53,6 +53,7 @@ public sealed class EtcdServers : IAsyncLifetime
 
     private static EtcdCluster Started(EtcdCluster? cluster, string release)
     {
+        // Throws ArgumentOutOfRangeException for a release that the tests don't run against.
         _ = EtcdImages.Of(release);
 
         return cluster ?? throw new InvalidOperationException("The etcd servers are not started.");
@@ -68,16 +69,24 @@ public sealed class EtcdServers : IAsyncLifetime
 
         var image37 = EtcdImages.Of(EtcdImages.Release37);
         var image35 = EtcdImages.Of(EtcdImages.Release35);
+        var single37 = EtcdCluster
+            .StartAuthenticatedAsync(image37, 1, CancellationToken.None)
+            .AsTask();
+        var cluster37 = EtcdCluster
+            .StartAsync(image37, ClusterMemberCount, CancellationToken.None)
+            .AsTask();
+        var single35 = EtcdCluster
+            .StartAuthenticatedAsync(image35, 1, CancellationToken.None)
+            .AsTask();
+        var cluster35 = EtcdCluster
+            .StartAsync(image35, ClusterMemberCount, CancellationToken.None)
+            .AsTask();
         var starts = new[]
         {
-            StartAsync(image37, 1, authentication: true, cluster => Single37 = cluster),
-            StartAsync(image37, ClusterMemberCount, authentication: false, cluster =>
-                Cluster37 = cluster
-            ),
-            StartAsync(image35, 1, authentication: true, cluster => Single35 = cluster),
-            StartAsync(image35, ClusterMemberCount, authentication: false, cluster =>
-                Cluster35 = cluster
-            ),
+            AssignAsync(single37, cluster => Single37 = cluster),
+            AssignAsync(cluster37, cluster => Cluster37 = cluster),
+            AssignAsync(single35, cluster => Single35 = cluster),
+            AssignAsync(cluster35, cluster => Cluster35 = cluster),
         };
 
         try
@@ -91,19 +100,9 @@ public sealed class EtcdServers : IAsyncLifetime
         }
     }
 
-    private static async Task StartAsync(
-        string image,
-        int memberCount,
-        bool authentication,
-        Action<EtcdCluster> assign
-    )
+    private static async Task AssignAsync(Task<EtcdCluster> start, Action<EtcdCluster> assign)
     {
-        var cluster = await EtcdCluster.StartAsync(
-            image,
-            memberCount,
-            authentication,
-            CancellationToken.None
-        );
+        var cluster = await start;
         assign(cluster);
     }
 
