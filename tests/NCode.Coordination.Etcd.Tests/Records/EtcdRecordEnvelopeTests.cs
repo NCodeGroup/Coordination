@@ -1,0 +1,144 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using NCode.Coordination.Etcd.Wire;
+
+namespace NCode.Coordination.Etcd.Records.Tests;
+
+public sealed class EtcdRecordEnvelopeTests
+{
+    private static Keyspace Keyspace { get; } = new("prod", "tcell");
+
+    private static Guid Uuid { get; } = new("0f8fad5b-d9cb-469f-a165-70867728950e");
+
+    private static EtcdKeyValue KeyValue(byte[]? value, long modRevision = 9) =>
+        new() { Value = value, ModRevision = modRevision };
+
+    #region Write Tests
+
+    [Fact]
+    public void Write_Always_WritesTheVersionTheSegmentsAndTheValue()
+    {
+        var key = Keyspace.CreateKey("cfg", -2, Uuid);
+
+        var bytes = EtcdRecordEnvelope.Write(key, new byte[] { 1, 2 });
+
+        var expected = Convert.FromHexString(
+            "0103"
+                + "740003636667"
+                + "6EFFFFFFFFFFFFFFFE"
+                + "750F8FAD5BD9CB469FA16570867728950E"
+                + "0102"
+        );
+        Assert.Equal(expected, bytes);
+    }
+
+    [Fact]
+    public void Write_SameSegmentsAndValue_GivesTheSameBytes()
+    {
+        var key = Keyspace.CreateKey("cfg", -2, Uuid);
+        var deeper = key with { PartitionDepth = 1 };
+
+        var first = EtcdRecordEnvelope.Write(key, new byte[] { 1, 2 });
+        var second = EtcdRecordEnvelope.Write(deeper, new byte[] { 1, 2 });
+
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void Write_NullKey_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRecordEnvelope.Write(null!, new byte[] { 1 })
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    #endregion
+
+    #region Read Tests
+
+    [Fact]
+    public void Read_InTheKeyspace_GivesTheKeyTheValueAndTheRevision()
+    {
+        var longText = new string('é', KeySegment.MaxTextLength);
+        var key = Keyspace.CreateKey("cfg", long.MinValue, Uuid, longText);
+        var value = new byte[] { 7, 8, 9 };
+        var envelope = EtcdRecordEnvelope.Write(key, value);
+
+        var record = EtcdRecordEnvelope.Read(Keyspace, KeyValue(envelope));
+
+        Assert.Equal(key, record.Key);
+        Assert.Equal(0, record.Key.PartitionDepth);
+        Assert.Equal(value, record.Value.ToArray());
+        Assert.Equal(9, record.Revision.Value);
+    }
+
+    [Fact]
+    public void Read_WithTheCallersKey_KeepsTheCallersKey()
+    {
+        var key = Keyspace.CreateKey("cfg", 5) with { PartitionDepth = 1 };
+        var envelope = EtcdRecordEnvelope.Write(key, ReadOnlyMemory<byte>.Empty);
+
+        var record = EtcdRecordEnvelope.Read(key, KeyValue(envelope));
+
+        Assert.Same(key, record.Key);
+        Assert.Equal(1, record.Key.PartitionDepth);
+        Assert.True(record.Value.IsEmpty);
+        Assert.Equal(9, record.Revision.Value);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { })]
+    [InlineData(new byte[] { 1 })]
+    [InlineData(new byte[] { 2, 1, (byte)'n', 0, 0, 0, 0, 0, 0, 0, 1 })]
+    [InlineData(new byte[] { 1, 0 })]
+    [InlineData(new byte[] { 1, 17 })]
+    [InlineData(new byte[] { 1, 1 })]
+    [InlineData(new byte[] { 1, 1, (byte)'x', 0, 1, (byte)'a' })]
+    [InlineData(new byte[] { 1, 1, (byte)'t', 0, 0 })]
+    [InlineData(new byte[] { 1, 1, (byte)'t', 0, 2, (byte)'a' })]
+    [InlineData(new byte[] { 1, 1, (byte)'t', 0, 1, 0xFF })]
+    [InlineData(new byte[] { 1, 1, (byte)'n', 0, 0, 0 })]
+    [InlineData(new byte[] { 1, 1, (byte)'u', 0, 0, 0 })]
+    public void Read_NotAnEnvelope_ThrowsFormatException(byte[] bytes)
+    {
+        var exception = Assert.Throws<FormatException>(() =>
+            EtcdRecordEnvelope.Read(Keyspace, KeyValue(bytes))
+        );
+
+        Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);
+    }
+
+    [Fact]
+    public void Read_ValueLongerThanARecordHolds_ThrowsFormatException()
+    {
+        var key = Keyspace.CreateKey("cfg");
+        var envelope = EtcdRecordEnvelope.Write(
+            key,
+            new byte[CoordinationLimits.MaxValueLength + 1]
+        );
+
+        var exception = Assert.Throws<FormatException>(() =>
+            EtcdRecordEnvelope.Read(Keyspace, KeyValue(envelope))
+        );
+
+        Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);
+    }
+
+    [Fact]
+    public void Read_NoModRevision_ThrowsFormatException()
+    {
+        var key = Keyspace.CreateKey("cfg");
+        var envelope = EtcdRecordEnvelope.Write(key, new byte[] { 1 });
+
+        var exception = Assert.Throws<FormatException>(() =>
+            EtcdRecordEnvelope.Read(Keyspace, KeyValue(envelope, modRevision: 0))
+        );
+
+        Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);
+    }
+
+    #endregion
+}
