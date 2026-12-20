@@ -12,6 +12,17 @@ public sealed class EtcdProviderTests(EtcdServers servers)
 {
     private static Uri ClosedEndpoint { get; } = new("http://127.0.0.1:1/");
 
+    public static TheoryData<EtcdProfile> Profiles =>
+        [EtcdProfiles.Cluster, EtcdProfiles.SingleMember];
+
+    public static TheoryData<Type> ServedServiceTypes =>
+        [
+            typeof(IOccurrenceService),
+            typeof(ISetService),
+            typeof(ICounterService),
+            typeof(ISequenceService),
+        ];
+
     private static EtcdProvider CreateProvider(
         ImmutableArray<Uri> endpoints,
         EtcdTransport? transport = null
@@ -75,6 +86,40 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         Assert.Equal("profile", exception.ParamName);
     }
 
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresTheServedPrimitivesWithItsConsistency(EtcdProfile profile)
+    {
+        var primitives = EtcdProvider.Declare(profile);
+
+        Guarantee[] AtLeastTheConsistency(params Guarantee[] others) =>
+            [profile.Consistency, .. others];
+
+        PrimitiveSupport Support(Primitive primitive) =>
+            primitives.Single(support => support.Primitive == primitive);
+
+        Assert.Equal<Guarantee>(
+            AtLeastTheConsistency(Guarantees.Durable, Guarantees.ServerClock),
+            Support(Primitives.Occurrence).Guarantees
+        );
+        Assert.Equal<Guarantee>(
+            AtLeastTheConsistency(Guarantees.Durable, Guarantees.ServerClock),
+            Support(Primitives.Set).Guarantees
+        );
+        Assert.Equal<Guarantee>(
+            AtLeastTheConsistency(
+                Guarantees.Durable,
+                Guarantees.ServerClock,
+                Guarantees.AtomicAcrossPartitions
+            ),
+            Support(Primitives.Counter).Guarantees
+        );
+        Assert.Equal<Guarantee>(
+            AtLeastTheConsistency(Guarantees.Durable),
+            Support(Primitives.Sequence).Guarantees
+        );
+    }
+
     #endregion
 
     #region GetPrimitiveService Tests
@@ -87,6 +132,18 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var service = provider.GetPrimitiveService(typeof(IRecordService));
 
         Assert.Null(service);
+    }
+
+    [Theory]
+    [MemberData(nameof(ServedServiceTypes))]
+    public void GetPrimitiveService_ForAServedPrimitive_ImplementsItsService(Type serviceType)
+    {
+        using var provider = CreateProvider([ClosedEndpoint]);
+
+        var service = provider.GetPrimitiveService(serviceType);
+
+        Assert.NotNull(service);
+        Assert.IsAssignableFrom(serviceType, service);
     }
 
     [Fact]
