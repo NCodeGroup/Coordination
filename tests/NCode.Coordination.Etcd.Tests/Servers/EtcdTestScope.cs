@@ -32,7 +32,9 @@ internal sealed class EtcdTestScope : IDisposable
     /// Returns a key that no other test writes.
     /// </summary>
     /// <param name="area">The segment after the prefix that groups the keys of one kind of test.</param>
-    /// <returns>The prefix, the area, a new GUID's 32 hex digits and a "/", each part followed by "/", as UTF-8.</returns>
+    /// <returns>
+    /// The prefix, the area and a new GUID's 32 hex digits, each followed by "/", as UTF-8.
+    /// </returns>
     public static byte[] NewKey(string area)
     {
         var id = Guid.NewGuid().ToString("N");
