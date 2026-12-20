@@ -459,6 +459,28 @@ public sealed class EtcdKeysTests
         Assert.Equal("key", exception.ParamName);
     }
 
+    [Fact]
+    public void ForOwnKeys_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForOwnKeys(key, "s"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKeys_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForOwnKeys(key, null!));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
     #endregion
 
     #region ForOwnKey Tests
@@ -488,6 +510,45 @@ public sealed class EtcdKeysTests
         );
 
         Assert.Equal("segment", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+        var member = KeySegment.FromString("m");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(null!, EtcdKeys.Sets, member)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForOwnKey(key, "s", member));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(key, null!, member)
+        );
+
+        Assert.Equal("tag", exception.ParamName);
     }
 
     #endregion
