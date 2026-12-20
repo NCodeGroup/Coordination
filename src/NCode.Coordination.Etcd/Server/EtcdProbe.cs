@@ -55,12 +55,24 @@ internal sealed class EtcdProbe(
     /// </summary>
     public static Version MinimumVersion { get; } = new(3, 5, 0);
 
+    /// <summary>
+    /// Gets the seam that sends the requests to etcd.
+    /// </summary>
     private EtcdServer Server { get; } = server;
 
+    /// <summary>
+    /// Gets the lease layer, which grants and revokes the probe's lease.
+    /// </summary>
     private EtcdLeases Leases { get; } = leases;
 
+    /// <summary>
+    /// Gets the key encoding, which names the probe's key.
+    /// </summary>
     private EtcdKeys Keys { get; } = keys;
 
+    /// <summary>
+    /// Gets the profile whose requirements the cluster must meet.
+    /// </summary>
     private EtcdProfile Profile { get; } = profile;
 
     /// <summary>

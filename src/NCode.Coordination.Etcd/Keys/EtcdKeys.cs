@@ -208,7 +208,9 @@ internal sealed partial class EtcdKeys
     /// <param name="token">The probe's token: 1 or more lowercase hex digits.</param>
     /// <returns>The prefix, "_probe/", the token and a "/", as UTF-8.</returns>
     /// <exception cref="ArgumentNullException">The token is null.</exception>
-    /// <exception cref="ArgumentException">The token is empty or has a character that is not a lowercase hex digit.</exception>
+    /// <exception cref="ArgumentException">
+    /// The token is empty or has a character that is not a lowercase hex digit.
+    /// </exception>
     public byte[] ForProbe(string token)
     {
         ArgumentException.ThrowIfNullOrEmpty(token);

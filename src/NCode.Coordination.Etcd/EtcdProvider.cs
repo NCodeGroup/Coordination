@@ -29,12 +29,17 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <summary>
     /// Creates the provider and the services that share its seam to etcd.
     /// </summary>
-    /// <param name="transport">The transport whose client sends the requests. The provider disposes it, which disposes the client only when the transport owns it.</param>
+    /// <param name="transport">
+    /// The transport whose client sends the requests. The provider disposes it, which disposes the client only when the
+    /// transport owns it.
+    /// </param>
     /// <param name="profile">The profile that the cluster must match.</param>
     /// <param name="settings">The settings of the provider.</param>
     /// <param name="credentials">The user that the provider authenticates with, or null when etcd needs none.</param>
     /// <param name="time">The clock that the lease layer measures its leases on.</param>
-    /// <exception cref="ArgumentNullException">The transport, the profile, the settings or the clock is null.</exception>
+    /// <exception cref="ArgumentNullException">
+    /// The transport, the profile, the settings or the clock is null.
+    /// </exception>
     public EtcdProvider(
         EtcdTransport transport,
         EtcdProfile profile,
@@ -72,8 +77,14 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// </summary>
     internal EtcdKeys Keys { get; }
 
+    /// <summary>
+    /// Gets the transport whose client sends the requests, which the provider disposes.
+    /// </summary>
     private EtcdTransport Transport { get; }
 
+    /// <summary>
+    /// Gets the profile that the probe checks the cluster against.
+    /// </summary>
     private EtcdProfile Profile { get; }
 
     /// <inheritdoc />

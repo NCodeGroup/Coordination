@@ -16,6 +16,11 @@ internal sealed class EtcdTransport : IDisposable
     /// </summary>
     public static TimeSpan PooledConnectionLifetime { get; } = TimeSpan.FromMinutes(2);
 
+    /// <summary>
+    /// Initializes a new instance of the <see cref="EtcdTransport"/> class.
+    /// </summary>
+    /// <param name="client">The client that sends the requests.</param>
+    /// <param name="ownsClient">True when the transport disposes the client.</param>
     private EtcdTransport(HttpClient client, bool ownsClient)
     {
         Client = client;

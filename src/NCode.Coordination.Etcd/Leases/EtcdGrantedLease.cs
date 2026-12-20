@@ -16,7 +16,9 @@ internal sealed record EtcdGrantedLease(long Id, long GrantedSeconds, long SentA
     /// Returns how much of the lease's term is left.
     /// </summary>
     /// <param name="time">The time provider that took <see cref="SentAt"/>.</param>
-    /// <returns>The granted seconds less the time since the grant was sent; zero or less when the lease has ended.</returns>
+    /// <returns>
+    /// The granted seconds less the time since the grant was sent; zero or less when the lease has ended.
+    /// </returns>
     public TimeSpan Remaining(TimeProvider time) =>
         TimeSpan.FromSeconds(GrantedSeconds) - time.GetElapsedTime(SentAt);
 }

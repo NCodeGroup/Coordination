@@ -140,5 +140,10 @@ internal static class EtcdRequestSize
         return total;
     }
 
+    /// <summary>
+    /// Measures bytes that may be absent.
+    /// </summary>
+    /// <param name="bytes">The bytes, or null.</param>
+    /// <returns>The number of bytes, which is 0 for null.</returns>
     private static long Length(byte[]? bytes) => bytes?.Length ?? 0;
 }

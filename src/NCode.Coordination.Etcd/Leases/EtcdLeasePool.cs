@@ -12,10 +12,19 @@ namespace NCode.Coordination.Etcd.Leases;
 // ADR-1049 rule 6.
 internal sealed class EtcdLeasePool(TimeProvider time)
 {
+    /// <summary>
+    /// Gets the time provider that measures how much of each lease is left.
+    /// </summary>
     private TimeProvider Time { get; } = time;
 
+    /// <summary>
+    /// Gets the lock that guards <see cref="Leases"/>.
+    /// </summary>
     private Lock Gate { get; } = new();
 
+    /// <summary>
+    /// Gets the leases that the pool holds.
+    /// </summary>
     private List<EtcdGrantedLease> Leases { get; } = [];
 
     /// <summary>
@@ -43,7 +52,9 @@ internal sealed class EtcdLeasePool(TimeProvider time)
     /// Looks for a lease that a write for the seconds may reuse.
     /// </summary>
     /// <param name="seconds">The seconds the write asks for.</param>
-    /// <param name="lease">The lease with at least the seconds and at most the reuse window more left, when found.</param>
+    /// <param name="lease">
+    /// The lease with at least the seconds and at most the reuse window more left, when found.
+    /// </param>
     /// <returns><see langword="true"/> when a lease was found; otherwise <see langword="false"/>.</returns>
     public bool TryFind(long seconds, [NotNullWhen(true)] out EtcdGrantedLease? lease)
     {

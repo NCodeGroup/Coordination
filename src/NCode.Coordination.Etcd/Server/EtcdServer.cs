@@ -35,8 +35,14 @@ internal sealed class EtcdServer(
     /// </summary>
     private const int FirstReadBytes = 4_096;
 
+    /// <summary>
+    /// The token that the requests send, or null before the first authentication.
+    /// </summary>
     private string? token;
 
+    /// <summary>
+    /// The index in the settings' endpoints of the endpoint that the next request goes to.
+    /// </summary>
     private int endpointIndex;
 
     /// <summary>
@@ -59,13 +65,25 @@ internal sealed class EtcdServer(
     /// </summary>
     public bool ClientHasTimeout => Transport.Client.Timeout != Timeout.InfiniteTimeSpan;
 
+    /// <summary>
+    /// Gets the transport whose client sends the requests.
+    /// </summary>
     private EtcdTransport Transport { get; } = transport;
 
+    /// <summary>
+    /// Gets the user that the seam authenticates with, or null when etcd needs none.
+    /// </summary>
     private EtcdCredentials? Credentials { get; } = credentials;
 
+    /// <summary>
+    /// Gets a value that says whether the endpoints keep the TLS rule, so that requests may go out.
+    /// </summary>
     private bool IsAllowed { get; } =
         EtcdEndpoints.IsAllowed(settings.Endpoints, settings.AllowUnencryptedConnections);
 
+    /// <summary>
+    /// Gets the gate that lets one request at a time authenticate the user.
+    /// </summary>
     private SemaphoreSlim Gate { get; } = new(1, 1);
 
     /// <summary>
@@ -647,7 +665,9 @@ internal sealed class EtcdServer(
     /// </summary>
     /// <param name="stale">The token that was sent, or null when none was.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>The kept token, which is a new one unless another request already replaced <paramref name="stale"/>.</returns>
+    /// <returns>
+    /// The kept token, which is a new one unless another request already replaced <paramref name="stale"/>.
+    /// </returns>
     private async ValueTask<string> RenewTokenAsync(
         string? stale,
         CancellationToken cancellationToken

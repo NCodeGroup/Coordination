@@ -19,8 +19,14 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
     public const string LeaseEndedMessage =
         "The etcd lease granted for the write ended before the write reached it, so nothing was written.";
 
+    /// <summary>
+    /// Gets the seam that sends the requests to etcd.
+    /// </summary>
     private EtcdServer Server { get; } = server;
 
+    /// <summary>
+    /// Gets the time provider that times each grant.
+    /// </summary>
     private TimeProvider Time { get; } = time;
 
     /// <summary>
@@ -156,6 +162,13 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
         }
     }
 
+    /// <summary>
+    /// Grants a lease for a write of the seconds, longer by the reuse window, and pools it unless the window is 0.
+    /// </summary>
+    /// <param name="seconds">The seconds that the write asks for.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The lease that etcd granted.</returns>
+    /// <exception cref="CoordinationException">The request failed.</exception>
     private async ValueTask<EtcdGrantedLease> GrantForAsync(
         long seconds,
         CancellationToken cancellationToken
