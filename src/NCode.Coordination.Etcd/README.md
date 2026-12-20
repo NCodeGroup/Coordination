@@ -31,7 +31,8 @@ it is `localhost`, an address in 127.0.0.0/8 or `::1`, or the host's start fails
 With `UserName` and `Password`, the provider authenticates and sends etcd's token, and never puts the password or the
 token in a URL, a log or a message. `RequestTimeout`, 10 seconds by default, bounds each request. A request whose keys
 and values exceed `MaxRequestBytes`, 1,572,864 by default as etcd's `--max-request-bytes` is, fails as
-`limit-exceeded` without being sent; raise both together.
+`limit-exceeded` without being sent; raise both together. An answer longer than `MaxResponseBytes`, 16,777,216 bytes
+by default, fails as `limit-exceeded`, its outcome unknown for a write.
 
 ## Profiles
 
