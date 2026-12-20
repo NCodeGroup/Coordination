@@ -133,7 +133,10 @@ public static class EtcdCoordinationBuilderExtensions
     /// <param name="paramName">The name of the argument to report.</param>
     /// <returns>The normalized endpoints.</returns>
     /// <exception cref="ArgumentException">There is no endpoint or an endpoint is not valid.</exception>
-    private static ImmutableArray<Uri> CheckEndpoints(IList<Uri> endpoints, string paramName)
+    private static ImmutableArray<Uri> CheckEndpoints(
+        IReadOnlyList<Uri> endpoints,
+        string paramName
+    )
     {
         if (endpoints.Count == 0)
         {

@@ -14,7 +14,7 @@ NCode.Coordination.EtcdProfiles
 NCode.Coordination.EtcdProviderOptions
 NCode.Coordination.EtcdProviderOptions.AllowUnencryptedConnections.get -> bool
 NCode.Coordination.EtcdProviderOptions.AllowUnencryptedConnections.set -> void
-NCode.Coordination.EtcdProviderOptions.Endpoints.get -> System.Collections.Generic.IList<System.Uri!>!
+NCode.Coordination.EtcdProviderOptions.Endpoints.get -> System.Collections.Generic.List<System.Uri!>!
 NCode.Coordination.EtcdProviderOptions.EtcdProviderOptions() -> void
 NCode.Coordination.EtcdProviderOptions.HttpClient.get -> System.Func<System.IServiceProvider!, System.Net.Http.HttpClient!>?
 NCode.Coordination.EtcdProviderOptions.HttpClient.set -> void

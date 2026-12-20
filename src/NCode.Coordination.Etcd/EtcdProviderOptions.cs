@@ -18,7 +18,7 @@ public sealed class EtcdProviderOptions
     /// provider sends a request to one endpoint, and moves the next request to the next one after a failure of the
     /// endpoint.
     /// </summary>
-    public IList<Uri> Endpoints { get; } = [];
+    public List<Uri> Endpoints { get; } = [];
 
     /// <summary>
     /// Gets or sets the name of the etcd user that the provider authenticates with. It is null by default, for a
