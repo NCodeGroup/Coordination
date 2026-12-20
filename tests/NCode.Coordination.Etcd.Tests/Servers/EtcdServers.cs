@@ -27,18 +27,32 @@ public sealed class EtcdServers : IAsyncLifetime
     public static bool Enabled =>
         Environment.GetEnvironmentVariable(EnvironmentVariable) == "docker";
 
+    /// <summary>
+    /// Gets or sets the member with authentication of etcd 3.7, or null when it is not started.
+    /// </summary>
     private EtcdCluster? Single37 { get; set; }
 
+    /// <summary>
+    /// Gets or sets the cluster of three members without authentication of etcd 3.7, or null when it is not started.
+    /// </summary>
     private EtcdCluster? Cluster37 { get; set; }
 
+    /// <summary>
+    /// Gets or sets the member with authentication of etcd 3.5, or null when it is not started.
+    /// </summary>
     private EtcdCluster? Single35 { get; set; }
 
+    /// <summary>
+    /// Gets or sets the cluster of three members without authentication of etcd 3.5, or null when it is not started.
+    /// </summary>
     private EtcdCluster? Cluster35 { get; set; }
 
     /// <summary>
     /// Gets the member with authentication of a release.
     /// </summary>
-    /// <param name="release">The release, <see cref="EtcdImages.Release37"/> or <see cref="EtcdImages.Release35"/>.</param>
+    /// <param name="release">
+    /// The release, <see cref="EtcdImages.Release37"/> or <see cref="EtcdImages.Release35"/>.
+    /// </param>
     /// <returns>The single member of the release.</returns>
     internal EtcdCluster Single(string release) =>
         Started(release == EtcdImages.Release37 ? Single37 : Single35, release);
@@ -46,11 +60,21 @@ public sealed class EtcdServers : IAsyncLifetime
     /// <summary>
     /// Gets the cluster of three members without authentication of a release.
     /// </summary>
-    /// <param name="release">The release, <see cref="EtcdImages.Release37"/> or <see cref="EtcdImages.Release35"/>.</param>
+    /// <param name="release">
+    /// The release, <see cref="EtcdImages.Release37"/> or <see cref="EtcdImages.Release35"/>.
+    /// </param>
     /// <returns>The cluster of the release.</returns>
     internal EtcdCluster Cluster(string release) =>
         Started(release == EtcdImages.Release37 ? Cluster37 : Cluster35, release);
 
+    /// <summary>
+    /// Returns a cluster of a release that the tests run against, once it is started.
+    /// </summary>
+    /// <param name="cluster">The cluster, or null when it is not started.</param>
+    /// <param name="release">The release of the cluster.</param>
+    /// <returns>The cluster.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The tests don't run against the release.</exception>
+    /// <exception cref="InvalidOperationException">The cluster is not started.</exception>
     private static EtcdCluster Started(EtcdCluster? cluster, string release)
     {
         // Throws ArgumentOutOfRangeException for a release that the tests don't run against.
@@ -93,13 +117,19 @@ public sealed class EtcdServers : IAsyncLifetime
         {
             await Task.WhenAll(starts);
         }
-        catch
+        catch (Exception exception)
         {
-            await DisposeAsync();
+            await DisposeStartedAsync(exception);
             throw;
         }
     }
 
+    /// <summary>
+    /// Waits for a cluster to start and keeps it.
+    /// </summary>
+    /// <param name="start">The start of the cluster.</param>
+    /// <param name="assign">Keeps the started cluster.</param>
+    /// <returns>A task that completes when the cluster is kept.</returns>
     private static async Task AssignAsync(Task<EtcdCluster> start, Action<EtcdCluster> assign)
     {
         var cluster = await start;
@@ -107,30 +137,22 @@ public sealed class EtcdServers : IAsyncLifetime
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => DisposeStartedAsync(null);
+
+    /// <summary>
+    /// Disposes each cluster that started, each one even when another fails to dispose.
+    /// </summary>
+    /// <param name="failure">The failure of the start that the disposal follows, or null when there is none.</param>
+    /// <returns>A task that completes when each started cluster is disposed.</returns>
+    private async ValueTask DisposeStartedAsync(Exception? failure)
     {
-        if (Single37 is { } single37)
-        {
-            Single37 = null;
-            await single37.DisposeAsync();
-        }
+        EtcdCluster?[] clusters = [Single37, Cluster37, Single35, Cluster35];
+        Single37 = null;
+        Cluster37 = null;
+        Single35 = null;
+        Cluster35 = null;
+        var started = clusters.OfType<EtcdCluster>();
 
-        if (Cluster37 is { } cluster37)
-        {
-            Cluster37 = null;
-            await cluster37.DisposeAsync();
-        }
-
-        if (Single35 is { } single35)
-        {
-            Single35 = null;
-            await single35.DisposeAsync();
-        }
-
-        if (Cluster35 is { } cluster35)
-        {
-            Cluster35 = null;
-            await cluster35.DisposeAsync();
-        }
+        await EtcdDisposal.DisposeEachAsync(started, failure);
     }
 }

@@ -71,14 +71,10 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
 
             return new EtcdCluster(network, containers);
         }
-        catch
+        catch (Exception exception)
         {
-            foreach (var container in containers)
-            {
-                await container.DisposeAsync();
-            }
-
-            await network.DisposeAsync();
+            IAsyncDisposable[] owned = [.. containers, network];
+            await EtcdDisposal.DisposeEachAsync(owned, exception);
             throw;
         }
     }
@@ -102,9 +98,9 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             await cluster.EnableAuthenticationAsync(cancellationToken);
             return cluster;
         }
-        catch
+        catch (Exception exception)
         {
-            await cluster.DisposeAsync();
+            await EtcdDisposal.DisposeEachAsync([cluster], exception);
             throw;
         }
     }
@@ -194,14 +190,10 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         Members[index].UnpauseAsync(cancellationToken);
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        foreach (var member in Members)
-        {
-            await member.DisposeAsync();
-        }
-
-        await network.DisposeAsync();
+        IAsyncDisposable[] owned = [.. Members, network];
+        return EtcdDisposal.DisposeEachAsync(owned, null);
     }
 
     /// <summary>
@@ -235,9 +227,10 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             var result = await Members[0].ExecAsync(["etcdctl", .. command], cancellationToken);
             if (result.ExitCode != 0)
             {
-                var arguments = string.Join(' ', command);
+                // The step alone, since the arguments of a command hold the passwords.
+                var step = $"{command[0]} {command[1]}";
                 throw new InvalidOperationException(
-                    $"etcdctl {arguments} failed with exit code {result.ExitCode}: {result.Stderr}"
+                    $"etcdctl {step} failed with exit code {result.ExitCode}: {result.Stderr}"
                 );
             }
         }
