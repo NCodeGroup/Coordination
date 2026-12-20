@@ -124,12 +124,20 @@ public sealed class EtcdJsonContextTests
         );
 
         Assert.NotNull(response);
-        Assert.Equal(2, response.Members.Length);
-        Assert.Equal(1UL, response.Members[0].Id);
-        Assert.Equal("a", response.Members[0].Name);
-        Assert.False(response.Members[0].IsLearner);
-        Assert.Equal(2UL, response.Members[1].Id);
-        Assert.True(response.Members[1].IsLearner);
+        Assert.Collection(
+            response.Members,
+            first =>
+            {
+                Assert.Equal(1UL, first.Id);
+                Assert.Equal("a", first.Name);
+                Assert.False(first.IsLearner);
+            },
+            second =>
+            {
+                Assert.Equal(2UL, second.Id);
+                Assert.True(second.IsLearner);
+            }
+        );
     }
 
     [Fact]

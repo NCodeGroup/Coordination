@@ -353,8 +353,7 @@ public sealed class EtcdServerTests : IDisposable
         await server.RangeAsync(request, TestContext.Current.CancellationToken);
         await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Equal(3, Handler.Uris.Count);
-        Assert.Equal("t1", Handler.Authorizations[2]);
+        Assert.Equal<string?>([null, "t1", "t1"], Handler.Authorizations);
     }
 
     [Fact]
@@ -399,7 +398,7 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(4, Handler.Uris.Count);
+        Assert.Equal<string?>([null, "t1", null, "t2"], Handler.Authorizations);
     }
 
     [Fact]

@@ -87,7 +87,7 @@ public sealed class EtcdServersTests(EtcdServers servers)
     {
         using var client = new HttpClient();
         var endpoints = servers.Cluster(release).Endpoints;
-        Assert.Equal(3, endpoints.Length);
+        List<string?> versions = [];
 
         foreach (var endpoint in endpoints)
         {
@@ -101,8 +101,10 @@ public sealed class EtcdServersTests(EtcdServers servers)
 
             Assert.Equal(HttpStatusCode.OK, status);
             var version = body.GetProperty("version").GetString();
-            Assert.Equal(release, version);
+            versions.Add(version);
         }
+
+        Assert.Equal<string?>([release, release, release], versions);
     }
 
     [EtcdServerTheory]
@@ -122,8 +124,10 @@ public sealed class EtcdServersTests(EtcdServers servers)
         );
 
         Assert.Equal(HttpStatusCode.OK, status);
-        var memberCount = body.GetProperty("members").GetArrayLength();
-        Assert.Equal(3, memberCount);
+        var members = body.GetProperty("members").EnumerateArray();
+        var names = members.Select(x => x.GetProperty("name").GetString());
+        var sorted = names.Order(StringComparer.Ordinal);
+        Assert.Equal<string?>(["m0", "m1", "m2"], sorted);
     }
 
     #endregion
