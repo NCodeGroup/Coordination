@@ -26,7 +26,6 @@ public sealed class EtcdJsonContextTests
         Assert.Equal(2UL, response.Header.RaftTerm);
         Assert.Equal(1L, response.Count);
         Assert.False(response.More);
-        Assert.NotNull(response.Kvs);
         var kv = Assert.Single(response.Kvs);
         var expectedKey = "a/"u8.ToArray();
         Assert.Equal(expectedKey, kv.Key);
@@ -60,7 +59,6 @@ public sealed class EtcdJsonContextTests
 
         Assert.NotNull(response);
         Assert.False(response.Succeeded);
-        Assert.NotNull(response.Responses);
         var operation = Assert.Single(response.Responses);
         Assert.NotNull(operation.ResponseRange);
         Assert.NotNull(operation.ResponseRange.Header);
@@ -125,7 +123,6 @@ public sealed class EtcdJsonContextTests
         );
 
         Assert.NotNull(response);
-        Assert.NotNull(response.Members);
         Assert.Equal(2, response.Members.Length);
         Assert.Equal(1UL, response.Members[0].Id);
         Assert.Equal("a", response.Members[0].Name);

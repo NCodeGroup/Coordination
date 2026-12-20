@@ -121,9 +121,9 @@ internal sealed class EtcdProbe(
             );
         }
 
-        if (status.Errors is { Length: > 0 } errors)
+        if (status.Errors.Length > 0)
         {
-            var joined = string.Join("; ", errors);
+            var joined = string.Join("; ", status.Errors);
             throw Unsupported(ErrorsPrefix + joined);
         }
 
@@ -145,7 +145,7 @@ internal sealed class EtcdProbe(
         ArgumentNullException.ThrowIfNull(members);
         ArgumentNullException.ThrowIfNull(profile);
 
-        var voters = members.Members?.Count(member => !member.IsLearner) ?? 0;
+        var voters = members.Members.Count(member => !member.IsLearner);
         if (voters < profile.MinimumVotingMembers)
         {
             throw Unsupported(

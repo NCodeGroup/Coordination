@@ -52,7 +52,7 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var range = new EtcdRangeRequest { Key = key };
         var response = await server.RangeAsync(range, TestContext.Current.CancellationToken);
 
-        return response.Kvs is { Length: > 0 };
+        return response.Kvs.Length > 0;
     }
 
     #region GrantAsync Tests

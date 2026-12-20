@@ -68,7 +68,6 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
 
         var stored = await server.RangeAsync(range, TestContext.Current.CancellationToken);
         Assert.NotNull(response.Header);
-        Assert.NotNull(stored.Kvs);
         var created = Assert.Single(stored.Kvs);
         Assert.Equal(response.Header.Revision, created.CreateRevision);
     }
@@ -184,7 +183,6 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
 
         var response = await server.RangeAsync(range, TestContext.Current.CancellationToken);
 
-        Assert.NotNull(response.Kvs);
         var stored = Assert.Single(response.Kvs);
         Assert.Equal(value, stored.Value);
     }
@@ -209,7 +207,6 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
         var response = await server.DeleteRangeAsync(delete, TestContext.Current.CancellationToken);
 
         Assert.Equal(1, response.Deleted);
-        Assert.NotNull(response.PrevKvs);
         var previous = Assert.Single(response.PrevKvs);
         Assert.Equal(value, previous.Value);
     }
@@ -275,10 +272,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
         Assert.True(first.Succeeded);
         Assert.NotNull(first.Header);
         Assert.False(second.Succeeded);
-        Assert.NotNull(second.Responses);
         var response = Assert.Single(second.Responses);
         Assert.NotNull(response.ResponseRange);
-        Assert.NotNull(response.ResponseRange.Kvs);
         var stored = Assert.Single(response.ResponseRange.Kvs);
         Assert.Equal(first.Header.Revision, stored.CreateRevision);
     }

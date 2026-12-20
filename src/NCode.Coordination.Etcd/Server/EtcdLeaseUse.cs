@@ -41,15 +41,10 @@ internal static class EtcdLeaseUse
     /// <summary>
     /// Tells whether the operations of a branch hold a put that attaches its key to a lease.
     /// </summary>
-    /// <param name="operations">The operations, or null for a branch with none.</param>
+    /// <param name="operations">The operations of the branch.</param>
     /// <returns>True when a put of the branch, or of a transaction nested in it, names a lease.</returns>
-    private static bool Names(EtcdRequestOp[]? operations)
+    private static bool Names(EtcdRequestOp[] operations)
     {
-        if (operations is null)
-        {
-            return false;
-        }
-
         foreach (var operation in operations)
         {
             if (operation.RequestPut is { Lease: not 0 })

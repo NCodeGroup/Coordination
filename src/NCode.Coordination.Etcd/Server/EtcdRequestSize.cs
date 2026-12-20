@@ -113,28 +113,19 @@ internal static class EtcdRequestSize
 
         long total = 0;
 
-        if (request.Compare is { } compares)
+        foreach (var compare in request.Compare)
         {
-            foreach (var compare in compares)
-            {
-                total += Of(compare);
-            }
+            total += Of(compare);
         }
 
-        if (request.Success is { } success)
+        foreach (var operation in request.Success)
         {
-            foreach (var operation in success)
-            {
-                total += Of(operation);
-            }
+            total += Of(operation);
         }
 
-        if (request.Failure is { } failure)
+        foreach (var operation in request.Failure)
         {
-            foreach (var operation in failure)
-            {
-                total += Of(operation);
-            }
+            total += Of(operation);
         }
 
         return total;
