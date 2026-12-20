@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Records;
@@ -44,26 +45,16 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
         ArgumentNullException.ThrowIfNull(transaction);
         EtcdCall.Check(options, cancellationToken);
 
-        var timesToLive = new List<TimeToLive>();
-        foreach (var write in transaction.OnSuccess.Concat(transaction.OnFailure))
-        {
-            if (write.Lifetime is not { } lifetime)
-            {
-                continue;
-            }
+        var writeCount = transaction.OnSuccess.Length + transaction.OnFailure.Length;
+        var timesToLive = new List<TimeToLive>(writeCount);
+        AddTimesToLive(transaction.OnSuccess, timesToLive);
+        AddTimesToLive(transaction.OnFailure, timesToLive);
 
-            EtcdRecordService.RefuseSession(lifetime);
-            if (lifetime.TimeToLive is { } timeToLive)
-            {
-                timesToLive.Add(timeToLive);
-            }
-        }
-
-        var compares = new List<EtcdCompare>(transaction.Conditions.Length);
-        foreach (var condition in transaction.Conditions)
+        var compares = new EtcdCompare[transaction.Conditions.Length];
+        for (var index = 0; index < compares.Length; index++)
         {
-            var compare = ToCompare(condition);
-            compares.Add(compare);
+            var condition = transaction.Conditions[index];
+            compares[index] = ToCompare(condition);
         }
 
         return await Leases
@@ -86,22 +77,72 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
     /// <exception cref="CoordinationException">The request failed.</exception>
     private async ValueTask<TransactionResult> SendAsync(
         RecordTransaction transaction,
-        IReadOnlyList<EtcdCompare> compares,
+        EtcdCompare[] compares,
         IReadOnlyDictionary<long, long> leases,
         CancellationToken cancellationToken
     )
     {
+        var success = ToOperations(transaction.OnSuccess, leases);
+        var failure = ToOperations(transaction.OnFailure, leases);
         var request = new EtcdTxnRequest
         {
-            Compare = [.. compares],
-            Success = [.. transaction.OnSuccess.Select(write => ToOperation(write, leases))],
-            Failure = [.. transaction.OnFailure.Select(write => ToOperation(write, leases))],
+            Compare = compares,
+            Success = success,
+            Failure = failure,
         };
         var response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
 
         var status = response.Succeeded ? TransactionStatus.Succeeded : TransactionStatus.Failed;
         var revision = EtcdRecordRequests.RevisionOf(response.Header, true);
         return new TransactionResult(status, revision);
+    }
+
+    /// <summary>
+    /// Adds the time to live of each write of a branch that has one, refusing a write bound to a session.
+    /// </summary>
+    /// <param name="writes">The writes of the branch.</param>
+    /// <param name="timesToLive">The times to live that the writes' times to live are added to.</param>
+    /// <exception cref="CoordinationException">A write is bound to a session, which is unsupported.</exception>
+    private static void AddTimesToLive(
+        ImmutableArray<RecordWrite> writes,
+        List<TimeToLive> timesToLive
+    )
+    {
+        foreach (var write in writes)
+        {
+            if (write.Lifetime is not { } lifetime)
+            {
+                continue;
+            }
+
+            EtcdRecordService.RefuseSession(lifetime);
+            if (lifetime.TimeToLive is { } timeToLive)
+            {
+                timesToLive.Add(timeToLive);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Converts the writes of a branch to etcd operations.
+    /// </summary>
+    /// <param name="writes">The writes of the branch.</param>
+    /// <param name="leases">The ID of the lease of each time to live, keyed by its whole seconds.</param>
+    /// <returns>The operations, in the order of the writes.</returns>
+    /// <exception cref="ArgumentException">A write is of a kind that the provider doesn't know.</exception>
+    private EtcdRequestOp[] ToOperations(
+        ImmutableArray<RecordWrite> writes,
+        IReadOnlyDictionary<long, long> leases
+    )
+    {
+        var operations = new EtcdRequestOp[writes.Length];
+        for (var index = 0; index < operations.Length; index++)
+        {
+            var write = writes[index];
+            operations[index] = ToOperation(write, leases);
+        }
+
+        return operations;
     }
 
     /// <summary>
@@ -145,9 +186,12 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
         switch (write.Kind)
         {
             case RecordWriteKind.Put:
-                var lease = write.Lifetime?.TimeToLive is { } timeToLive
-                    ? leases[EtcdLeaseTerm.ToSeconds(timeToLive.Duration)]
-                    : 0;
+                var lease = 0L;
+                if (write.Lifetime?.TimeToLive is { } timeToLive)
+                {
+                    var seconds = EtcdLeaseTerm.ToSeconds(timeToLive.Duration);
+                    lease = leases[seconds];
+                }
 
                 var envelope = EtcdRecordEnvelope.Write(write.Key, write.Value);
                 return EtcdRecordRequests.Put(name, envelope, lease);

@@ -76,6 +76,18 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
     #region ExecuteAsync Tests
 
     [Fact]
+    public async Task ExecuteAsync_NullTransaction_Throws()
+    {
+        var (_, service) = CreateUnreached();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await service.ExecuteAsync(null!, null, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("transaction", exception.ParamName);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_APutBoundToASession_ThrowsUnsupported()
     {
         var (_, service) = CreateUnreached();
