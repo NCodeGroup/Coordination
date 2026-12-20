@@ -34,7 +34,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
 
     private (EtcdServer Server, EtcdLeases Leases) Create(string release)
     {
-        var settings = new EtcdSettings(servers.Single(release).Endpoints, KeyPrefix);
+        var endpoints = servers.Single(release).Endpoints;
+        var settings = new EtcdSettings(endpoints, KeyPrefix);
         var transport = EtcdTransport.Create();
         var server = new EtcdServer(transport, settings, User);
         Disposables.Add(server);
@@ -76,7 +77,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     public async Task GrantAsync_ForOneSecondOfTerm_GrantsTwoSeconds(string release)
     {
         var (_, leases) = Create(release);
-        var seconds = EtcdLeaseTerm.ToSeconds(TimeSpan.FromSeconds(1));
+        var term = TimeSpan.FromSeconds(1);
+        var seconds = EtcdLeaseTerm.ToSeconds(term);
 
         var lease = await leases.GrantAsync(seconds, TestContext.Current.CancellationToken);
 
@@ -203,19 +205,19 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     {
         var (server, leases) = Create(release);
         var key = NewKey();
-        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(2));
+        var twoSeconds = TimeSpan.FromSeconds(2);
+        var oneSecond = TimeSpan.FromSeconds(1);
+        var limit = TimeSpan.FromSeconds(15);
+        var timeToLive = new TimeToLive(twoSeconds);
+        var put = PutWith(server, key);
 
-        await leases.AttachAsync(
-            timeToLive,
-            PutWith(server, key),
-            TestContext.Current.CancellationToken
-        );
-        await Task.Delay(TimeSpan.FromSeconds(1), TestContext.Current.CancellationToken);
+        await leases.AttachAsync(timeToLive, put, TestContext.Current.CancellationToken);
+        await Task.Delay(oneSecond, TestContext.Current.CancellationToken);
         var presentAfterOneSecond = await ExistsAsync(server, key);
         var elapsed = Stopwatch.StartNew();
         while (await ExistsAsync(server, key))
         {
-            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(15), "The key did not expire.");
+            Assert.True(elapsed.Elapsed < limit, "The key did not expire.");
             await Task.Delay(100, TestContext.Current.CancellationToken);
         }
 
@@ -228,16 +230,21 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     public async Task AttachAsync_ForTwoWritesOfSixteenSeconds_SharesOneLease(string release)
     {
         var (server, leases) = Create(release);
-        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(16));
+        var sixteenSeconds = TimeSpan.FromSeconds(16);
+        var timeToLive = new TimeToLive(sixteenSeconds);
+        var firstKey = NewKey();
+        var secondKey = NewKey();
+        var firstPut = PutWith(server, firstKey);
+        var secondPut = PutWith(server, secondKey);
 
         var first = await leases.AttachAsync(
             timeToLive,
-            PutWith(server, NewKey()),
+            firstPut,
             TestContext.Current.CancellationToken
         );
         var second = await leases.AttachAsync(
             timeToLive,
-            PutWith(server, NewKey()),
+            secondPut,
             TestContext.Current.CancellationToken
         );
 
@@ -253,17 +260,22 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     )
     {
         var (server, leases) = Create(release);
-        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(16));
+        var sixteenSeconds = TimeSpan.FromSeconds(16);
+        var timeToLive = new TimeToLive(sixteenSeconds);
+        var firstKey = NewKey();
+        var secondKey = NewKey();
+        var firstPut = PutWith(server, firstKey);
+        var secondPut = PutWith(server, secondKey);
         var first = await leases.AttachAsync(
             timeToLive,
-            PutWith(server, NewKey()),
+            firstPut,
             TestContext.Current.CancellationToken
         );
         var revoked = await leases.RevokeAsync(first, TestContext.Current.CancellationToken);
 
         var second = await leases.AttachAsync(
             timeToLive,
-            PutWith(server, NewKey()),
+            secondPut,
             TestContext.Current.CancellationToken
         );
 
@@ -279,7 +291,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     )
     {
         var (_, leases) = Create(release);
-        var timeToLive = new TimeToLive(TimeSpan.FromSeconds(16));
+        var sixteenSeconds = TimeSpan.FromSeconds(16);
+        var timeToLive = new TimeToLive(sixteenSeconds);
         var runs = 0;
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
@@ -289,9 +302,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
                     (_, _) =>
                     {
                         runs++;
-                        return ValueTask.FromException<long>(
-                            new EtcdLeaseNotFoundException("The lease is gone.")
-                        );
+                        var gone = new EtcdLeaseNotFoundException("The lease is gone.");
+                        return ValueTask.FromException<long>(gone);
                     },
                     TestContext.Current.CancellationToken
                 )

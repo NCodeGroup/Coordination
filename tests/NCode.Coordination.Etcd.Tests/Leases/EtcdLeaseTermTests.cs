@@ -15,7 +15,9 @@ public sealed class EtcdLeaseTermTests
     [InlineData(10_000, 10)]
     public void ToSeconds_TimeToLive_RoundsUpToAtLeastTwo(long milliseconds, long expected)
     {
-        var seconds = EtcdLeaseTerm.ToSeconds(TimeSpan.FromMilliseconds(milliseconds));
+        var timeToLive = TimeSpan.FromMilliseconds(milliseconds);
+
+        var seconds = EtcdLeaseTerm.ToSeconds(timeToLive);
 
         Assert.Equal(expected, seconds);
     }
@@ -25,8 +27,10 @@ public sealed class EtcdLeaseTermTests
     [InlineData(-1)]
     public void ToSeconds_ZeroOrLess_Throws(long milliseconds)
     {
+        var timeToLive = TimeSpan.FromMilliseconds(milliseconds);
+
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
-            EtcdLeaseTerm.ToSeconds(TimeSpan.FromMilliseconds(milliseconds))
+            EtcdLeaseTerm.ToSeconds(timeToLive)
         );
 
         Assert.Equal("timeToLive", exception.ParamName);
@@ -44,7 +48,9 @@ public sealed class EtcdLeaseTermTests
     [InlineData(1_000, 60)]
     public void ReuseWindowSeconds_Seconds_ReturnsAnEighthUpToSixty(long seconds, long expected)
     {
-        Assert.Equal(expected, EtcdLeaseTerm.ReuseWindowSeconds(seconds));
+        var window = EtcdLeaseTerm.ReuseWindowSeconds(seconds);
+
+        Assert.Equal(expected, window);
     }
 
     #endregion

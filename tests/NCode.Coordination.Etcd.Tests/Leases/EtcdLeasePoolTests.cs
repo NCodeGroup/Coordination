@@ -7,11 +7,19 @@ namespace NCode.Coordination.Etcd.Leases.Tests;
 
 public sealed class EtcdLeasePoolTests
 {
-    private static FakeTimeProvider CreateTime() =>
-        new(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero));
+    private static FakeTimeProvider CreateTime()
+    {
+        var start = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private static EtcdGrantedLease Grant(FakeTimeProvider time, long id, long seconds) =>
-        new(id, seconds, time.GetTimestamp());
+        return new FakeTimeProvider(start);
+    }
+
+    private static EtcdGrantedLease Grant(FakeTimeProvider time, long id, long seconds)
+    {
+        var timestamp = time.GetTimestamp();
+
+        return new EtcdGrantedLease(id, seconds, timestamp);
+    }
 
     #region TryFind Tests
 
@@ -22,8 +30,9 @@ public sealed class EtcdLeasePoolTests
         var pool = new EtcdLeasePool(time);
         var granted = Grant(time, 1, 18);
         pool.Add(granted);
+        var elapsed = TimeSpan.FromSeconds(1);
 
-        time.Advance(TimeSpan.FromSeconds(1));
+        time.Advance(elapsed);
         var found = pool.TryFind(16, out var lease);
 
         Assert.True(found);
@@ -35,9 +44,11 @@ public sealed class EtcdLeasePoolTests
     {
         var time = CreateTime();
         var pool = new EtcdLeasePool(time);
-        pool.Add(Grant(time, 1, 18));
+        var granted = Grant(time, 1, 18);
+        pool.Add(granted);
+        var elapsed = TimeSpan.FromSeconds(3);
 
-        time.Advance(TimeSpan.FromSeconds(3));
+        time.Advance(elapsed);
         var found = pool.TryFind(16, out var lease);
 
         Assert.False(found);
@@ -50,9 +61,11 @@ public sealed class EtcdLeasePoolTests
     {
         var time = CreateTime();
         var pool = new EtcdLeasePool(time);
-        pool.Add(Grant(time, 1, 18));
+        var granted = Grant(time, 1, 18);
+        pool.Add(granted);
+        var elapsed = TimeSpan.FromSeconds(18);
 
-        time.Advance(TimeSpan.FromSeconds(18));
+        time.Advance(elapsed);
         var found = pool.TryFind(16, out var lease);
 
         Assert.False(found);
@@ -65,7 +78,8 @@ public sealed class EtcdLeasePoolTests
     {
         var time = CreateTime();
         var pool = new EtcdLeasePool(time);
-        pool.Add(Grant(time, 1, 100));
+        var granted = Grant(time, 1, 100);
+        pool.Add(granted);
 
         var found = pool.TryFind(16, out var lease);
 
@@ -78,7 +92,8 @@ public sealed class EtcdLeasePoolTests
     {
         var time = CreateTime();
         var pool = new EtcdLeasePool(time);
-        pool.Add(Grant(time, 1, 2));
+        var granted = Grant(time, 1, 2);
+        pool.Add(granted);
 
         var found = pool.TryFind(2, out var lease);
 
@@ -96,7 +111,8 @@ public sealed class EtcdLeasePoolTests
         var time = CreateTime();
         var pool = new EtcdLeasePool(time);
         var kept = Grant(time, 2, 18);
-        pool.Add(Grant(time, 1, 18));
+        var dropped = Grant(time, 1, 18);
+        pool.Add(dropped);
         pool.Add(kept);
 
         pool.Drop(1);
