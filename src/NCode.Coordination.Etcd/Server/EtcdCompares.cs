@@ -1,0 +1,81 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using NCode.Coordination.Etcd.Wire;
+
+namespace NCode.Coordination.Etcd.Server;
+
+/// <summary>
+/// Builds the compares that guard the provider's transactions.
+/// </summary>
+// ADR-1048 rules 2 and 4.
+internal static class EtcdCompares
+{
+    /// <summary>
+    /// Builds the compare that holds when a key is absent: its creation revision is 0.
+    /// </summary>
+    /// <param name="key">The key's bytes.</param>
+    /// <returns>The compare.</returns>
+    public static EtcdCompare Absent(byte[] key)
+    {
+        return new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Equal,
+            Target = EtcdCompare.Targets.Create,
+            Key = key,
+        };
+    }
+
+    /// <summary>
+    /// Builds the compare that holds when a key is present: its version is above 0.
+    /// </summary>
+    /// <param name="key">The key's bytes.</param>
+    /// <returns>The compare.</returns>
+    public static EtcdCompare Present(byte[] key)
+    {
+        return new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Greater,
+            Target = EtcdCompare.Targets.Version,
+            Key = key,
+        };
+    }
+
+    /// <summary>
+    /// Builds the compare that holds when a key has not been written since a revision: its modification revision is that
+    /// revision.
+    /// </summary>
+    /// <param name="key">The key's bytes.</param>
+    /// <param name="revision">The modification revision the key was read at.</param>
+    /// <returns>The compare.</returns>
+    public static EtcdCompare Unchanged(byte[] key, long revision)
+    {
+        return new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Equal,
+            Target = EtcdCompare.Targets.Mod,
+            Key = key,
+            ModRevision = revision,
+        };
+    }
+
+    /// <summary>
+    /// Builds the compare that holds when no key of a range has been written after a revision: every modification
+    /// revision of the range is below the next one.
+    /// </summary>
+    /// <param name="key">The first key of the range, inclusive.</param>
+    /// <param name="rangeEnd">The end of the range, exclusive.</param>
+    /// <param name="revision">The revision of the read.</param>
+    /// <returns>The compare.</returns>
+    public static EtcdCompare UnchangedSince(byte[] key, byte[] rangeEnd, long revision)
+    {
+        return new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Less,
+            Target = EtcdCompare.Targets.Mod,
+            Key = key,
+            RangeEnd = rangeEnd,
+            ModRevision = revision + 1,
+        };
+    }
+}
