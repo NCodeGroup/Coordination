@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Security.Authentication;
+
 namespace NCode.Coordination.Etcd.Server.Tests;
 
 public sealed class EtcdTransportTests
@@ -14,6 +16,29 @@ public sealed class EtcdTransportTests
 
         Assert.True(transport.OwnsClient);
         Assert.Equal(Timeout.InfiniteTimeSpan, transport.Client.Timeout);
+    }
+
+    #endregion
+
+    #region CreateHandler Tests
+
+    [Fact]
+    public void CreateHandler_Always_AllowsOnlyTls12AndTls13()
+    {
+        using var handler = EtcdTransport.CreateHandler();
+
+        Assert.Equal(
+            SslProtocols.Tls12 | SslProtocols.Tls13,
+            handler.SslOptions.EnabledSslProtocols
+        );
+    }
+
+    [Fact]
+    public void CreateHandler_Always_BoundsThePooledConnectionLifetime()
+    {
+        using var handler = EtcdTransport.CreateHandler();
+
+        Assert.Equal(EtcdTransport.PooledConnectionLifetime, handler.PooledConnectionLifetime);
     }
 
     #endregion
