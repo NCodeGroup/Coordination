@@ -22,9 +22,10 @@ services.AddCoordination(coordination => coordination
 ```
 
 Requests go to one of `Endpoints` until it fails as unavailable, then to the next. The provider needs no client
-library: it builds and disposes an `HttpClient` that allows only TLS 1.2 and 1.3, or uses the host's from the
-`HttpClient` factory and never disposes it; that client's `Timeout` must be infinite. An endpoint uses `https` unless
-it is `localhost`, an address in 127.0.0.0/8 or `::1`, or the host's start fails as `unsupported`;
+library: it builds and disposes an `HttpClient` that allows only TLS 1.2 and 1.3 and follows no redirect, or uses
+the host's from the `HttpClient` factory and never disposes it; that client's `Timeout` must be infinite. An endpoint
+uses `https` unless it is `localhost`, an address in 127.0.0.0/8 or `::1`, or the host's start fails as
+`unsupported`;
 `AllowUnencryptedConnections` allows plain http. See
 [ADR-1054](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md).
 
