@@ -286,7 +286,9 @@ internal sealed class EtcdServer(
         }
 
         var staleToken = Volatile.Read(ref token);
-        await RenewTokenAsync(staleToken, cancellationToken).ConfigureAwait(false);
+
+        // The renewal keeps the new token for the requests that follow, so its result has no use here.
+        _ = await RenewTokenAsync(staleToken, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -338,7 +340,7 @@ internal sealed class EtcdServer(
         if (Credentials is not null)
         {
             sent = Volatile.Read(ref token)
-                ?? await RenewTokenAsync(null, cancellationToken).ConfigureAwait(false);
+                ?? await RenewTokenAsync(stale: null, cancellationToken).ConfigureAwait(false);
         }
 
         var post = new EtcdPost(operation.Path, body.WrittenMemory, operation.Write)
