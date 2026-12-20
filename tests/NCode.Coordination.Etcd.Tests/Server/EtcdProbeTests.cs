@@ -194,6 +194,11 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
             probe.RunAsync(TestContext.Current.CancellationToken).AsTask()
         );
 
+        // The member left reads its status alone. Once its election timeout passes without word from the paused
+        // members, it knows no leader, and the probe refuses it as unsupported; before that it still names the old
+        // leader, and the member list, a linearizable read that needs a quorum, fails as unavailable, by etcd's
+        // error or by the 3-second request timeout. Which comes first depends on etcd's timing, so either code
+        // passes.
         var isExpected =
             exception.Code == CoordinationErrorCodes.Unsupported
             || exception.Code == CoordinationErrorCodes.Unavailable;

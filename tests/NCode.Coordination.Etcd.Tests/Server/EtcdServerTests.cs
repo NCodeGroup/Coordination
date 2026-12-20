@@ -374,7 +374,26 @@ public sealed class EtcdServerTests : IDisposable
         await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Equal<string?>([null, "t1", null, "t2"], Handler.Authorizations);
+    }
+
+    [Fact]
+    public async Task RangeAsync_WithUserAndUnauthorized_StaysOnTheEndpoint()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var token1 = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        var unauthorized = Respond(HttpStatusCode.Unauthorized, """{"code":16}""");
+        var token2 = Respond(HttpStatusCode.OK, """{"token":"t2"}""");
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(token1);
+        Handler.Answers.Enqueue(unauthorized);
+        Handler.Answers.Enqueue(token2);
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(First, next);
     }
 
