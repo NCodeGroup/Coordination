@@ -39,6 +39,11 @@ public static class EtcdCoordinationBuilderExtensions
     private const int MinMaxBytes = 1_024;
 
     /// <summary>
+    /// The greatest value of <see cref="EtcdProviderOptions.MaxConflictAttempts"/>.
+    /// </summary>
+    private const int MaxConflictAttempts = 100;
+
+    /// <summary>
     /// Gets the least value of <see cref="EtcdProviderOptions.RequestTimeout"/>, which is included.
     /// </summary>
     private static TimeSpan MinRequestTimeout { get; } = TimeSpan.FromMilliseconds(1);
@@ -76,6 +81,15 @@ public static class EtcdCoordinationBuilderExtensions
             $"EtcdProviderOptions.MaxResponseBytes is at least {MinMaxBytes:N0}."
         );
 
+    /// <summary>
+    /// Gets the message that refuses a number of conflict attempts outside its range.
+    /// </summary>
+    internal static string MaxConflictAttemptsMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"EtcdProviderOptions.MaxConflictAttempts is 1 to {MaxConflictAttempts}."
+        );
+
     extension(ICoordinationBuilder builder)
     {
         /// <summary>
@@ -90,7 +104,8 @@ public static class EtcdCoordinationBuilderExtensions
         /// <exception cref="ArgumentException">No endpoint is set, an endpoint is not valid, only one of the user name
         /// and the password is set, or the key prefix is not valid.</exception>
         /// <exception cref="ArgumentOutOfRangeException">The request timeout is less than one millisecond or one hour
-        /// or more, or the request or answer size limit is less than 1,024.</exception>
+        /// or more, the request or answer size limit is less than 1,024, or the number of conflict attempts is not 1
+        /// to 100.</exception>
         public ICoordinationBuilder AddEtcdProvider(Action<EtcdProviderOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(builder);
@@ -125,6 +140,10 @@ public static class EtcdCoordinationBuilderExtensions
                 MaxResponseBytes = CheckMaxBytes(
                     options.MaxResponseBytes,
                     MaxResponseBytesMessage,
+                    nameof(configure)
+                ),
+                MaxConflictAttempts = CheckConflictAttempts(
+                    options.MaxConflictAttempts,
                     nameof(configure)
                 ),
                 AllowUnencryptedConnections = options.AllowUnencryptedConnections,
@@ -212,6 +231,23 @@ public static class EtcdCoordinationBuilderExtensions
         if (value < MinRequestTimeout || value >= MaxRequestTimeout)
         {
             throw new ArgumentOutOfRangeException(paramName, value, RequestTimeoutMessage);
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Checks that the number of conflict attempts is 1 to 100.
+    /// </summary>
+    /// <param name="value">The number of attempts.</param>
+    /// <param name="paramName">The name of the argument to report.</param>
+    /// <returns>The number of attempts.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The number is out of range.</exception>
+    private static int CheckConflictAttempts(int value, string paramName)
+    {
+        if (value < 1 || value > MaxConflictAttempts)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, MaxConflictAttemptsMessage);
         }
 
         return value;
