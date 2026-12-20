@@ -98,6 +98,11 @@ internal sealed partial class EtcdKeys
     private const int MaxEscapedLength = 64;
 
     /// <summary>
+    /// The most UTF-8 bytes of a text segment: 3 for each of its UTF-16 characters.
+    /// </summary>
+    private const int MaxTextBytes = KeySegment.MaxTextLength * 3;
+
+    /// <summary>
     /// Gets the pattern of a valid key prefix: 1 to 128 characters that end in "/".
     /// </summary>
     [GeneratedRegex(@"^[A-Za-z0-9._/-]{0,127}/\z")]
@@ -285,8 +290,10 @@ internal sealed partial class EtcdKeys
     /// <returns>"t" and the escaped text, or "h" and the digest when the escaped text is too long.</returns>
     private static string EncodeText(string text)
     {
-        var bytes = Encoding.UTF8.GetBytes(text);
-        var builder = new StringBuilder("t", bytes.Length + 1);
+        Span<byte> buffer = stackalloc byte[MaxTextBytes];
+        var length = Encoding.UTF8.GetBytes(text, buffer);
+        var bytes = buffer[..length];
+        var builder = new StringBuilder("t", length + 1);
 
         foreach (var value in bytes)
         {
@@ -309,7 +316,8 @@ internal sealed partial class EtcdKeys
             return builder.ToString();
         }
 
-        var hash = SHA256.HashData(bytes);
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(bytes, hash);
         var digest = Base64Url.EncodeToString(hash);
 
         return "h" + digest;
