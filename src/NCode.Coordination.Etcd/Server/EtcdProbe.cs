@@ -28,7 +28,7 @@ internal sealed class EtcdProbe(
     /// The message that refuses a host's client that has a timeout.
     /// </summary>
     public const string ClientTimeoutMessage =
-        "The host's HttpClient for the etcd provider must have an infinite Timeout, since the provider's watch streams stay open: set HttpClient.Timeout to Timeout.InfiniteTimeSpan.";
+        "The host's HttpClient for the etcd provider must have an infinite Timeout, since the provider sets how long each of its requests may take: set HttpClient.Timeout to Timeout.InfiniteTimeSpan.";
 
     /// <summary>
     /// The message that refuses a first request that etcd answered as it does when it requires a user.

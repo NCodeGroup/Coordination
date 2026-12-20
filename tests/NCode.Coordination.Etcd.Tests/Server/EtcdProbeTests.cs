@@ -411,6 +411,19 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
     #endregion
 
+    #region ClientTimeoutMessage Property Tests
+
+    [Fact]
+    public void ClientTimeoutMessage_Always_SaysWhyTheTimeoutMustBeInfinite()
+    {
+        Assert.Equal(
+            "The host's HttpClient for the etcd provider must have an infinite Timeout, since the provider sets how long each of its requests may take: set HttpClient.Timeout to Timeout.InfiniteTimeSpan.",
+            EtcdProbe.ClientTimeoutMessage
+        );
+    }
+
+    #endregion
+
     private sealed class AnsweringHandler(params IEnumerable<string> answers) : HttpMessageHandler
     {
         private static UTF8Encoding StrictUtf8 { get; } = new(false, true);

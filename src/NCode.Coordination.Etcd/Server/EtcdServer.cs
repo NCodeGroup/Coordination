@@ -68,7 +68,8 @@ internal sealed class EtcdServer(
     public bool HasUser => Credentials is not null;
 
     /// <summary>
-    /// Gets a value indicating whether the client that sends the requests has a timeout, which ends a watch stream.
+    /// Gets a value indicating whether the client that sends the requests has a timeout of its own, which would end a
+    /// request apart from the time that the seam gives it.
     /// </summary>
     public bool ClientHasTimeout => Transport.Client.Timeout != Timeout.InfiniteTimeSpan;
 
