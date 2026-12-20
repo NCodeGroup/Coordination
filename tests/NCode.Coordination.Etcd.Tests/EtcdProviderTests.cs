@@ -46,10 +46,9 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         using var provider = CreateProvider([closedEndpoint]);
 
         var primitives = provider.Declaration.Primitives;
-        var distinctPrimitives = primitives.Select(support => support.Primitive).Distinct().Count();
+        var declared = primitives.Select(support => support.Primitive);
 
-        Assert.Equal(14, primitives.Length);
-        Assert.Equal(14, distinctPrimitives);
+        Assert.Equal<Primitive>(Primitives.All, declared);
         Assert.All(primitives, support =>
         {
             Assert.False(support.IsSupported);

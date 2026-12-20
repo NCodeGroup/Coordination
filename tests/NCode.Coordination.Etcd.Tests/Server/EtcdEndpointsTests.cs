@@ -118,7 +118,7 @@ public sealed class EtcdEndpointsTests
     [Fact]
     public void IsAllowed_TwoHttpsEndpoints_ReturnsTrue()
     {
-        var endpoints = new[] { new Uri("https://etcd-0:2379/"), new Uri("https://etcd-1:2379/") };
+        Uri[] endpoints = [new Uri("https://etcd-0:2379/"), new Uri("https://etcd-1:2379/")];
 
         var isAllowed = EtcdEndpoints.IsAllowed(endpoints, false);
 
@@ -128,7 +128,7 @@ public sealed class EtcdEndpointsTests
     [Fact]
     public void IsAllowed_LoopbackHttp_ReturnsTrue()
     {
-        var endpoints = new[] { new Uri("http://127.0.0.1:2379/") };
+        Uri[] endpoints = [new Uri("http://127.0.0.1:2379/")];
 
         var isAllowed = EtcdEndpoints.IsAllowed(endpoints, false);
 
@@ -138,7 +138,7 @@ public sealed class EtcdEndpointsTests
     [Fact]
     public void IsAllowed_RemoteHttpWhenAllowed_ReturnsTrue()
     {
-        var endpoints = new[] { new Uri("http://etcd-0:2379/") };
+        Uri[] endpoints = [new Uri("http://etcd-0:2379/")];
 
         var isAllowed = EtcdEndpoints.IsAllowed(endpoints, true);
 
@@ -148,7 +148,7 @@ public sealed class EtcdEndpointsTests
     [Fact]
     public void IsAllowed_HttpsBesideRemoteHttp_ReturnsFalse()
     {
-        var endpoints = new[] { new Uri("https://etcd-0:2379/"), new Uri("http://etcd-1:2379/") };
+        Uri[] endpoints = [new Uri("https://etcd-0:2379/"), new Uri("http://etcd-1:2379/")];
 
         var isAllowed = EtcdEndpoints.IsAllowed(endpoints, false);
 
