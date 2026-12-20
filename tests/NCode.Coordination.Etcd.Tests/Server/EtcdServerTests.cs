@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Net;
+using System.Reflection;
 using System.Text.Json;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
@@ -49,6 +50,23 @@ public sealed class EtcdServerTests : IDisposable
 
     private static Func<CancellationToken, Task<HttpResponseMessage>> Fault(Exception exception) =>
         _ => Task.FromException<HttpResponseMessage>(exception);
+
+    /// <summary>
+    /// Reads the bytes that a content holds, which stay in the memory it sends after the content is disposed, though
+    /// every stream over it is closed.
+    /// </summary>
+    private static byte[] BytesOf(HttpContent content)
+    {
+        var sent = Assert.IsType<ReadOnlyMemoryContent>(content);
+        var field = typeof(ReadOnlyMemoryContent).GetField(
+            "_content",
+            BindingFlags.Instance | BindingFlags.NonPublic
+        );
+        Assert.NotNull(field);
+        var boxed = field.GetValue(sent);
+        var memory = Assert.IsType<ReadOnlyMemory<byte>>(boxed);
+        return memory.ToArray();
+    }
 
     private EtcdServer CreateServer(
         EtcdSettings? settings = null,
@@ -741,6 +759,47 @@ public sealed class EtcdServerTests : IDisposable
         Assert.Equal(expected, uri);
     }
 
+    [Fact]
+    public async Task AuthenticateAsync_AfterTheRequestIsSent_ZeroesTheBodyItSent()
+    {
+        var credentials = new EtcdCredentials("u", "secret-password");
+        var server = CreateServer(credentials: credentials);
+        var token = Respond(HttpStatusCode.OK, """{"token":"t1"}""");
+        Handler.Answers.Enqueue(token);
+
+        await server.AuthenticateAsync(TestContext.Current.CancellationToken);
+
+        var body = Assert.Single(Handler.Bodies);
+        Assert.Contains("secret-password", body);
+        var content = Assert.Single(Handler.Contents);
+        var remains = BytesOf(content);
+        Assert.NotEmpty(remains);
+        Assert.All(remains, x => Assert.Equal(0, x));
+    }
+
+    [Fact]
+    public async Task AuthenticateAsync_WhenEtcdRefusesTheUser_ZeroesTheBodyItSent()
+    {
+        var credentials = new EtcdCredentials("u", "secret-password");
+        var server = CreateServer(credentials: credentials);
+        var badRequest = Respond(
+            HttpStatusCode.BadRequest,
+            """{"code":3,"message":"invalid auth"}"""
+        );
+        Handler.Answers.Enqueue(badRequest);
+
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        var body = Assert.Single(Handler.Bodies);
+        Assert.Contains("secret-password", body);
+        var content = Assert.Single(Handler.Contents);
+        var remains = BytesOf(content);
+        Assert.NotEmpty(remains);
+        Assert.All(remains, x => Assert.Equal(0, x));
+    }
+
     #endregion
 
     #region LeaseKeepAliveAsync Tests
@@ -770,6 +829,8 @@ public sealed class EtcdServerTests : IDisposable
 
         public List<string> Bodies { get; } = [];
 
+        public List<HttpContent> Contents { get; } = [];
+
         public List<string?> ContentTypes { get; } = [];
 
         public List<string?> Authorizations { get; } = [];
@@ -782,6 +843,11 @@ public sealed class EtcdServerTests : IDisposable
             var uri = request.RequestUri
                 ?? throw new InvalidOperationException("The request has no URI.");
             Uris.Add(uri);
+            if (request.Content is { } sent)
+            {
+                Contents.Add(sent);
+            }
+
             var body = request.Content is { } content
                 ? await content.ReadAsStringAsync(cancellationToken)
                 : string.Empty;
