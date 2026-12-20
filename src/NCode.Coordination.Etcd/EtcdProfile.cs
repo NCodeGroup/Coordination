@@ -13,7 +13,7 @@ namespace NCode.Coordination;
 /// </summary>
 /// <remarks>
 /// Two profiles are equal when all their values are equal. A name is lowercase letters and digits, with a single '.'
-/// or '-' between them, and at most 128 characters. Every profile declares <c>durability.durable</c>.
+/// or '-' between them, and at most 128 characters. The provider's declaration names the profile.
 /// </remarks>
 public sealed partial record EtcdProfile
 {

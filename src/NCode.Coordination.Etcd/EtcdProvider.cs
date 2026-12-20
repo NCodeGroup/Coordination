@@ -99,7 +99,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <summary>
     /// Returns what the provider declares for every primitive: nothing is built yet, so each is unsupported.
     /// </summary>
-    /// <returns>The 14 primitives, each unsupported with <see cref="NotBuiltReason"/>.</returns>
+    /// <returns>Each of <see cref="Primitives.All"/>, unsupported with <see cref="NotBuiltReason"/>.</returns>
     internal static ImmutableArray<PrimitiveSupport> Declare() =>
         [
             .. Primitives.All.Select(primitive =>

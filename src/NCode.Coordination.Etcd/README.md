@@ -36,10 +36,11 @@ by default, fails as `limit-exceeded`, its outcome unknown for a write.
 
 ## Profiles
 
-`Profile` is `EtcdProfiles.Cluster` by default. Both profiles declare `durability.durable`.
+`Profile` is `EtcdProfiles.Cluster` by default. The provider's declaration names the profile; each primitive, once its
+story builds it, declares the profile's consistency and `durability.durable`.
 
-- **Cluster** (`etcd-cluster`) declares `consistency.linearizable-across-failover`, for three or more voting members.
-- **SingleMember** (`etcd-single-member`) declares `consistency.linearizable-until-failover`, for one member.
+- **Cluster** (`etcd-cluster`): `consistency.linearizable-across-failover`, for three or more voting members.
+- **SingleMember** (`etcd-single-member`): `consistency.linearizable-until-failover`, for one member.
 
 When the host starts, the provider fails the start on a release below 3.5, a member with errors or no leader, fewer
 voting members than the profile needs, refused credentials, or a server where it can't write under its prefix or
