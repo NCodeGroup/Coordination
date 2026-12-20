@@ -150,7 +150,8 @@ internal sealed partial class EtcdKeys
     {
         ArgumentNullException.ThrowIfNull(keyspace);
 
-        return Encoding.UTF8.GetBytes(KeyspaceName(keyspace));
+        var name = KeyspaceName(keyspace);
+        return Encoding.UTF8.GetBytes(name);
     }
 
     /// <summary>
@@ -166,7 +167,8 @@ internal sealed partial class EtcdKeys
         ArgumentNullException.ThrowIfNull(keyspace);
         ValidateTag(tag);
 
-        return Encoding.UTF8.GetBytes(KeyspaceName(keyspace) + tag + "/");
+        var name = KeyspaceName(keyspace);
+        return Encoding.UTF8.GetBytes(name + tag + "/");
     }
 
     /// <summary>
@@ -182,14 +184,17 @@ internal sealed partial class EtcdKeys
         ArgumentNullException.ThrowIfNull(key);
         ValidateTag(tag);
 
-        var builder = new StringBuilder(KeyspaceName(key.Keyspace)).Append(tag).Append('/');
+        var name = KeyspaceName(key.Keyspace);
+        var builder = new StringBuilder(name).Append(tag).Append('/');
 
         foreach (var segment in key.Segments)
         {
-            builder.Append(EncodeSegment(segment)).Append('/');
+            var encoded = EncodeSegment(segment);
+            builder.Append(encoded).Append('/');
         }
 
-        return Encoding.UTF8.GetBytes(builder.ToString());
+        var text = builder.ToString();
+        return Encoding.UTF8.GetBytes(text);
     }
 
     /// <summary>
@@ -293,7 +298,8 @@ internal sealed partial class EtcdKeys
             }
             else
             {
-                builder.Append('~').Append(value.ToString("X2", CultureInfo.InvariantCulture));
+                var hex = value.ToString("X2", CultureInfo.InvariantCulture);
+                builder.Append('~').Append(hex);
             }
         }
 
@@ -303,7 +309,8 @@ internal sealed partial class EtcdKeys
             return builder.ToString();
         }
 
-        var digest = Base64Url.EncodeToString(SHA256.HashData(bytes));
+        var hash = SHA256.HashData(bytes);
+        var digest = Base64Url.EncodeToString(hash);
 
         return "h" + digest;
     }
@@ -328,7 +335,8 @@ internal sealed partial class EtcdKeys
 
         foreach (var segment in keyspace.Segments)
         {
-            builder.Append(EncodeSegment(segment)).Append('/');
+            var encoded = EncodeSegment(segment);
+            builder.Append(encoded).Append('/');
         }
 
         return builder.ToString();

@@ -54,7 +54,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Server = new EtcdServer(transport, settings, credentials);
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
-        Declaration = new ProviderDeclaration(Name, Declare()) { Profile = profile.Name };
+        var declared = Declare();
+        Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
     }
 
     /// <summary>

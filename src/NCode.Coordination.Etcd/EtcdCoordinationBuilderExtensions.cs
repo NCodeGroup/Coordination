@@ -106,9 +106,17 @@ public static class EtcdCoordinationBuilderExtensions
 
             return builder.AddProvider(services =>
             {
-                var transport = httpClientFactory is null
-                    ? EtcdTransport.Create()
-                    : EtcdTransport.FromHostClient(httpClientFactory(services));
+                EtcdTransport transport;
+                if (httpClientFactory is null)
+                {
+                    transport = EtcdTransport.Create();
+                }
+                else
+                {
+                    var hostClient = httpClientFactory(services);
+                    transport = EtcdTransport.FromHostClient(hostClient);
+                }
+
                 var time =
                     services.GetService(typeof(TimeProvider)) as TimeProvider
                     ?? TimeProvider.System;

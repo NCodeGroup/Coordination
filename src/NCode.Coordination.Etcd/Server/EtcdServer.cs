@@ -87,12 +87,13 @@ internal class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var requestBytes = EtcdRequestSize.Of(request);
         return SendAsync(
             "v3/kv/range",
             request,
             EtcdJsonContext.Default.EtcdRangeRequest,
             EtcdJsonContext.Default.EtcdRangeResponse,
-            EtcdRequestSize.Of(request),
+            requestBytes,
             write: false,
             cancellationToken
         );
@@ -114,12 +115,13 @@ internal class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var requestBytes = EtcdRequestSize.Of(request);
         return SendAsync(
             "v3/kv/put",
             request,
             EtcdJsonContext.Default.EtcdPutRequest,
             EtcdJsonContext.Default.EtcdPutResponse,
-            EtcdRequestSize.Of(request),
+            requestBytes,
             write: true,
             cancellationToken
         );
@@ -141,12 +143,13 @@ internal class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var requestBytes = EtcdRequestSize.Of(request);
         return SendAsync(
             "v3/kv/deleterange",
             request,
             EtcdJsonContext.Default.EtcdDeleteRangeRequest,
             EtcdJsonContext.Default.EtcdDeleteRangeResponse,
-            EtcdRequestSize.Of(request),
+            requestBytes,
             write: true,
             cancellationToken
         );
@@ -168,12 +171,13 @@ internal class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var requestBytes = EtcdRequestSize.Of(request);
         return SendAsync(
             "v3/kv/txn",
             request,
             EtcdJsonContext.Default.EtcdTxnRequest,
             EtcdJsonContext.Default.EtcdTxnResponse,
-            EtcdRequestSize.Of(request),
+            requestBytes,
             write: true,
             cancellationToken
         );
@@ -192,9 +196,10 @@ internal class EtcdServer(
         CancellationToken cancellationToken
     )
     {
+        var lease = new EtcdLeaseRequest { Ttl = seconds };
         return SendAsync(
             "v3/lease/grant",
-            new EtcdLeaseRequest { Ttl = seconds },
+            lease,
             EtcdJsonContext.Default.EtcdLeaseRequest,
             EtcdJsonContext.Default.EtcdLeaseResponse,
             0,
@@ -216,9 +221,10 @@ internal class EtcdServer(
         CancellationToken cancellationToken
     )
     {
+        var lease = new EtcdLeaseRequest { Id = id };
         return SendAsync(
             "v3/lease/revoke",
-            new EtcdLeaseRequest { Id = id },
+            lease,
             EtcdJsonContext.Default.EtcdLeaseRequest,
             EtcdJsonContext.Default.EtcdLeaseResponse,
             0,
@@ -240,9 +246,10 @@ internal class EtcdServer(
         CancellationToken cancellationToken
     )
     {
+        var lease = new EtcdLeaseRequest { Id = id };
         var response = await SendAsync(
                 "v3/lease/keepalive",
-                new EtcdLeaseRequest { Id = id },
+                lease,
                 EtcdJsonContext.Default.EtcdLeaseRequest,
                 EtcdJsonContext.Default.EtcdLeaseKeepAliveResponse,
                 0,
@@ -251,11 +258,13 @@ internal class EtcdServer(
             )
             .ConfigureAwait(false);
 
-        return response.Result
-            ?? throw EtcdFailures.Lost(
-                new JsonException("The etcd server answered the keep-alive with no result."),
-                true
-            );
+        if (response.Result is { } result)
+        {
+            return result;
+        }
+
+        var noResult = new JsonException("The etcd server answered the keep-alive with no result.");
+        throw EtcdFailures.Lost(noResult, true);
     }
 
     /// <summary>
@@ -271,9 +280,10 @@ internal class EtcdServer(
         CancellationToken cancellationToken
     )
     {
+        var lease = new EtcdLeaseRequest { Id = id };
         return SendAsync(
             "v3/lease/timetolive",
-            new EtcdLeaseRequest { Id = id },
+            lease,
             EtcdJsonContext.Default.EtcdLeaseRequest,
             EtcdJsonContext.Default.EtcdLeaseResponse,
             0,
@@ -291,9 +301,10 @@ internal class EtcdServer(
     /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
     public ValueTask<EtcdStatusResponse> StatusAsync(CancellationToken cancellationToken)
     {
+        var status = new EtcdStatusRequest();
         return SendAsync(
             "v3/maintenance/status",
-            new EtcdStatusRequest(),
+            status,
             EtcdJsonContext.Default.EtcdStatusRequest,
             EtcdJsonContext.Default.EtcdStatusResponse,
             0,
@@ -311,9 +322,10 @@ internal class EtcdServer(
     /// <exception cref="EtcdLeaseNotFoundException">Etcd answered 404.</exception>
     public ValueTask<EtcdMemberListResponse> MemberListAsync(CancellationToken cancellationToken)
     {
+        var members = new EtcdMemberListRequest { Linearizable = true };
         return SendAsync(
             "v3/cluster/member/list",
-            new EtcdMemberListRequest { Linearizable = true },
+            members,
             EtcdJsonContext.Default.EtcdMemberListRequest,
             EtcdJsonContext.Default.EtcdMemberListResponse,
             0,
@@ -337,7 +349,8 @@ internal class EtcdServer(
             return;
         }
 
-        await RenewTokenAsync(Volatile.Read(ref token), cancellationToken).ConfigureAwait(false);
+        var staleToken = Volatile.Read(ref token);
+        await RenewTokenAsync(staleToken, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -368,14 +381,16 @@ internal class EtcdServer(
 
         if (requestBytes > Settings.MaxRequestBytes)
         {
+            var carried = requestBytes.ToString(CultureInfo.InvariantCulture);
+            var allowed = Settings.MaxRequestBytes.ToString(CultureInfo.InvariantCulture);
             throw new CoordinationException(
                 CoordinationErrorCodes.LimitExceeded,
                 false,
                 EtcdFailures.FailedPrefix
                     + "the request carries "
-                    + requestBytes.ToString(CultureInfo.InvariantCulture)
+                    + carried
                     + " bytes of keys and values, more than the "
-                    + Settings.MaxRequestBytes.ToString(CultureInfo.InvariantCulture)
+                    + allowed
                     + " that MaxRequestBytes allows."
             );
         }
@@ -429,13 +444,8 @@ internal class EtcdServer(
         using var content = new ByteArrayContent(body);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
 
-        using var message = new HttpRequestMessage(
-            HttpMethod.Post,
-            new Uri(Settings.Endpoints[index], path)
-        )
-        {
-            Content = content,
-        };
+        var uri = new Uri(Settings.Endpoints[index], path);
+        using var message = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
         if (authorization is not null)
         {
             message.Headers.TryAddWithoutValidation("Authorization", authorization);
@@ -560,12 +570,13 @@ internal class EtcdServer(
                 "The provider has no etcd user to authenticate."
             );
 
+        var authenticate = new EtcdAuthenticateRequest
+        {
+            Name = credentials.UserName,
+            Password = credentials.Password,
+        };
         var body = JsonSerializer.SerializeToUtf8Bytes(
-            new EtcdAuthenticateRequest
-            {
-                Name = credentials.UserName,
-                Password = credentials.Password,
-            },
+            authenticate,
             EtcdJsonContext.Default.EtcdAuthenticateRequest
         );
 
@@ -585,16 +596,19 @@ internal class EtcdServer(
                 or HttpStatusCode.Forbidden
         )
         {
+            var refusal = ReadError(answer);
+            var description = EtcdFailures.Describe(status, refusal);
             throw new CoordinationException(
                 CoordinationErrorCodes.AccessDenied,
                 false,
-                AuthenticationRefusedPrefix + EtcdFailures.Describe(status, ReadError(answer))
+                AuthenticationRefusedPrefix + description
             );
         }
 
         if (status != HttpStatusCode.OK)
         {
-            throw EtcdFailures.FromStatus(status, ReadError(answer), false);
+            var error = ReadError(answer);
+            throw EtcdFailures.FromStatus(status, error, false);
         }
 
         var response = Deserialize(
@@ -602,12 +616,15 @@ internal class EtcdServer(
             EtcdJsonContext.Default.EtcdAuthenticateResponse,
             write: false
         );
-        return string.IsNullOrEmpty(response.Token)
-            ? throw EtcdFailures.Lost(
-                new JsonException("The etcd server answered the authentication with no token."),
-                false
-            )
-            : response.Token;
+        if (string.IsNullOrEmpty(response.Token))
+        {
+            var noToken = new JsonException(
+                "The etcd server answered the authentication with no token."
+            );
+            throw EtcdFailures.Lost(noToken, false);
+        }
+
+        return response.Token;
     }
 
     /// <summary>
@@ -635,11 +652,13 @@ internal class EtcdServer(
             throw EtcdFailures.Lost(exception, write);
         }
 
-        return response
-            ?? throw EtcdFailures.Lost(
-                new JsonException("The etcd server answered 200 with no message."),
-                write
-            );
+        if (response is not null)
+        {
+            return response;
+        }
+
+        var noMessage = new JsonException("The etcd server answered 200 with no message.");
+        throw EtcdFailures.Lost(noMessage, write);
     }
 
     /// <summary>
@@ -653,9 +672,13 @@ internal class EtcdServer(
     {
         var error = ReadError(answer);
 
-        return status == HttpStatusCode.NotFound
-            ? new EtcdLeaseNotFoundException(EtcdFailures.Describe(status, error))
-            : EtcdFailures.FromStatus(status, error, write);
+        if (status == HttpStatusCode.NotFound)
+        {
+            var description = EtcdFailures.Describe(status, error);
+            return new EtcdLeaseNotFoundException(description);
+        }
+
+        return EtcdFailures.FromStatus(status, error, write);
     }
 
     /// <summary>

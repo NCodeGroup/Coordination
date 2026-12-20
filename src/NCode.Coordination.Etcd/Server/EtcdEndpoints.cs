@@ -47,7 +47,8 @@ internal static class EtcdEndpoints
             throw new ArgumentException(EndpointMessage, paramName);
         }
 
-        return new Uri(endpoint.GetLeftPart(UriPartial.Authority) + "/");
+        var authority = endpoint.GetLeftPart(UriPartial.Authority);
+        return new Uri(authority + "/");
     }
 
     /// <summary>
