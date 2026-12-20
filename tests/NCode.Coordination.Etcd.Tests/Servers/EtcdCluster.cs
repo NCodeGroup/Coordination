@@ -155,6 +155,11 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     }
 
     /// <summary>
+    /// Gets the network that the members share.
+    /// </summary>
+    private INetwork Network { get; } = network;
+
+    /// <summary>
     /// Gets the started members.
     /// </summary>
     public ImmutableArray<IContainer> Members { get; } = members;
@@ -177,8 +182,8 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// <param name="index">The index of the member.</param>
     /// <param name="cancellationToken">The token that cancels the pause.</param>
     /// <returns>A task that completes when the member is paused.</returns>
-    public Task PauseAsync(int index, CancellationToken cancellationToken) =>
-        Members[index].PauseAsync(cancellationToken);
+    public async ValueTask PauseAsync(int index, CancellationToken cancellationToken) =>
+        await Members[index].PauseAsync(cancellationToken);
 
     /// <summary>
     /// Resumes a member that <see cref="PauseAsync"/> paused.
@@ -186,13 +191,13 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// <param name="index">The index of the member.</param>
     /// <param name="cancellationToken">The token that cancels the resume.</param>
     /// <returns>A task that completes when the member runs again.</returns>
-    public Task UnpauseAsync(int index, CancellationToken cancellationToken) =>
-        Members[index].UnpauseAsync(cancellationToken);
+    public async ValueTask UnpauseAsync(int index, CancellationToken cancellationToken) =>
+        await Members[index].UnpauseAsync(cancellationToken);
 
     /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
-        IAsyncDisposable[] owned = [.. Members, network];
+        IAsyncDisposable[] owned = [.. Members, Network];
         return EtcdDisposal.DisposeEachAsync(owned, null);
     }
 

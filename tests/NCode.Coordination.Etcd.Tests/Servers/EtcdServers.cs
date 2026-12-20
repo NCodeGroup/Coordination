@@ -93,26 +93,20 @@ public sealed class EtcdServers : IAsyncLifetime
 
         var image37 = EtcdImages.Of(EtcdImages.Release37);
         var image35 = EtcdImages.Of(EtcdImages.Release35);
-        var single37 = EtcdCluster
-            .StartAuthenticatedAsync(image37, 1, CancellationToken.None)
-            .AsTask();
-        var cluster37 = EtcdCluster
-            .StartAsync(image37, ClusterMemberCount, CancellationToken.None)
-            .AsTask();
-        var single35 = EtcdCluster
-            .StartAuthenticatedAsync(image35, 1, CancellationToken.None)
-            .AsTask();
-        var cluster35 = EtcdCluster
-            .StartAsync(image35, ClusterMemberCount, CancellationToken.None)
-            .AsTask();
-        var starts = new[]
-        {
-            AssignAsync(single37, cluster => Single37 = cluster),
-            AssignAsync(cluster37, cluster => Cluster37 = cluster),
-            AssignAsync(single35, cluster => Single35 = cluster),
-            AssignAsync(cluster35, cluster => Cluster35 = cluster),
-        };
+        var single37 = EtcdCluster.StartAuthenticatedAsync(image37, 1, CancellationToken.None);
+        var cluster37 = EtcdCluster.StartAsync(image37, ClusterMemberCount, CancellationToken.None);
+        var single35 = EtcdCluster.StartAuthenticatedAsync(image35, 1, CancellationToken.None);
+        var cluster35 = EtcdCluster.StartAsync(image35, ClusterMemberCount, CancellationToken.None);
+        Task[] starts =
+        [
+            AssignAsync(single37, cluster => Single37 = cluster).AsTask(),
+            AssignAsync(cluster37, cluster => Cluster37 = cluster).AsTask(),
+            AssignAsync(single35, cluster => Single35 = cluster).AsTask(),
+            AssignAsync(cluster35, cluster => Cluster35 = cluster).AsTask(),
+        ];
 
+        // Task.WhenAll completes only once every start has, failed or not, so each cluster that started is kept
+        // before a failed start disposes the kept ones.
         try
         {
             await Task.WhenAll(starts);
@@ -130,7 +124,10 @@ public sealed class EtcdServers : IAsyncLifetime
     /// <param name="start">The start of the cluster.</param>
     /// <param name="assign">Keeps the started cluster.</param>
     /// <returns>A task that completes when the cluster is kept.</returns>
-    private static async Task AssignAsync(Task<EtcdCluster> start, Action<EtcdCluster> assign)
+    private static async ValueTask AssignAsync(
+        ValueTask<EtcdCluster> start,
+        Action<EtcdCluster> assign
+    )
     {
         var cluster = await start;
         assign(cluster);
