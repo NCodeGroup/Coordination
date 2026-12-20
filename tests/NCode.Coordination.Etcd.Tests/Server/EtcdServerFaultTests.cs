@@ -24,7 +24,7 @@ public sealed class EtcdServerFaultTests
         return new EtcdServer(transport, settings, null);
     }
 
-    private static async Task<byte[]> WriteAndPauseFollowersAsync(
+    private static async ValueTask<byte[]> WriteAndPauseFollowersAsync(
         EtcdCluster cluster,
         EtcdServer server,
         CancellationToken cancellationToken

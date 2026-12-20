@@ -179,7 +179,8 @@ public sealed class EtcdSecretBufferTests
         buffer.Dispose();
 
         var bytes = written.ToArray();
-        Assert.Equal(new byte[6], bytes);
+        var zeroed = new byte[6];
+        Assert.Equal(zeroed, bytes);
         Assert.Equal(0, buffer.WrittenCount);
     }
 

@@ -91,7 +91,7 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
             return id;
         };
 
-    private static async Task<bool> ExistsAsync(
+    private static async ValueTask<bool> ExistsAsync(
         EtcdServer server,
         byte[] key,
         CancellationToken cancellationToken
