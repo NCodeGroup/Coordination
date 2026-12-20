@@ -72,7 +72,9 @@ public sealed class EtcdKeysTests
     [Fact]
     public void DefaultPrefix_Always_IsValid()
     {
-        Assert.True(EtcdKeys.IsValidPrefix(EtcdKeys.DefaultPrefix));
+        var isValid = EtcdKeys.IsValidPrefix(EtcdKeys.DefaultPrefix);
+
+        Assert.True(isValid);
     }
 
     #endregion
@@ -82,13 +84,17 @@ public sealed class EtcdKeysTests
     [Fact]
     public void IsValidPrefix_Null_ReturnsFalse()
     {
-        Assert.False(EtcdKeys.IsValidPrefix(null));
+        var isValid = EtcdKeys.IsValidPrefix(null);
+
+        Assert.False(isValid);
     }
 
     [Fact]
     public void IsValidPrefix_TrailingNewline_ReturnsFalse()
     {
-        Assert.False(EtcdKeys.IsValidPrefix("p/\n"));
+        var isValid = EtcdKeys.IsValidPrefix("p/\n");
+
+        Assert.False(isValid);
     }
 
     #endregion
@@ -119,7 +125,8 @@ public sealed class EtcdKeysTests
     [Fact]
     public void EncodeSegment_Text65Characters_IsItsDigest()
     {
-        var segment = KeySegment.FromString(new string('a', 65));
+        var text = new string('a', 65);
+        var segment = KeySegment.FromString(text);
 
         var encoded = EtcdKeys.EncodeSegment(segment);
 
@@ -129,7 +136,8 @@ public sealed class EtcdKeysTests
     [Fact]
     public void EncodeSegment_EscapedTextOver64Characters_IsItsDigest()
     {
-        var segment = KeySegment.FromString(new string('\u20ac', 8));
+        var text = new string('\u20ac', 8);
+        var segment = KeySegment.FromString(text);
 
         var encoded = EtcdKeys.EncodeSegment(segment);
 
@@ -150,7 +158,8 @@ public sealed class EtcdKeysTests
     [Fact]
     public void EncodeSegment_Uuid_IsUAndThirtyTwoHexDigits()
     {
-        var segment = KeySegment.FromGuid(Guid.Parse("0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9"));
+        var guid = Guid.Parse("0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9");
+        var segment = KeySegment.FromGuid(guid);
 
         var encoded = EtcdKeys.EncodeSegment(segment);
 
@@ -174,7 +183,9 @@ public sealed class EtcdKeysTests
 
         var name = keys.ForKeyspace(Keyspace);
 
-        Assert.Equal("p/prod/ttcell/n7/", Text(name));
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/", text);
     }
 
     #endregion
@@ -188,7 +199,9 @@ public sealed class EtcdKeysTests
 
         var name = keys.ForPrimitive(Keyspace, EtcdKeys.Records);
 
-        Assert.Equal("p/prod/ttcell/n7/_r/", Text(name));
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_r/", text);
     }
 
     [Fact]
@@ -213,7 +226,9 @@ public sealed class EtcdKeysTests
 
         var name = keys.ForKey(key, EtcdKeys.Records);
 
-        Assert.Equal("p/prod/ttcell/n7/_r/ta/n2/", Text(name));
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_r/ta/n2/", text);
     }
 
     [Fact]
@@ -230,7 +245,8 @@ public sealed class EtcdKeysTests
     [Fact]
     public void ForKey_LongestKey_IsUnder2048Bytes()
     {
-        var keys = new EtcdKeys(new string('p', 127) + "/");
+        var prefix = new string('p', 127) + "/";
+        var keys = new EtcdKeys(prefix);
         var long256 = new string('\u20ac', 256);
         var keyspaceSegments = Enumerable
             .Range(0, Keyspace.MaxSegments)
@@ -239,7 +255,8 @@ public sealed class EtcdKeysTests
             .Range(0, CoordinationKey.MaxSegments)
             .Select(_ => KeySegment.FromString(long256))
             .ToArray();
-        var keyspace = new Keyspace(new string('c', Keyspace.MaxClusterLength), keyspaceSegments);
+        var cluster = new string('c', Keyspace.MaxClusterLength);
+        var keyspace = new Keyspace(cluster, keyspaceSegments);
         var key = keyspace.CreateKey(keySegments);
 
         var name = keys.ForKey(key, EtcdKeys.Sessions);
@@ -255,13 +272,19 @@ public sealed class EtcdKeysTests
         var start = keys.ForKey(a, EtcdKeys.Records);
         var end = EtcdKeys.RangeEnd(start);
 
-        var child = keys.ForKey(Keyspace.CreateKey("a", "b"), EtcdKeys.Records);
-        var sibling = keys.ForKey(Keyspace.CreateKey("ab"), EtcdKeys.Records);
+        var childKey = Keyspace.CreateKey("a", "b");
+        var child = keys.ForKey(childKey, EtcdKeys.Records);
+        var siblingKey = Keyspace.CreateKey("ab");
+        var sibling = keys.ForKey(siblingKey, EtcdKeys.Records);
         var otherPrimitive = keys.ForKey(a, EtcdKeys.Counters);
 
-        Assert.True(InRange(start, end, child));
-        Assert.False(InRange(start, end, sibling));
-        Assert.False(InRange(start, end, otherPrimitive));
+        var childInRange = InRange(start, end, child);
+        var siblingInRange = InRange(start, end, sibling);
+        var otherPrimitiveInRange = InRange(start, end, otherPrimitive);
+
+        Assert.True(childInRange);
+        Assert.False(siblingInRange);
+        Assert.False(otherPrimitiveInRange);
     }
 
     #endregion
@@ -275,7 +298,9 @@ public sealed class EtcdKeysTests
 
         var name = keys.ForProbe("0af");
 
-        Assert.Equal("p/_probe/0af/", Text(name));
+        var text = Text(name);
+
+        Assert.Equal("p/_probe/0af/", text);
     }
 
     [Theory]

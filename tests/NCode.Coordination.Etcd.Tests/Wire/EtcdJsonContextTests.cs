@@ -27,7 +27,8 @@ public sealed class EtcdJsonContextTests
         Assert.Equal(1L, response.Count);
         Assert.False(response.More);
         var kv = Assert.Single(response.Kvs!);
-        Assert.Equal("a/"u8.ToArray(), kv.Key);
+        var expectedKey = "a/"u8.ToArray();
+        Assert.Equal(expectedKey, kv.Key);
         Assert.Equal(new byte[] { 1, 2 }, kv.Value);
         Assert.Equal(3L, kv.CreateRevision);
         Assert.Equal(4L, kv.ModRevision);
@@ -189,10 +190,9 @@ public sealed class EtcdJsonContextTests
     [Fact]
     public void Write_StatusRequest_WritesEmptyObject()
     {
-        var json = JsonSerializer.Serialize(
-            new EtcdStatusRequest(),
-            EtcdJsonContext.Default.EtcdStatusRequest
-        );
+        var request = new EtcdStatusRequest();
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdStatusRequest);
 
         Assert.Equal("{}", json);
     }

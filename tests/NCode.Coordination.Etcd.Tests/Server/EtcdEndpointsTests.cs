@@ -20,7 +20,9 @@ public sealed class EtcdEndpointsTests
     [Fact]
     public void Check_UpperCaseUri_ReturnsLowerCaseWithSlash()
     {
-        var result = EtcdEndpoints.Check(new Uri("HTTPS://Etcd:2379"), "endpoint");
+        var endpoint = new Uri("HTTPS://Etcd:2379");
+
+        var result = EtcdEndpoints.Check(endpoint, "endpoint");
 
         Assert.Equal("https://etcd:2379/", result.OriginalString);
     }
@@ -33,8 +35,10 @@ public sealed class EtcdEndpointsTests
     [InlineData("https://etcd:2379/#a")]
     public void Check_InvalidEndpoint_ThrowsWithMessageAndParameter(string text)
     {
+        var endpoint = new Uri(text);
+
         var exception = Assert.Throws<ArgumentException>(() =>
-            EtcdEndpoints.Check(new Uri(text), "endpoint")
+            EtcdEndpoints.Check(endpoint, "endpoint")
         );
 
         Assert.Equal("endpoint", exception.ParamName);
@@ -72,7 +76,11 @@ public sealed class EtcdEndpointsTests
     [InlineData("http://[::1]:2379/")]
     public void IsLocal_LocalHost_ReturnsTrue(string text)
     {
-        Assert.True(EtcdEndpoints.IsLocal(new Uri(text)));
+        var endpoint = new Uri(text);
+
+        var isLocal = EtcdEndpoints.IsLocal(endpoint);
+
+        Assert.True(isLocal);
     }
 
     [Theory]
@@ -80,7 +88,11 @@ public sealed class EtcdEndpointsTests
     [InlineData("http://10.0.0.1:2379/")]
     public void IsLocal_RemoteHost_ReturnsFalse(string text)
     {
-        Assert.False(EtcdEndpoints.IsLocal(new Uri(text)));
+        var endpoint = new Uri(text);
+
+        var isLocal = EtcdEndpoints.IsLocal(endpoint);
+
+        Assert.False(isLocal);
     }
 
     #endregion
@@ -92,7 +104,9 @@ public sealed class EtcdEndpointsTests
     {
         var endpoints = new[] { new Uri("https://etcd-0:2379/"), new Uri("https://etcd-1:2379/") };
 
-        Assert.True(EtcdEndpoints.IsAllowed(endpoints, false));
+        var isAllowed = EtcdEndpoints.IsAllowed(endpoints, false);
+
+        Assert.True(isAllowed);
     }
 
     [Fact]
@@ -100,7 +114,9 @@ public sealed class EtcdEndpointsTests
     {
         var endpoints = new[] { new Uri("http://127.0.0.1:2379/") };
 
-        Assert.True(EtcdEndpoints.IsAllowed(endpoints, false));
+        var isAllowed = EtcdEndpoints.IsAllowed(endpoints, false);
+
+        Assert.True(isAllowed);
     }
 
     [Fact]
@@ -108,7 +124,9 @@ public sealed class EtcdEndpointsTests
     {
         var endpoints = new[] { new Uri("http://etcd-0:2379/") };
 
-        Assert.True(EtcdEndpoints.IsAllowed(endpoints, true));
+        var isAllowed = EtcdEndpoints.IsAllowed(endpoints, true);
+
+        Assert.True(isAllowed);
     }
 
     [Fact]
@@ -116,7 +134,9 @@ public sealed class EtcdEndpointsTests
     {
         var endpoints = new[] { new Uri("https://etcd-0:2379/"), new Uri("http://etcd-1:2379/") };
 
-        Assert.False(EtcdEndpoints.IsAllowed(endpoints, false));
+        var isAllowed = EtcdEndpoints.IsAllowed(endpoints, false);
+
+        Assert.False(isAllowed);
     }
 
     #endregion

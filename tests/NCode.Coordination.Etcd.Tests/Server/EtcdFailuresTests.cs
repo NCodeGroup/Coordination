@@ -19,7 +19,9 @@ public sealed class EtcdFailuresTests
     {
         var exception = new HttpRequestException(error, "failed");
 
-        Assert.Equal(expected, EtcdFailures.IsNotSent(exception));
+        var isNotSent = EtcdFailures.IsNotSent(exception);
+
+        Assert.Equal(expected, isNotSent);
     }
 
     #endregion
@@ -102,7 +104,9 @@ public sealed class EtcdFailuresTests
 
         var result = EtcdFailures.FromStatus(HttpStatusCode.BadRequest, body, true);
 
-        Assert.Equal(EtcdFailures.Describe(HttpStatusCode.BadRequest, body), result.Message);
+        var expected = EtcdFailures.Describe(HttpStatusCode.BadRequest, body);
+
+        Assert.Equal(expected, result.Message);
     }
 
     #endregion
