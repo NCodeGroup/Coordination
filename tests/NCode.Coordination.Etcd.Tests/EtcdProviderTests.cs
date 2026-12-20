@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
@@ -41,15 +42,42 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     }
 
     [Fact]
-    public void Declaration_Always_DeclaresEveryPrimitiveUnsupported()
+    public void Declaration_Always_DeclaresEveryPrimitiveInOrder()
     {
         using var provider = CreateProvider([ClosedEndpoint]);
 
-        var primitives = provider.Declaration.Primitives;
-        var declared = primitives.Select(support => support.Primitive);
+        var declared = provider.Declaration.Primitives.Select(support => support.Primitive);
 
         Assert.Equal<Primitive>(Primitives.All, declared);
-        Assert.All(primitives, support =>
+    }
+
+    [Fact]
+    public void Declaration_ForRecords_DeclaresTheProfilesConsistencyDurabilityAndEtcdsClock()
+    {
+        using var provider = CreateProvider([ClosedEndpoint]);
+
+        var support = provider.Declaration.Primitives.Single(support =>
+            support.Primitive == Primitives.Record
+        );
+
+        Assert.True(support.IsSupported);
+        Assert.Equal<Guarantee>(
+            [Guarantees.LinearizableAcrossFailover, Guarantees.Durable, Guarantees.ServerClock],
+            support.Guarantees
+        );
+    }
+
+    [Fact]
+    public void Declaration_ForAnUnbuiltPrimitive_DeclaresItUnsupported()
+    {
+        using var provider = CreateProvider([ClosedEndpoint]);
+        Primitive[] built = [Primitives.Record];
+
+        var unbuilt = provider.Declaration.Primitives.Where(support =>
+            !built.Contains(support.Primitive)
+        );
+
+        Assert.All(unbuilt, support =>
         {
             Assert.False(support.IsSupported);
             Assert.Equal(EtcdProvider.NotBuiltReason, support.UnsupportedReason);
@@ -61,11 +89,21 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     #region GetPrimitiveService Tests
 
     [Fact]
-    public void GetPrimitiveService_ForAServiceType_IsNull()
+    public void GetPrimitiveService_ForRecords_ReturnsTheRecordService()
     {
         using var provider = CreateProvider([ClosedEndpoint]);
 
         var service = provider.GetPrimitiveService(typeof(IRecordService));
+
+        Assert.IsType<EtcdRecordService>(service);
+    }
+
+    [Fact]
+    public void GetPrimitiveService_ForAnUnbuiltPrimitive_IsNull()
+    {
+        using var provider = CreateProvider([ClosedEndpoint]);
+
+        var service = provider.GetPrimitiveService(typeof(ILeaseService));
 
         Assert.Null(service);
     }
