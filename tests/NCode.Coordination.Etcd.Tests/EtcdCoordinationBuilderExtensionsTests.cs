@@ -209,6 +209,47 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         );
     }
 
+    [Fact]
+    public void AddEtcdProvider_AnswerLimitBelow1024_Throws()
+    {
+        var builder = CreateBuilder();
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            builder.Object.AddEtcdProvider(options =>
+            {
+                options.Endpoints.Add(Endpoint);
+                options.MaxResponseBytes = 1_023;
+            })
+        );
+
+        Assert.Equal("configure", exception.ParamName);
+        Assert.Equal(1_023, exception.ActualValue);
+        Assert.StartsWith(
+            EtcdCoordinationBuilderExtensions.MaxResponseBytesMessage,
+            exception.Message,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AddEtcdProvider_AnswerLimitOf1024_ReachesTheProvider()
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+
+        builder.Object.AddEtcdProvider(options =>
+        {
+            options.Endpoints.Add(Endpoint);
+            options.MaxResponseBytes = 1_024;
+        });
+
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
+        Assert.Equal(1_024, provider.Server.Settings.MaxResponseBytes);
+    }
+
     [Theory]
     [InlineData(10_000L)]
     [InlineData(35_999_999_999L)]
@@ -272,6 +313,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var expectedTimeout = TimeSpan.FromSeconds(10);
         Assert.Equal(expectedTimeout, settings.RequestTimeout);
         Assert.Equal(1_572_864, settings.MaxRequestBytes);
+        Assert.Equal(16_777_216, settings.MaxResponseBytes);
         Assert.False(settings.AllowUnencryptedConnections);
     }
 
@@ -304,6 +346,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
             options.AllowUnencryptedConnections = true;
             options.RequestTimeout = requestTimeout;
             options.MaxRequestBytes = 10 << 20;
+            options.MaxResponseBytes = 20 << 20;
         });
 
         Assert.NotNull(factory);
@@ -319,6 +362,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal("tenant/", settings.KeyPrefix);
         Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(10 << 20, settings.MaxRequestBytes);
+        Assert.Equal(20 << 20, settings.MaxResponseBytes);
         Assert.True(settings.AllowUnencryptedConnections);
     }
 

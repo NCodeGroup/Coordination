@@ -69,4 +69,10 @@ public sealed class EtcdProviderOptions
     /// and 1,572,864 by default, which is etcd's own limit of 1.5 MiB.
     /// </summary>
     public int MaxRequestBytes { get; set; } = EtcdSettings.DefaultMaxRequestBytes;
+
+    /// <summary>
+    /// Gets or sets the largest answer that the provider reads, in bytes of its body; a longer one fails as
+    /// <c>limit-exceeded</c>. It is at least 1,024, and 16,777,216 by default.
+    /// </summary>
+    public int MaxResponseBytes { get; set; } = EtcdSettings.DefaultMaxResponseBytes;
 }

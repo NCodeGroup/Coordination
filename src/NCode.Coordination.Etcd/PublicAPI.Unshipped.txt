@@ -22,6 +22,8 @@ NCode.Coordination.EtcdProviderOptions.KeyPrefix.get -> string!
 NCode.Coordination.EtcdProviderOptions.KeyPrefix.set -> void
 NCode.Coordination.EtcdProviderOptions.MaxRequestBytes.get -> int
 NCode.Coordination.EtcdProviderOptions.MaxRequestBytes.set -> void
+NCode.Coordination.EtcdProviderOptions.MaxResponseBytes.get -> int
+NCode.Coordination.EtcdProviderOptions.MaxResponseBytes.set -> void
 NCode.Coordination.EtcdProviderOptions.Password.get -> string?
 NCode.Coordination.EtcdProviderOptions.Password.set -> void
 NCode.Coordination.EtcdProviderOptions.Profile.get -> NCode.Coordination.EtcdProfile!

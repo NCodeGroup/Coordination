@@ -44,9 +44,16 @@ public static class EtcdCoordinationBuilderExtensions
         "EtcdProviderOptions.MaxRequestBytes is at least 1,024.";
 
     /// <summary>
-    /// The least value of <see cref="EtcdProviderOptions.MaxRequestBytes"/>.
+    /// The message that refuses an answer size limit below its least value.
     /// </summary>
-    private const int MinMaxRequestBytes = 1_024;
+    internal const string MaxResponseBytesMessage =
+        "EtcdProviderOptions.MaxResponseBytes is at least 1,024.";
+
+    /// <summary>
+    /// The least value of <see cref="EtcdProviderOptions.MaxRequestBytes"/> and
+    /// <see cref="EtcdProviderOptions.MaxResponseBytes"/>.
+    /// </summary>
+    private const int MinMaxBytes = 1_024;
 
     /// <summary>
     /// The least value of <see cref="EtcdProviderOptions.RequestTimeout"/>, which is included.
@@ -72,7 +79,7 @@ public static class EtcdCoordinationBuilderExtensions
         /// <exception cref="ArgumentException">No endpoint is set, an endpoint is not valid, only one of the user name
         /// and the password is set, or the key prefix is not valid.</exception>
         /// <exception cref="ArgumentOutOfRangeException">The request timeout is less than one millisecond or one hour
-        /// or more, or the request size limit is less than 1,024.</exception>
+        /// or more, or the request or answer size limit is less than 1,024.</exception>
         public ICoordinationBuilder AddEtcdProvider(Action<EtcdProviderOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(builder);
@@ -100,6 +107,10 @@ public static class EtcdCoordinationBuilderExtensions
             {
                 RequestTimeout = CheckRequestTimeout(options.RequestTimeout, nameof(configure)),
                 MaxRequestBytes = CheckMaxRequestBytes(options.MaxRequestBytes, nameof(configure)),
+                MaxResponseBytes = CheckMaxResponseBytes(
+                    options.MaxResponseBytes,
+                    nameof(configure)
+                ),
                 AllowUnencryptedConnections = options.AllowUnencryptedConnections,
             };
             var httpClientFactory = options.HttpClient;
@@ -199,9 +210,26 @@ public static class EtcdCoordinationBuilderExtensions
     /// <exception cref="ArgumentOutOfRangeException">The limit is below its least value.</exception>
     private static int CheckMaxRequestBytes(int value, string paramName)
     {
-        if (value < MinMaxRequestBytes)
+        if (value < MinMaxBytes)
         {
             throw new ArgumentOutOfRangeException(paramName, value, MaxRequestBytesMessage);
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Checks that the answer size limit is at least 1,024.
+    /// </summary>
+    /// <param name="value">The limit.</param>
+    /// <param name="paramName">The name of the argument to report.</param>
+    /// <returns>The limit.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The limit is below its least value.</exception>
+    private static int CheckMaxResponseBytes(int value, string paramName)
+    {
+        if (value < MinMaxBytes)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, MaxResponseBytesMessage);
         }
 
         return value;
