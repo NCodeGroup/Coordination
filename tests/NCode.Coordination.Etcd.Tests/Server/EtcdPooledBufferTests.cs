@@ -65,6 +65,28 @@ public sealed class EtcdPooledBufferTests
         Assert.Equal("sizeHint", exception.ParamName);
     }
 
+    [Fact]
+    public void GetMemory_HintOverTheLongestArray_Throws()
+    {
+        using var buffer = new EtcdPooledBuffer();
+
+        Assert.Throws<InvalidOperationException>(() => buffer.GetMemory(int.MaxValue));
+    }
+
+    #endregion
+
+    #region GetSpan Tests
+
+    [Fact]
+    public void GetSpan_HintOverTheFreeBytes_ReturnsAtLeastTheHint()
+    {
+        using var buffer = new EtcdPooledBuffer();
+
+        var span = buffer.GetSpan(10_000);
+
+        Assert.InRange(span.Length, 10_000, int.MaxValue);
+    }
+
     #endregion
 
     #region Advance Tests
@@ -103,6 +125,17 @@ public sealed class EtcdPooledBufferTests
         buffer.Dispose();
 
         Assert.Equal(0, buffer.WrittenCount);
+    }
+
+    [Fact]
+    public void Dispose_Twice_ThrowsNothing()
+    {
+        var buffer = new EtcdPooledBuffer();
+        buffer.Dispose();
+
+        var exception = Record.Exception(buffer.Dispose);
+
+        Assert.Null(exception);
     }
 
     #endregion

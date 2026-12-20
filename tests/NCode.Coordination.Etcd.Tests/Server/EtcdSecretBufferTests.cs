@@ -35,6 +35,18 @@ public sealed class EtcdSecretBufferTests
 
     #endregion
 
+    #region Capacity Property Tests
+
+    [Fact]
+    public void Capacity_AfterConstruction_IsTheSizeAskedFor()
+    {
+        using var buffer = new EtcdSecretBuffer(16);
+
+        Assert.Equal(16, buffer.Capacity);
+    }
+
+    #endregion
+
     #region WrittenMemory Property Tests
 
     [Fact]

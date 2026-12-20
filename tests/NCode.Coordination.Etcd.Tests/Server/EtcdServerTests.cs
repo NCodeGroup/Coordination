@@ -939,6 +939,25 @@ public sealed class EtcdServerTests : IDisposable
         );
     }
 
+    [Fact]
+    public async Task AuthenticateAsync_UndeclaredAnswerOverTheAuthenticationLimit_IsKnownLimitExceeded()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var longest = new byte[EtcdServer.AuthenticationAnswerBytes + 1];
+        var stream = new AnswerStream(longest);
+        var content = new StreamContent(stream);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
     #endregion
 
     #region LeaseKeepAliveAsync Tests
