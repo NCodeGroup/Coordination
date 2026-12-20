@@ -30,8 +30,9 @@ internal static class EtcdConformance
             $"Set {EtcdServers.EnvironmentVariable}=docker to run the tests against etcd in Docker."
         );
 
+        var single = servers.Single(release);
         return CreateTargetAsync(
-            servers.Single(release).Endpoints,
+            single.Endpoints,
             EtcdProfiles.SingleMember,
             EtcdTestScope.User,
             cancellationToken
@@ -56,12 +57,8 @@ internal static class EtcdConformance
             $"Set {EtcdServers.EnvironmentVariable}=docker to run the tests against etcd in Docker."
         );
 
-        return CreateTargetAsync(
-            servers.Cluster(release).Endpoints,
-            EtcdProfiles.Cluster,
-            null,
-            cancellationToken
-        );
+        var cluster = servers.Cluster(release);
+        return CreateTargetAsync(cluster.Endpoints, EtcdProfiles.Cluster, null, cancellationToken);
     }
 
     /// <summary>
@@ -81,10 +78,13 @@ internal static class EtcdConformance
     )
     {
         var connections = new EtcdConnections();
+        var handler = connections.CreateHandler();
+        var transport = EtcdTransport.Create(handler);
+        var settings = new EtcdSettings(endpoints, EtcdTestScope.KeyPrefix);
         var provider = new EtcdProvider(
-            EtcdTransport.Create(connections.CreateHandler()),
+            transport,
             profile,
-            new EtcdSettings(endpoints, EtcdTestScope.KeyPrefix),
+            settings,
             credentials,
             TimeProvider.System
         );

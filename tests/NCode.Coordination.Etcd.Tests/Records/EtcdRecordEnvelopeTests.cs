@@ -21,7 +21,7 @@ public sealed class EtcdRecordEnvelopeTests
     {
         var key = Keyspace.CreateKey("cfg", -2, Uuid);
 
-        var bytes = EtcdRecordEnvelope.Write(key, new byte[] { 1, 2 });
+        var bytes = EtcdRecordEnvelope.Write(key, (byte[])[1, 2]);
 
         var expected = Convert.FromHexString(
             "0103"
@@ -39,8 +39,8 @@ public sealed class EtcdRecordEnvelopeTests
         var key = Keyspace.CreateKey("cfg", -2, Uuid);
         var deeper = key with { PartitionDepth = 1 };
 
-        var first = EtcdRecordEnvelope.Write(key, new byte[] { 1, 2 });
-        var second = EtcdRecordEnvelope.Write(deeper, new byte[] { 1, 2 });
+        var first = EtcdRecordEnvelope.Write(key, (byte[])[1, 2]);
+        var second = EtcdRecordEnvelope.Write(deeper, (byte[])[1, 2]);
 
         Assert.Equal(first, second);
     }
@@ -49,7 +49,7 @@ public sealed class EtcdRecordEnvelopeTests
     public void Write_NullKey_Throws()
     {
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            EtcdRecordEnvelope.Write(null!, new byte[] { 1 })
+            EtcdRecordEnvelope.Write(null!, (byte[])[1])
         );
 
         Assert.Equal("key", exception.ParamName);
@@ -64,14 +64,16 @@ public sealed class EtcdRecordEnvelopeTests
     {
         var longText = new string('é', KeySegment.MaxTextLength);
         var key = Keyspace.CreateKey("cfg", long.MinValue, Uuid, longText);
-        var value = new byte[] { 7, 8, 9 };
+        byte[] value = [7, 8, 9];
         var envelope = EtcdRecordEnvelope.Write(key, value);
+        var keyValue = KeyValue(envelope);
 
-        var record = EtcdRecordEnvelope.Read(Keyspace, KeyValue(envelope));
+        var record = EtcdRecordEnvelope.Read(Keyspace, keyValue);
+        var actualValue = record.Value.ToArray();
 
         Assert.Equal(key, record.Key);
         Assert.Equal(0, record.Key.PartitionDepth);
-        Assert.Equal(value, record.Value.ToArray());
+        Assert.Equal(value, actualValue);
         Assert.Equal(9, record.Revision.Value);
     }
 
@@ -80,8 +82,9 @@ public sealed class EtcdRecordEnvelopeTests
     {
         var key = Keyspace.CreateKey("cfg", 5) with { PartitionDepth = 1 };
         var envelope = EtcdRecordEnvelope.Write(key, ReadOnlyMemory<byte>.Empty);
+        var keyValue = KeyValue(envelope);
 
-        var record = EtcdRecordEnvelope.Read(key, KeyValue(envelope));
+        var record = EtcdRecordEnvelope.Read(key, keyValue);
 
         Assert.Same(key, record.Key);
         Assert.Equal(1, record.Key.PartitionDepth);
@@ -104,8 +107,9 @@ public sealed class EtcdRecordEnvelopeTests
     [InlineData(new byte[] { 1, 1, (byte)'u', 0, 0, 0 })]
     public void Read_NotAnEnvelope_ThrowsFormatException(byte[] bytes)
     {
+        var keyValue = KeyValue(bytes);
         var exception = Assert.Throws<FormatException>(() =>
-            EtcdRecordEnvelope.Read(Keyspace, KeyValue(bytes))
+            EtcdRecordEnvelope.Read(Keyspace, keyValue)
         );
 
         Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);
@@ -119,9 +123,10 @@ public sealed class EtcdRecordEnvelopeTests
             key,
             new byte[CoordinationLimits.MaxValueLength + 1]
         );
+        var keyValue = KeyValue(envelope);
 
         var exception = Assert.Throws<FormatException>(() =>
-            EtcdRecordEnvelope.Read(Keyspace, KeyValue(envelope))
+            EtcdRecordEnvelope.Read(Keyspace, keyValue)
         );
 
         Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);
@@ -131,10 +136,11 @@ public sealed class EtcdRecordEnvelopeTests
     public void Read_NoModRevision_ThrowsFormatException()
     {
         var key = Keyspace.CreateKey("cfg");
-        var envelope = EtcdRecordEnvelope.Write(key, new byte[] { 1 });
+        var envelope = EtcdRecordEnvelope.Write(key, (byte[])[1]);
+        var keyValue = KeyValue(envelope, modRevision: 0);
 
         var exception = Assert.Throws<FormatException>(() =>
-            EtcdRecordEnvelope.Read(Keyspace, KeyValue(envelope, modRevision: 0))
+            EtcdRecordEnvelope.Read(Keyspace, keyValue)
         );
 
         Assert.Equal(EtcdRecordEnvelope.UnreadableMessage, exception.Message);

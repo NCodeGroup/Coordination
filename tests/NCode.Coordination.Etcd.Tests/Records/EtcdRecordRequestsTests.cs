@@ -46,7 +46,7 @@ public sealed class EtcdRecordRequestsTests
     [Fact]
     public void ValueEquals_Always_ComparesTheValueWithTheEnvelope()
     {
-        var envelope = new byte[] { 1, 2, 3 };
+        byte[] envelope = [1, 2, 3];
 
         var compare = EtcdRecordRequests.ValueEquals(Name, envelope);
 
@@ -63,7 +63,7 @@ public sealed class EtcdRecordRequestsTests
     [Fact]
     public void Put_Always_PutsTheEnvelopeWithTheLease()
     {
-        var envelope = new byte[] { 1, 2, 3 };
+        byte[] envelope = [1, 2, 3];
 
         var operation = EtcdRecordRequests.Put(Name, envelope, 77);
 
@@ -192,18 +192,20 @@ public sealed class EtcdRecordRequestsTests
     public void ReadListed_AnEnvelopeUnderThePrefix_GivesTheRecord()
     {
         var key = Keyspace.CreateKey("cfg");
-        var value = new byte[] { 7, 8 };
+        byte[] value = [7, 8];
         var keyValue = new EtcdKeyValue
         {
             Key = Name,
             Value = EtcdRecordEnvelope.Write(key, value),
             ModRevision = 9,
         };
+        var prefix = "p/prod/_r/"u8.ToArray();
 
-        var record = EtcdRecordRequests.ReadListed(Keyspace, "p/prod/_r/"u8.ToArray(), keyValue);
+        var record = EtcdRecordRequests.ReadListed(Keyspace, prefix, keyValue);
+        var actualValue = record.Value.ToArray();
 
         Assert.Equal(key, record.Key);
-        Assert.Equal(value, record.Value.ToArray());
+        Assert.Equal(value, actualValue);
         Assert.Equal(9, record.Revision.Value);
     }
 
@@ -214,12 +216,13 @@ public sealed class EtcdRecordRequestsTests
         var keyValue = new EtcdKeyValue
         {
             Key = "p/prod/_r/tother/"u8.ToArray(),
-            Value = EtcdRecordEnvelope.Write(key, new byte[] { 1 }),
+            Value = EtcdRecordEnvelope.Write(key, (byte[])[1]),
             ModRevision = 9,
         };
+        var prefix = "p/prod/_r/tcfg/"u8.ToArray();
 
         var exception = Assert.Throws<CoordinationException>(() =>
-            EtcdRecordRequests.ReadListed(Keyspace, "p/prod/_r/tcfg/"u8.ToArray(), keyValue)
+            EtcdRecordRequests.ReadListed(Keyspace, prefix, keyValue)
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);

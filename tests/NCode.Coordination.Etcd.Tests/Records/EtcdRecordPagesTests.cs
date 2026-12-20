@@ -51,9 +51,12 @@ public sealed class EtcdRecordPagesTests
 
         Assert.True(ok);
         Assert.NotNull(start);
-        Assert.Equal("p/prod/_r/tcfg/ta/\0", Encoding.ASCII.GetString(start));
-        Assert.True(start.AsSpan().SequenceCompareTo(lastKey) > 0);
-        Assert.True(start.AsSpan().SequenceCompareTo("p/prod/_r/tcfg/ta/n0/"u8) < 0);
+        var startText = Encoding.ASCII.GetString(start);
+        var againstLastKey = start.AsSpan().SequenceCompareTo(lastKey);
+        var againstNextChild = start.AsSpan().SequenceCompareTo("p/prod/_r/tcfg/ta/n0/"u8);
+        Assert.Equal("p/prod/_r/tcfg/ta/\0", startText);
+        Assert.True(againstLastKey > 0);
+        Assert.True(againstNextChild < 0);
     }
 
     [Theory]

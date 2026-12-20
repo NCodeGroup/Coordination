@@ -438,23 +438,25 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     public async Task AttachEachAsync_ForTwoTimesToLive_GivesEachALeaseOfItsSeconds(string release)
     {
         var (_, leases) = Create(release);
-        TimeToLive[] timesToLive =
-        [
-            new(TimeSpan.FromSeconds(2)),
-            new(TimeSpan.FromSeconds(16)),
-            new(TimeSpan.FromSeconds(15.5)),
-        ];
+        var two = TimeSpan.FromSeconds(2);
+        var sixteen = TimeSpan.FromSeconds(16);
+        var fifteenAndAHalf = TimeSpan.FromSeconds(15.5);
+        TimeToLive[] timesToLive = [new(two), new(sixteen), new(fifteenAndAHalf)];
 
         var ids = await leases.AttachEachAsync<IReadOnlyDictionary<long, long>>(
             timesToLive,
             (leased, _) =>
-                ValueTask.FromResult<IReadOnlyDictionary<long, long>>(leased.ToDictionary()),
+            {
+                var copy = leased.ToDictionary();
+                return ValueTask.FromResult<IReadOnlyDictionary<long, long>>(copy);
+            },
             TestContext.Current.CancellationToken
         );
         var first = await leases.TimeToLiveAsync(ids[2], TestContext.Current.CancellationToken);
         var second = await leases.TimeToLiveAsync(ids[16], TestContext.Current.CancellationToken);
 
-        Assert.Equal([2L, 16L], ids.Keys.Order());
+        var orderedKeys = ids.Keys.Order();
+        Assert.Equal([2L, 16L], orderedKeys);
         Assert.NotEqual(ids[2], ids[16]);
         Assert.NotNull(first);
         Assert.InRange(first.Value, 1, 2);
@@ -471,7 +473,10 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var ids = await leases.AttachEachAsync<IReadOnlyDictionary<long, long>>(
             [],
             (leased, _) =>
-                ValueTask.FromResult<IReadOnlyDictionary<long, long>>(leased.ToDictionary()),
+            {
+                var copy = leased.ToDictionary();
+                return ValueTask.FromResult<IReadOnlyDictionary<long, long>>(copy);
+            },
             TestContext.Current.CancellationToken
         );
 

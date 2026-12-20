@@ -35,8 +35,10 @@ public sealed class EtcdConnectionsTests(EtcdServers servers) : IDisposable
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var connections = new EtcdConnections();
-        var settings = new EtcdSettings(servers.Single(release).Endpoints, KeyPrefix);
-        var transport = EtcdTransport.Create(connections.CreateHandler());
+        var single = servers.Single(release);
+        var settings = new EtcdSettings(single.Endpoints, KeyPrefix);
+        var handler = connections.CreateHandler();
+        var transport = EtcdTransport.Create(handler);
         var server = new EtcdServer(transport, settings, User);
         Scope.Own(server);
         Scope.Own(transport);
