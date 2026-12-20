@@ -42,8 +42,8 @@ internal static class EtcdCompares
     }
 
     /// <summary>
-    /// Builds the compare that holds when a key has not been written since a revision: its modification revision is that
-    /// revision.
+    /// Builds the compare that holds when a key has not been written since a revision: its modification revision is
+    /// that revision.
     /// </summary>
     /// <param name="key">The key's bytes.</param>
     /// <param name="revision">The modification revision the key was read at.</param>

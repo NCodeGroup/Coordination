@@ -40,6 +40,21 @@ internal sealed class EtcdSetService(
         $"A set holds at most {CoordinationLimits.MaxSetMembers} live members.";
 
     /// <summary>
+    /// Builds the transaction that replaces a member only while the member is present.
+    /// </summary>
+    /// <param name="name">The etcd key of the member.</param>
+    /// <param name="put">The put that replaces the member.</param>
+    /// <returns>The transaction, which holds only while the member's key is present.</returns>
+    private static EtcdTxnRequest ReplaceIfPresent(byte[] name, EtcdPutRequest put)
+    {
+        return new EtcdTxnRequest
+        {
+            Compare = [EtcdCompares.Present(name)],
+            Success = [new EtcdRequestOp { RequestPut = put }],
+        };
+    }
+
+    /// <summary>
     /// Gets the seam to etcd.
     /// </summary>
     private EtcdServer Server { get; } = server ?? throw new ArgumentNullException(nameof(server));
@@ -63,8 +78,8 @@ internal sealed class EtcdSetService(
     /// <inheritdoc />
     /// <remarks>
     /// The operation counts the members, then writes the member in one transaction that holds only while no member
-    /// changed since the count, and repeats while one did. A set that holds the most members takes only a member that is
-    /// present, and fails as <c>limit-exceeded</c> for another, not applied.
+    /// changed since the count, and repeats while one did. A set that holds the most members takes only a member that
+    /// is present, and fails as <c>limit-exceeded</c> for another, not applied.
     /// </remarks>
     public async ValueTask<bool> AddAsync(
         CoordinationKey key,
@@ -251,11 +266,7 @@ internal sealed class EtcdSetService(
             Value = value,
             Lease = lease,
         };
-        var request = new EtcdTxnRequest
-        {
-            Compare = [EtcdCompares.Present(name)],
-            Success = [new EtcdRequestOp { RequestPut = put }],
-        };
+        var request = ReplaceIfPresent(name, put);
 
         var response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
 
@@ -273,8 +284,8 @@ internal sealed class EtcdSetService(
     /// <param name="lease">The ID of the lease that the key is attached to.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
-    /// Whether the write held, and whether the member was absent. The write doesn't hold when a member changed since the
-    /// revision, unless the member is present, which the transaction then replaces.
+    /// Whether the write held, and whether the member was absent. The write doesn't hold when a member changed since
+    /// the revision, unless the member is present, which the transaction then replaces.
     /// </returns>
     private async ValueTask<(bool Done, bool Added)> AddWhileUnchangedAsync(
         byte[] start,
@@ -292,11 +303,7 @@ internal sealed class EtcdSetService(
             Value = value,
             Lease = lease,
         };
-        var replace = new EtcdTxnRequest
-        {
-            Compare = [EtcdCompares.Present(name)],
-            Success = [new EtcdRequestOp { RequestPut = put }],
-        };
+        var replace = ReplaceIfPresent(name, put);
         var request = new EtcdTxnRequest
         {
             Compare =

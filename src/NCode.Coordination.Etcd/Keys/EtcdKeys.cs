@@ -291,7 +291,9 @@ internal sealed partial class EtcdKeys
     /// <param name="segment">The segment that names the own key.</param>
     /// <returns>The key's name, "_", the encoded segment and a "/", as UTF-8.</returns>
     /// <exception cref="ArgumentNullException">The key, the tag or the segment is null.</exception>
-    /// <exception cref="ArgumentException">The tag is not valid, or the segment holds no value for its kind.</exception>
+    /// <exception cref="ArgumentException">
+    /// The tag is not valid, or the segment holds no value for its kind.
+    /// </exception>
     public byte[] ForOwnKey(CoordinationKey key, string tag, KeySegment segment)
     {
         ArgumentNullException.ThrowIfNull(key);
