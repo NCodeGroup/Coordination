@@ -11,13 +11,13 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdTxnResponse
 {
     /// <summary>
-    /// The response header.
+    /// Gets the response header.
     /// </summary>
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
     /// <summary>
-    /// Whether every condition held, so the success operations ran.
+    /// Gets a value indicating whether every condition held, so the success operations ran.
     /// </summary>
     [JsonPropertyName("succeeded")]
     public bool Succeeded { get; init; }

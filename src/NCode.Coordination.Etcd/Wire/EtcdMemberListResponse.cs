@@ -11,7 +11,7 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdMemberListResponse
 {
     /// <summary>
-    /// The response header.
+    /// Gets the response header.
     /// </summary>
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }

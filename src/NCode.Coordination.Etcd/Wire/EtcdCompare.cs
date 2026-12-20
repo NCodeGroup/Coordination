@@ -68,55 +68,55 @@ internal sealed class EtcdCompare
     }
 
     /// <summary>
-    /// The comparison to make, one of <see cref="Results"/>.
+    /// Gets the comparison to make, one of <see cref="Results"/>.
     /// </summary>
     [JsonPropertyName("result")]
     public string? Result { get; init; }
 
     /// <summary>
-    /// The field to compare, one of <see cref="Targets"/>.
+    /// Gets the field to compare, one of <see cref="Targets"/>.
     /// </summary>
     [JsonPropertyName("target")]
     public string? Target { get; init; }
 
     /// <summary>
-    /// The key's bytes.
+    /// Gets the key's bytes.
     /// </summary>
     [JsonPropertyName("key")]
     public byte[]? Key { get; init; }
 
     /// <summary>
-    /// The end of the range of keys to compare, exclusive, or <see langword="null"/> to compare the key alone.
+    /// Gets the end of the range of keys to compare, exclusive, or <see langword="null"/> to compare the key alone.
     /// </summary>
     [JsonPropertyName("range_end")]
     public byte[]? RangeEnd { get; init; }
 
     /// <summary>
-    /// The version to compare with when the target is <see cref="Targets.Version"/>.
+    /// Gets the version to compare with when the target is <see cref="Targets.Version"/>.
     /// </summary>
     [JsonPropertyName("version")]
     public long Version { get; init; }
 
     /// <summary>
-    /// The revision to compare with when the target is <see cref="Targets.Create"/>.
+    /// Gets the revision to compare with when the target is <see cref="Targets.Create"/>.
     /// </summary>
     [JsonPropertyName("create_revision")]
     public long CreateRevision { get; init; }
 
     /// <summary>
-    /// The revision to compare with when the target is <see cref="Targets.Mod"/>.
+    /// Gets the revision to compare with when the target is <see cref="Targets.Mod"/>.
     /// </summary>
     [JsonPropertyName("mod_revision")]
     public long ModRevision { get; init; }
 
     /// <summary>
-    /// The value's bytes to compare with when the target is <see cref="Targets.Value"/>.
+    /// Gets the value's bytes to compare with when the target is <see cref="Targets.Value"/>.
     /// </summary>
     [JsonPropertyName("value")]
     public byte[]? Value { get; init; }
 
     /// <summary>
-    /// The lease ID to compare with when the target is <see cref="Targets.Lease"/>.
+    /// Gets the lease ID to compare with when the target is <see cref="Targets.Lease"/>.
     /// </summary>
     [JsonPropertyName("lease")]
     public long Lease { get; init; }

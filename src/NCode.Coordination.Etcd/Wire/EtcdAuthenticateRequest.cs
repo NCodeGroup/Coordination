@@ -11,13 +11,13 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdAuthenticateRequest
 {
     /// <summary>
-    /// The user's name.
+    /// Gets the user's name.
     /// </summary>
     [JsonPropertyName("name")]
     public string? Name { get; init; }
 
     /// <summary>
-    /// The user's password.
+    /// Gets the user's password.
     /// </summary>
     [JsonPropertyName("password")]
     public string? Password { get; init; }

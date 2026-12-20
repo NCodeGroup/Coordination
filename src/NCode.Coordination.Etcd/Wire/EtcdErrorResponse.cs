@@ -11,13 +11,13 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdErrorResponse
 {
     /// <summary>
-    /// The gRPC status code of the failure.
+    /// Gets the gRPC status code of the failure.
     /// </summary>
     [JsonPropertyName("code")]
     public int Code { get; init; }
 
     /// <summary>
-    /// The failure's message.
+    /// Gets the failure's message.
     /// </summary>
     [JsonPropertyName("message")]
     public string? Message { get; init; }

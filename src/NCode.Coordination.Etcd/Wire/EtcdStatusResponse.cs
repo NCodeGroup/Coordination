@@ -11,19 +11,19 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdStatusResponse
 {
     /// <summary>
-    /// The response header.
+    /// Gets the response header.
     /// </summary>
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
     /// <summary>
-    /// The version of etcd that the member runs.
+    /// Gets the version of etcd that the member runs.
     /// </summary>
     [JsonPropertyName("version")]
     public string? Version { get; init; }
 
     /// <summary>
-    /// The ID of the member that the answering member believes leads the cluster, which is 0 without a leader.
+    /// Gets the ID of the member that the answering member believes leads the cluster, which is 0 without a leader.
     /// </summary>
     [JsonPropertyName("leader")]
     public ulong Leader { get; init; }
@@ -40,7 +40,7 @@ internal sealed class EtcdStatusResponse
     } = [];
 
     /// <summary>
-    /// Whether the member is a learner, which does not vote.
+    /// Gets a value indicating whether the member is a learner, which does not vote.
     /// </summary>
     [JsonPropertyName("isLearner")]
     public bool IsLearner { get; init; }

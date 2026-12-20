@@ -11,37 +11,37 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdRangeRequest
 {
     /// <summary>
-    /// The first key of the range, or the one key to read.
+    /// Gets the first key of the range, or the one key to read.
     /// </summary>
     [JsonPropertyName("key")]
     public byte[]? Key { get; init; }
 
     /// <summary>
-    /// The end of the range, exclusive.
+    /// Gets the end of the range, exclusive.
     /// </summary>
     [JsonPropertyName("range_end")]
     public byte[]? RangeEnd { get; init; }
 
     /// <summary>
-    /// The most keys to return, or 0 for no limit.
+    /// Gets the most keys to return, or 0 for no limit.
     /// </summary>
     [JsonPropertyName("limit")]
     public long Limit { get; init; }
 
     /// <summary>
-    /// The revision to read at, or 0 for the latest.
+    /// Gets the revision to read at, or 0 for the latest.
     /// </summary>
     [JsonPropertyName("revision")]
     public long Revision { get; init; }
 
     /// <summary>
-    /// Whether to return only the count of the keys.
+    /// Gets a value indicating whether to return only the count of the keys.
     /// </summary>
     [JsonPropertyName("count_only")]
     public bool CountOnly { get; init; }
 
     /// <summary>
-    /// The lowest modification revision of the keys to return, or 0 for no lower bound.
+    /// Gets the lowest modification revision of the keys to return, or 0 for no lower bound.
     /// </summary>
     [JsonPropertyName("min_mod_revision")]
     public long MinModRevision { get; init; }

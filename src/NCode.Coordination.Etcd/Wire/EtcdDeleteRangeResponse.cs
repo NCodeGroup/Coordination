@@ -11,13 +11,13 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdDeleteRangeResponse
 {
     /// <summary>
-    /// The response header.
+    /// Gets the response header.
     /// </summary>
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
     /// <summary>
-    /// The number of keys deleted.
+    /// Gets the number of keys deleted.
     /// </summary>
     [JsonPropertyName("deleted")]
     public long Deleted { get; init; }

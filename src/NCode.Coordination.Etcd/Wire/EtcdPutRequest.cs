@@ -11,31 +11,31 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdPutRequest
 {
     /// <summary>
-    /// The key to write.
+    /// Gets the key to write.
     /// </summary>
     [JsonPropertyName("key")]
     public byte[]? Key { get; init; }
 
     /// <summary>
-    /// The value to write.
+    /// Gets the value to write.
     /// </summary>
     [JsonPropertyName("value")]
     public byte[]? Value { get; init; }
 
     /// <summary>
-    /// The ID of the lease to attach the key to, or 0 for none.
+    /// Gets the ID of the lease to attach the key to, or 0 for none.
     /// </summary>
     [JsonPropertyName("lease")]
     public long Lease { get; init; }
 
     /// <summary>
-    /// Whether to return the key's previous value.
+    /// Gets a value indicating whether to return the key's previous value.
     /// </summary>
     [JsonPropertyName("prev_kv")]
     public bool PrevKv { get; init; }
 
     /// <summary>
-    /// Whether to keep the lease the key is already attached to.
+    /// Gets a value indicating whether to keep the lease the key is already attached to.
     /// </summary>
     [JsonPropertyName("ignore_lease")]
     public bool IgnoreLease { get; init; }

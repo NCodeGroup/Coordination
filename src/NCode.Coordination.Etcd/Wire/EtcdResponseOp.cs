@@ -11,25 +11,25 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdResponseOp
 {
     /// <summary>
-    /// The result of a read.
+    /// Gets the result of a read.
     /// </summary>
     [JsonPropertyName("response_range")]
     public EtcdRangeResponse? ResponseRange { get; init; }
 
     /// <summary>
-    /// The result of a write.
+    /// Gets the result of a write.
     /// </summary>
     [JsonPropertyName("response_put")]
     public EtcdPutResponse? ResponsePut { get; init; }
 
     /// <summary>
-    /// The result of a delete.
+    /// Gets the result of a delete.
     /// </summary>
     [JsonPropertyName("response_delete_range")]
     public EtcdDeleteRangeResponse? ResponseDeleteRange { get; init; }
 
     /// <summary>
-    /// The result of a nested transaction.
+    /// Gets the result of a nested transaction.
     /// </summary>
     [JsonPropertyName("response_txn")]
     public EtcdTxnResponse? ResponseTxn { get; init; }

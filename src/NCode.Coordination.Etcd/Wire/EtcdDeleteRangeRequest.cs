@@ -11,19 +11,19 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdDeleteRangeRequest
 {
     /// <summary>
-    /// The first key of the range, or the one key to delete.
+    /// Gets the first key of the range, or the one key to delete.
     /// </summary>
     [JsonPropertyName("key")]
     public byte[]? Key { get; init; }
 
     /// <summary>
-    /// The end of the range, exclusive.
+    /// Gets the end of the range, exclusive.
     /// </summary>
     [JsonPropertyName("range_end")]
     public byte[]? RangeEnd { get; init; }
 
     /// <summary>
-    /// Whether to return the deleted keys.
+    /// Gets a value indicating whether to return the deleted keys.
     /// </summary>
     [JsonPropertyName("prev_kv")]
     public bool PrevKv { get; init; }

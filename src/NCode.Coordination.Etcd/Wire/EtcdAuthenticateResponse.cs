@@ -11,13 +11,13 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdAuthenticateResponse
 {
     /// <summary>
-    /// The response header.
+    /// Gets the response header.
     /// </summary>
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
     /// <summary>
-    /// The token that authorizes later requests.
+    /// Gets the token that authorizes later requests.
     /// </summary>
     [JsonPropertyName("token")]
     public string? Token { get; init; }

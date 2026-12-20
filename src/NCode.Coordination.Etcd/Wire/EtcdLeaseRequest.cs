@@ -11,13 +11,13 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdLeaseRequest
 {
     /// <summary>
-    /// The lease's ID, which a grant leaves 0 for etcd to choose.
+    /// Gets the lease's ID, which a grant leaves 0 for etcd to choose.
     /// </summary>
     [JsonPropertyName("ID")]
     public long Id { get; init; }
 
     /// <summary>
-    /// The lease's time to live in seconds, which only a grant sets.
+    /// Gets the lease's time to live in seconds, which only a grant sets.
     /// </summary>
     [JsonPropertyName("TTL")]
     public long Ttl { get; init; }

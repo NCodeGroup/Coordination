@@ -11,19 +11,19 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdResponseHeader
 {
     /// <summary>
-    /// The store's revision when etcd handled the request.
+    /// Gets the store's revision when etcd handled the request.
     /// </summary>
     [JsonPropertyName("revision")]
     public long Revision { get; init; }
 
     /// <summary>
-    /// The ID of the member that handled the request.
+    /// Gets the ID of the member that handled the request.
     /// </summary>
     [JsonPropertyName("member_id")]
     public ulong MemberId { get; init; }
 
     /// <summary>
-    /// The raft term when etcd handled the request.
+    /// Gets the raft term when etcd handled the request.
     /// </summary>
     [JsonPropertyName("raft_term")]
     public ulong RaftTerm { get; init; }

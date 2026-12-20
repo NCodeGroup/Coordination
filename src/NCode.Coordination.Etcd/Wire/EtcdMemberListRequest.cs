@@ -11,7 +11,8 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdMemberListRequest
 {
     /// <summary>
-    /// Whether the answer must be linearizable, rather than from the answering member's own view.
+    /// Gets a value indicating whether the answer must be linearizable, rather than from the answering member's own
+    /// view.
     /// </summary>
     [JsonPropertyName("linearizable")]
     public bool Linearizable { get; init; }

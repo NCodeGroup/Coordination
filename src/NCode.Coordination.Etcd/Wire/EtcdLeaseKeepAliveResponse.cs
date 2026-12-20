@@ -11,7 +11,7 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdLeaseKeepAliveResponse
 {
     /// <summary>
-    /// The lease as etcd holds it after the request.
+    /// Gets the lease as etcd holds it after the request.
     /// </summary>
     [JsonPropertyName("result")]
     public EtcdLeaseResponse? Result { get; init; }

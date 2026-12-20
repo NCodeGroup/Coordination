@@ -11,13 +11,13 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdPutResponse
 {
     /// <summary>
-    /// The response header.
+    /// Gets the response header.
     /// </summary>
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
     /// <summary>
-    /// The key's previous value, when the request asked for it and the key existed.
+    /// Gets the key's previous value, when the request asked for it and the key existed.
     /// </summary>
     [JsonPropertyName("prev_kv")]
     public EtcdKeyValue? PrevKv { get; init; }

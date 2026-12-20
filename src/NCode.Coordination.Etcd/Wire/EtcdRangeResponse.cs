@@ -11,7 +11,7 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdRangeResponse
 {
     /// <summary>
-    /// The response header.
+    /// Gets the response header.
     /// </summary>
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
@@ -28,13 +28,13 @@ internal sealed class EtcdRangeResponse
     } = [];
 
     /// <summary>
-    /// Whether more keys are in the range than the request's limit returned.
+    /// Gets a value indicating whether more keys are in the range than the request's limit returned.
     /// </summary>
     [JsonPropertyName("more")]
     public bool More { get; init; }
 
     /// <summary>
-    /// The number of keys in the range.
+    /// Gets the number of keys in the range.
     /// </summary>
     [JsonPropertyName("count")]
     public long Count { get; init; }

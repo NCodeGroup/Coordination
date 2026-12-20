@@ -11,25 +11,25 @@ namespace NCode.Coordination.Etcd.Wire;
 internal sealed class EtcdRequestOp
 {
     /// <summary>
-    /// The read to make.
+    /// Gets the read to make.
     /// </summary>
     [JsonPropertyName("request_range")]
     public EtcdRangeRequest? RequestRange { get; init; }
 
     /// <summary>
-    /// The write to make.
+    /// Gets the write to make.
     /// </summary>
     [JsonPropertyName("request_put")]
     public EtcdPutRequest? RequestPut { get; init; }
 
     /// <summary>
-    /// The delete to make.
+    /// Gets the delete to make.
     /// </summary>
     [JsonPropertyName("request_delete_range")]
     public EtcdDeleteRangeRequest? RequestDeleteRange { get; init; }
 
     /// <summary>
-    /// The nested transaction to make.
+    /// Gets the nested transaction to make.
     /// </summary>
     [JsonPropertyName("request_txn")]
     public EtcdTxnRequest? RequestTxn { get; init; }
