@@ -461,7 +461,7 @@ internal sealed class EtcdServer(
     /// <returns>The status and the body of the answer.</returns>
     private async ValueTask<(HttpStatusCode Status, ReadOnlyMemory<byte> Body)> PostAsync(
         string path,
-        byte[] body,
+        ReadOnlyMemory<byte> body,
         string? authorization,
         bool write,
         bool namesLease,
@@ -470,7 +470,7 @@ internal sealed class EtcdServer(
     {
         var index = Volatile.Read(ref endpointIndex);
 
-        using var content = new ByteArrayContent(body);
+        using var content = new ReadOnlyMemoryContent(body);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
 
         var uri = new Uri(Settings.Endpoints[index], path);
@@ -681,14 +681,21 @@ internal sealed class EtcdServer(
             Name = credentials.UserName,
             Password = credentials.Password,
         };
-        var body = JsonSerializer.SerializeToUtf8Bytes(
-            authenticate,
-            EtcdJsonContext.Default.EtcdAuthenticateRequest
-        );
+        // The body holds the password, so it lives in a pinned buffer that is zeroed once the request is sent.
+        var characters = credentials.UserName.Length + credentials.Password.Length;
+        using var body = EtcdSecretBuffer.ForJson(characters);
+        using (var writer = new Utf8JsonWriter(body))
+        {
+            JsonSerializer.Serialize(
+                writer,
+                authenticate,
+                EtcdJsonContext.Default.EtcdAuthenticateRequest
+            );
+        }
 
         var (status, answer) = await PostAsync(
                 "v3/auth/authenticate",
-                body,
+                body.WrittenMemory,
                 null,
                 false,
                 false,
