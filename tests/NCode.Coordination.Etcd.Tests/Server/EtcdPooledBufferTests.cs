@@ -1,0 +1,109 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+namespace NCode.Coordination.Etcd.Server.Tests;
+
+public sealed class EtcdPooledBufferTests
+{
+    private static void Write(EtcdPooledBuffer buffer, ReadOnlySpan<byte> bytes)
+    {
+        var span = buffer.GetSpan(bytes.Length);
+        bytes.CopyTo(span);
+        buffer.Advance(bytes.Length);
+    }
+
+    #region WrittenMemory Property Tests
+
+    [Fact]
+    public void WrittenMemory_AfterAWrite_HoldsTheWrittenBytes()
+    {
+        using var buffer = new EtcdPooledBuffer();
+
+        Write(buffer, "body"u8);
+
+        var written = buffer.WrittenMemory.ToArray();
+        var expected = "body"u8.ToArray();
+        Assert.Equal(expected, written);
+    }
+
+    #endregion
+
+    #region GetMemory Tests
+
+    [Fact]
+    public void GetMemory_HintOverTheFreeBytes_ReturnsAtLeastTheHint()
+    {
+        using var buffer = new EtcdPooledBuffer();
+
+        var memory = buffer.GetMemory(10_000);
+
+        Assert.InRange(memory.Length, 10_000, int.MaxValue);
+    }
+
+    [Fact]
+    public void GetMemory_AfterGrowing_KeepsTheWrittenBytes()
+    {
+        using var buffer = new EtcdPooledBuffer();
+        var first = new byte[4_096];
+        first.AsSpan().Fill(7);
+        Write(buffer, first);
+
+        Write(buffer, [9]);
+
+        var written = buffer.WrittenMemory.ToArray();
+        byte[] expected = [.. first, 9];
+        Assert.Equal(expected, written);
+    }
+
+    [Fact]
+    public void GetMemory_NegativeHint_Throws()
+    {
+        using var buffer = new EtcdPooledBuffer();
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => buffer.GetMemory(-1));
+
+        Assert.Equal("sizeHint", exception.ParamName);
+    }
+
+    #endregion
+
+    #region Advance Tests
+
+    [Fact]
+    public void Advance_PastTheFreeBytes_Throws()
+    {
+        using var buffer = new EtcdPooledBuffer();
+        var free = buffer.GetMemory().Length;
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Advance(free + 1));
+
+        Assert.Equal("count", exception.ParamName);
+    }
+
+    [Fact]
+    public void Advance_Negative_Throws()
+    {
+        using var buffer = new EtcdPooledBuffer();
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Advance(-1));
+
+        Assert.Equal("count", exception.ParamName);
+    }
+
+    #endregion
+
+    #region Dispose Tests
+
+    [Fact]
+    public void Dispose_AfterAWrite_EmptiesTheBuffer()
+    {
+        var buffer = new EtcdPooledBuffer();
+        Write(buffer, "body"u8);
+
+        buffer.Dispose();
+
+        Assert.Equal(0, buffer.WrittenCount);
+    }
+
+    #endregion
+}

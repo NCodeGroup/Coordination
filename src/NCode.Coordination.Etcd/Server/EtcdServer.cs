@@ -323,7 +323,13 @@ internal sealed class EtcdServer(
             );
         }
 
-        var body = JsonSerializer.SerializeToUtf8Bytes(request, operation.RequestInfo);
+        // The body holds no secret, so it lives in an array from the shared pool until the request is answered.
+        using var body = new EtcdPooledBuffer();
+        using (var writer = new Utf8JsonWriter(body))
+        {
+            JsonSerializer.Serialize(writer, request, operation.RequestInfo);
+        }
+
         var namesLease = operation.NamesLease(request);
 
         string? sent = null;
@@ -335,7 +341,7 @@ internal sealed class EtcdServer(
 
         var (status, answer) = await PostAsync(
                 operation,
-                body,
+                body.WrittenMemory,
                 sent,
                 namesLease,
                 null,
@@ -348,7 +354,7 @@ internal sealed class EtcdServer(
             var renewed = await RenewTokenAsync(sent, cancellationToken).ConfigureAwait(false);
             (status, answer) = await PostAsync(
                     operation,
-                    body,
+                    body.WrittenMemory,
                     renewed,
                     namesLease,
                     null,
