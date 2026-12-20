@@ -10,7 +10,6 @@ namespace NCode.Coordination.Etcd.Wire;
 /// </summary>
 internal sealed class EtcdTxnRequest
 {
-    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
     /// Gets the conditions, which must all hold for the success operations to run; none by default.
     /// </summary>
@@ -21,7 +20,6 @@ internal sealed class EtcdTxnRequest
         init => field = value ?? [];
     } = [];
 
-    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
     /// Gets the operations to make when every condition holds; none by default.
     /// </summary>
@@ -32,7 +30,6 @@ internal sealed class EtcdTxnRequest
         init => field = value ?? [];
     } = [];
 
-    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
     /// Gets the operations to make when a condition does not hold; none by default.
     /// </summary>

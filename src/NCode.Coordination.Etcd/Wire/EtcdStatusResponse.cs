@@ -28,7 +28,6 @@ internal sealed class EtcdStatusResponse
     [JsonPropertyName("leader")]
     public ulong Leader { get; init; }
 
-    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
     /// Gets the errors that the member reports, empty when there are none.
     /// </summary>

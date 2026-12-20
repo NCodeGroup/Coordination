@@ -16,7 +16,6 @@ internal sealed class EtcdRangeResponse
     [JsonPropertyName("header")]
     public EtcdResponseHeader? Header { get; init; }
 
-    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
     /// Gets the keys read, empty when the range holds none.
     /// </summary>

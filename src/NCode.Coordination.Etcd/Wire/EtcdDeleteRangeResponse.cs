@@ -22,7 +22,6 @@ internal sealed class EtcdDeleteRangeResponse
     [JsonPropertyName("deleted")]
     public long Deleted { get; init; }
 
-    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
     /// Gets the keys deleted when the request asked for them, and none otherwise.
     /// </summary>

@@ -22,7 +22,6 @@ internal sealed class EtcdTxnResponse
     [JsonPropertyName("succeeded")]
     public bool Succeeded { get; init; }
 
-    // The generated reader sets null for a field the gateway omits, which the init accessor reads as empty.
     /// <summary>
     /// Gets the results of the operations that ran, in order, empty when none did.
     /// </summary>
