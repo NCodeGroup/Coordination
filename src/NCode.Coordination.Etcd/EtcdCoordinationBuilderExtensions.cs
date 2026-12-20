@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using System.Globalization;
 using NCode.Coordination.Etcd;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
@@ -32,38 +33,48 @@ public static class EtcdCoordinationBuilderExtensions
         "Set both or neither of EtcdProviderOptions.UserName and EtcdProviderOptions.Password.";
 
     /// <summary>
-    /// The message that refuses a request timeout outside its range.
-    /// </summary>
-    internal const string RequestTimeoutMessage =
-        "EtcdProviderOptions.RequestTimeout is at least one millisecond and less than one hour.";
-
-    /// <summary>
-    /// The message that refuses a request size limit below its least value.
-    /// </summary>
-    internal const string MaxRequestBytesMessage =
-        "EtcdProviderOptions.MaxRequestBytes is at least 1,024.";
-
-    /// <summary>
-    /// The message that refuses an answer size limit below its least value.
-    /// </summary>
-    internal const string MaxResponseBytesMessage =
-        "EtcdProviderOptions.MaxResponseBytes is at least 1,024.";
-
-    /// <summary>
     /// The least value of <see cref="EtcdProviderOptions.MaxRequestBytes"/> and
     /// <see cref="EtcdProviderOptions.MaxResponseBytes"/>.
     /// </summary>
     private const int MinMaxBytes = 1_024;
 
     /// <summary>
-    /// The least value of <see cref="EtcdProviderOptions.RequestTimeout"/>, which is included.
+    /// Gets the least value of <see cref="EtcdProviderOptions.RequestTimeout"/>, which is included.
     /// </summary>
     private static TimeSpan MinRequestTimeout { get; } = TimeSpan.FromMilliseconds(1);
 
     /// <summary>
-    /// The greatest value of <see cref="EtcdProviderOptions.RequestTimeout"/>, which is excluded.
+    /// Gets the greatest value of <see cref="EtcdProviderOptions.RequestTimeout"/>, which is excluded.
     /// </summary>
     private static TimeSpan MaxRequestTimeout { get; } = TimeSpan.FromHours(1);
+
+    // The messages follow the bounds they name, since static properties are set in the order they are written.
+    /// <summary>
+    /// Gets the message that refuses a request timeout outside its range.
+    /// </summary>
+    internal static string RequestTimeoutMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"EtcdProviderOptions.RequestTimeout is at least {MinRequestTimeout.TotalMilliseconds} millisecond and less than {MaxRequestTimeout.TotalHours} hour."
+        );
+
+    /// <summary>
+    /// Gets the message that refuses a request size limit below its least value.
+    /// </summary>
+    internal static string MaxRequestBytesMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"EtcdProviderOptions.MaxRequestBytes is at least {MinMaxBytes:N0}."
+        );
+
+    /// <summary>
+    /// Gets the message that refuses an answer size limit below its least value.
+    /// </summary>
+    internal static string MaxResponseBytesMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"EtcdProviderOptions.MaxResponseBytes is at least {MinMaxBytes:N0}."
+        );
 
     extension(ICoordinationBuilder builder)
     {

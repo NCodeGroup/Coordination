@@ -480,6 +480,45 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 
     #endregion
 
+    #region RequestTimeoutMessage Property Tests
+
+    [Fact]
+    public void RequestTimeoutMessage_Always_NamesTheBoundsOfTheTimeout()
+    {
+        var message = EtcdCoordinationBuilderExtensions.RequestTimeoutMessage;
+
+        Assert.Equal(
+            "EtcdProviderOptions.RequestTimeout is at least 1 millisecond and less than 1 hour.",
+            message
+        );
+    }
+
+    #endregion
+
+    #region MaxRequestBytesMessage Property Tests
+
+    [Fact]
+    public void MaxRequestBytesMessage_Always_NamesTheLeastLimit()
+    {
+        var message = EtcdCoordinationBuilderExtensions.MaxRequestBytesMessage;
+
+        Assert.Equal("EtcdProviderOptions.MaxRequestBytes is at least 1,024.", message);
+    }
+
+    #endregion
+
+    #region MaxResponseBytesMessage Property Tests
+
+    [Fact]
+    public void MaxResponseBytesMessage_Always_NamesTheLeastLimit()
+    {
+        var message = EtcdCoordinationBuilderExtensions.MaxResponseBytesMessage;
+
+        Assert.Equal("EtcdProviderOptions.MaxResponseBytes is at least 1,024.", message);
+    }
+
+    #endregion
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
