@@ -97,6 +97,12 @@ internal sealed partial class EtcdKeys
     public const int MaxPrefixLength = 128;
 
     /// <summary>
+    /// The message of the failure of a key name whose last part starts with "p" and is not a partition depth.
+    /// </summary>
+    public const string DepthMessage =
+        "The etcd key ends with a part that starts with 'p' and is not 'p' and a partition depth above 0.";
+
+    /// <summary>
     /// The longest escaped text, in characters, that a segment keeps as text before it is replaced by its digest.
     /// </summary>
     private const int MaxEscapedLength = 64;
@@ -120,6 +126,11 @@ internal sealed partial class EtcdKeys
     /// The bytes of an encoded digest: "h" and the 43 characters of a SHA-256 hash in unpadded Base64Url.
     /// </summary>
     private const int DigestBytes = 44;
+
+    /// <summary>
+    /// The letter that starts the part of a key name that holds the key's partition depth.
+    /// </summary>
+    private const char DepthMark = 'p';
 
     /// <summary>
     /// Gets the byte that follows each part of a key name.
@@ -355,6 +366,36 @@ internal sealed partial class EtcdKeys
     }
 
     /// <summary>
+    /// Reads the partition depth of the key that a key name names.
+    /// </summary>
+    /// <param name="name">The key name, as <see cref="ForKey"/> returns it.</param>
+    /// <returns>
+    /// The depth that the name's last part gives as "p" and the depth, or 0 when its last part doesn't start with "p".
+    /// </returns>
+    /// <exception cref="FormatException">
+    /// The name's last part starts with "p" and is not "p" and a depth above 0 without a leading zero.
+    /// </exception>
+    public static int PartitionDepthOf(ReadOnlySpan<byte> name)
+    {
+        var parts = name.EndsWith(Separator) ? name[..^1] : name;
+        var start = parts.LastIndexOf(Separator) + 1;
+        var last = parts[start..];
+        if (last.IsEmpty || last[0] != DepthMark)
+        {
+            return 0;
+        }
+
+        var digits = last[1..];
+        var parsed = Utf8Parser.TryParse(digits, out int depth, out var consumed);
+        if (!parsed || consumed != digits.Length || digits[0] is < (byte)'1' or > (byte)'9')
+        {
+            throw new FormatException(DepthMessage);
+        }
+
+        return depth;
+    }
+
+    /// <summary>
     /// Writes the start of every key name of a keyspace: the prefix, the cluster and each encoded segment, each
     /// followed by "/".
     /// </summary>
@@ -384,7 +425,7 @@ internal sealed partial class EtcdKeys
         if (key.PartitionDepth > 0)
         {
             var depth = key.PartitionDepth.ToString(CultureInfo.InvariantCulture);
-            WritePart(destination, "p" + depth);
+            WritePart(destination, DepthMark + depth);
         }
     }
 

@@ -609,4 +609,53 @@ public sealed class EtcdKeysTests
     }
 
     #endregion
+
+    #region PartitionDepthOf Tests
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void PartitionDepthOf_TheNameOfAKey_IsItsDepth(int depth)
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("p1", "a", 2) with { PartitionDepth = depth };
+        var name = keys.ForKey(key, EtcdKeys.Records);
+
+        var actual = EtcdKeys.PartitionDepthOf(name);
+
+        Assert.Equal(depth, actual);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/")]
+    [InlineData("p/prod/_r/ta")]
+    public void PartitionDepthOf_ANameWithoutADepth_IsZero(string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+
+        var actual = EtcdKeys.PartitionDepthOf(bytes);
+
+        Assert.Equal(0, actual);
+    }
+
+    [Theory]
+    [InlineData("p/prod/_r/ta/p/")]
+    [InlineData("p/prod/_r/ta/p0/")]
+    [InlineData("p/prod/_r/ta/p01/")]
+    [InlineData("p/prod/_r/ta/p-1/")]
+    [InlineData("p/prod/_r/ta/p+1/")]
+    [InlineData("p/prod/_r/ta/p1x/")]
+    [InlineData("p/prod/_r/ta/p99999999999/")]
+    public void PartitionDepthOf_ALastPartThatIsNotADepth_ThrowsFormatException(string name)
+    {
+        var bytes = Encoding.UTF8.GetBytes(name);
+
+        var exception = Assert.Throws<FormatException>(() => EtcdKeys.PartitionDepthOf(bytes));
+
+        Assert.Equal(EtcdKeys.DepthMessage, exception.Message);
+    }
+
+    #endregion
 }
