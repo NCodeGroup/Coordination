@@ -1,9 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Leases;
-
-namespace NCode.Coordination.Etcd.Tests.Leases;
+namespace NCode.Coordination.Etcd.Leases.Tests;
 
 public sealed class EtcdLeaseTermTests
 {

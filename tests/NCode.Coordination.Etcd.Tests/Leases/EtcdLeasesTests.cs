@@ -3,12 +3,11 @@
 
 using System.Diagnostics;
 using System.Text;
-using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
 
-namespace NCode.Coordination.Etcd.Tests.Leases;
+namespace NCode.Coordination.Etcd.Leases.Tests;
 
 public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
 {
@@ -106,34 +105,91 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task Lease_GrantedKeptAliveAndRevoked_EndsAsEtcdSaysIt(string release)
+    public async Task KeepAliveAsync_ALiveLease_RenewsToThirtySeconds(string release)
     {
         var (_, leases) = Create(release);
         var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
 
         var renewed = await leases.KeepAliveAsync(lease.Id, TestContext.Current.CancellationToken);
-        var live = await leases.TimeToLiveAsync(lease.Id, TestContext.Current.CancellationToken);
-        var revoked = await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
-        var keptAfter = await leases.KeepAliveAsync(
-            lease.Id,
-            TestContext.Current.CancellationToken
-        );
-        var liveAfter = await leases.TimeToLiveAsync(
-            lease.Id,
-            TestContext.Current.CancellationToken
-        );
-        var revokedAgain = await leases.RevokeAsync(
-            lease.Id,
-            TestContext.Current.CancellationToken
-        );
 
         Assert.Equal(30, renewed);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task KeepAliveAsync_ARevokedLease_ReturnsNull(string release)
+    {
+        var (_, leases) = Create(release);
+        var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
+        await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
+
+        var renewed = await leases.KeepAliveAsync(lease.Id, TestContext.Current.CancellationToken);
+
+        Assert.Null(renewed);
+    }
+
+    #endregion
+
+    #region TimeToLiveAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task TimeToLiveAsync_ALiveLease_ReturnsOneToThirtySeconds(string release)
+    {
+        var (_, leases) = Create(release);
+        var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
+
+        var live = await leases.TimeToLiveAsync(lease.Id, TestContext.Current.CancellationToken);
+
         Assert.NotNull(live);
         Assert.InRange(live.Value, 1, 30);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task TimeToLiveAsync_ARevokedLease_ReturnsNull(string release)
+    {
+        var (_, leases) = Create(release);
+        var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
+        await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
+
+        var live = await leases.TimeToLiveAsync(lease.Id, TestContext.Current.CancellationToken);
+
+        Assert.Null(live);
+    }
+
+    #endregion
+
+    #region RevokeAsync Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RevokeAsync_ALiveLease_ReturnsTrue(string release)
+    {
+        var (_, leases) = Create(release);
+        var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
+
+        var revoked = await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
+
         Assert.True(revoked);
-        Assert.Null(keptAfter);
-        Assert.Null(liveAfter);
-        Assert.False(revokedAgain);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task RevokeAsync_ARevokedLease_ReturnsFalse(string release)
+    {
+        var (_, leases) = Create(release);
+        var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
+        await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
+
+        var revoked = await leases.RevokeAsync(lease.Id, TestContext.Current.CancellationToken);
+
+        Assert.False(revoked);
     }
 
     #endregion

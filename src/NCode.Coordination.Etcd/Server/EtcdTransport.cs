@@ -9,16 +9,16 @@ namespace NCode.Coordination.Etcd.Server;
 // ADR-1047 rule 2.
 internal sealed class EtcdTransport : IDisposable
 {
+    /// <summary>
+    /// Gets how long a pooled connection lives, so a request meets a changed DNS answer.
+    /// </summary>
+    public static TimeSpan PooledConnectionLifetime { get; } = TimeSpan.FromMinutes(2);
+
     private EtcdTransport(HttpClient client, bool ownsClient)
     {
         Client = client;
         OwnsClient = ownsClient;
     }
-
-    /// <summary>
-    /// Gets how long a pooled connection lives, so a request meets a changed DNS answer.
-    /// </summary>
-    public static TimeSpan PooledConnectionLifetime { get; } = TimeSpan.FromMinutes(2);
 
     /// <summary>
     /// Gets the client that sends the requests.

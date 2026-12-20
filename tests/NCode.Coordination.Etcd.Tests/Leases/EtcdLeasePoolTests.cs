@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Time.Testing;
-using NCode.Coordination.Etcd.Leases;
 
-namespace NCode.Coordination.Etcd.Tests.Leases;
+namespace NCode.Coordination.Etcd.Leases.Tests;
 
 public sealed class EtcdLeasePoolTests
 {

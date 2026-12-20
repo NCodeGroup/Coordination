@@ -31,12 +31,12 @@ public sealed class EtcdServerFaultTests
         return new EtcdServer(transport, settings, null);
     }
 
-    #region Cluster Tests
+    #region PutAsync Tests
 
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task Cluster_PausedFollowers_FailsAWriteUnknownAndAReadKnown(string release)
+    public async Task PutAsync_WithPausedFollowers_IsUnknownWhileRangeAsyncIsKnown(string release)
     {
         await using var cluster = await EtcdCluster.StartAsync(
             EtcdImages.Of(release),
@@ -71,14 +71,10 @@ public sealed class EtcdServerFaultTests
         Assert.False(readException.OutcomeUnknown);
     }
 
-    #endregion
-
-    #region Single Tests
-
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task Single_PausedMember_TimesOutAWriteUnknown(string release)
+    public async Task PutAsync_OnAPausedMember_TimesOutUnknown(string release)
     {
         await using var cluster = await EtcdCluster.StartAsync(
             EtcdImages.Of(release),
