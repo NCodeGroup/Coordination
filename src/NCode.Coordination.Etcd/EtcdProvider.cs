@@ -29,6 +29,10 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <summary>
     /// Creates the provider and the services that share its seam to etcd.
     /// </summary>
+    /// <remarks>
+    /// The constructor does no I/O: it sends nothing to etcd, and the first request goes out when the host's start
+    /// probes the provider.
+    /// </remarks>
     /// <param name="transport">
     /// The transport whose client sends the requests. The provider disposes it, which disposes the client only when the
     /// transport owns it.
