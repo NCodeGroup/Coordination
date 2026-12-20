@@ -1044,6 +1044,25 @@ public sealed class EtcdServerTests : IDisposable
         Assert.IsType<JsonException>(exception.InnerException);
     }
 
+    [Fact]
+    public async Task PutAsync_WithUserAndATokenlessAuthenticationAnswer_IsKnownUnavailableAndSendsNoPut()
+    {
+        var credentials = new EtcdCredentials("u", "p");
+        var server = CreateServer(credentials: credentials);
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = PutRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal("http://127.0.0.1:2379/v3/auth/authenticate", uri.OriginalString);
+    }
+
     #endregion
 
     #region TxnAsync Tests

@@ -47,7 +47,7 @@ internal static class EtcdLeaseUse
     {
         foreach (var operation in operations)
         {
-            if (operation.RequestPut is { Lease: not 0 })
+            if (operation.RequestPut is { } put && Names(put))
             {
                 return true;
             }

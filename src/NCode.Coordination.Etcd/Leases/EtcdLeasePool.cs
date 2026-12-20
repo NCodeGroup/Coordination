@@ -30,6 +30,11 @@ internal sealed class EtcdLeasePool(TimeProvider time)
     /// <summary>
     /// Gets how many leases the pool holds.
     /// </summary>
+    /// <remarks>
+    /// Only tests read it, to see what a call leaves in the pool: that <see cref="DropEnded"/> removes an ended lease,
+    /// which <see cref="TryFind"/> can't show, since it passes over an ended lease as over one with too few seconds
+    /// left.
+    /// </remarks>
     public int Count
     {
         get

@@ -80,6 +80,7 @@ internal static class EtcdEndpoints
     /// <param name="endpoints">The checked endpoints.</param>
     /// <param name="allowUnencrypted">Whether the options allow requests without TLS.</param>
     /// <returns>True when the options allow it, or when every endpoint is https or local.</returns>
+    /// <exception cref="ArgumentNullException">The endpoints are null.</exception>
     public static bool IsAllowed(IReadOnlyList<Uri> endpoints, bool allowUnencrypted)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
