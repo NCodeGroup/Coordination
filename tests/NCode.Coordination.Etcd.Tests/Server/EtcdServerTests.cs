@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
@@ -471,6 +472,26 @@ public sealed class EtcdServerTests : IDisposable
         var response = await server.RangeAsync(request, TestContext.Current.CancellationToken);
 
         Assert.Empty(response.Kvs);
+    }
+
+    [Fact]
+    public async Task RangeAsync_UndeclaredBodyPastTheFirstRent_IsReadWhole()
+    {
+        var server = CreateServer();
+        var value = new byte[6_000];
+        value.AsSpan().Fill(7);
+        var encoded = Convert.ToBase64String(value);
+        var json = $$"""{"kvs":[{"key":"YQ==","value":"{{encoded}}"}]}""";
+        var body = Encoding.UTF8.GetBytes(json);
+        var content = new StubContent(body, declaredLength: null);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = RangeRequest();
+
+        var response = await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        var kv = Assert.Single(response.Kvs);
+        Assert.Equal(value, kv.Value);
     }
 
     [Fact]

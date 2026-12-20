@@ -114,6 +114,35 @@ public sealed class EtcdPooledBufferTests
 
     #endregion
 
+    #region ResetWrittenCount Tests
+
+    [Fact]
+    public void ResetWrittenCount_AfterAWrite_EmptiesTheBuffer()
+    {
+        using var buffer = new EtcdPooledBuffer();
+        Write(buffer, "body"u8);
+
+        buffer.ResetWrittenCount();
+
+        Assert.Equal(0, buffer.WrittenCount);
+    }
+
+    [Fact]
+    public void ResetWrittenCount_ThenAWrite_HoldsOnlyTheNewBytes()
+    {
+        using var buffer = new EtcdPooledBuffer();
+        Write(buffer, "first"u8);
+        buffer.ResetWrittenCount();
+
+        Write(buffer, "next"u8);
+
+        var written = buffer.WrittenMemory.ToArray();
+        var expected = "next"u8.ToArray();
+        Assert.Equal(expected, written);
+    }
+
+    #endregion
+
     #region Dispose Tests
 
     [Fact]

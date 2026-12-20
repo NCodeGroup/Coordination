@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Buffers;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
@@ -29,11 +30,6 @@ internal sealed class EtcdServer(
     /// </summary>
     public const string AuthenticationRefusedPrefix =
         "The etcd server refused to authenticate the provider's user: ";
-
-    /// <summary>
-    /// The bytes the seam reads an answer into first, when the answer declares no length.
-    /// </summary>
-    private const int FirstReadBytes = 4_096;
 
     /// <summary>
     /// The most bytes that the seam reads of the answer to an authentication, which holds the token.
@@ -339,172 +335,208 @@ internal sealed class EtcdServer(
                 ?? await RenewTokenAsync(null, cancellationToken).ConfigureAwait(false);
         }
 
-        var (status, answer) = await PostAsync(
-                operation,
-                body.WrittenMemory,
-                sent,
-                namesLease,
-                null,
-                cancellationToken
-            )
-            .ConfigureAwait(false);
+        var post = new EtcdPost(operation.Path, body.WrittenMemory, operation.Write)
+        {
+            Authorization = sent,
+            NamesLease = namesLease,
+        };
+
+        // The answer holds no secret either, so it is read into an array from the shared pool, which stays rented
+        // until the answer is read.
+        using var answer = new EtcdPooledBuffer();
+        var status = await PostAsync(post, answer, cancellationToken).ConfigureAwait(false);
 
         if (status == HttpStatusCode.Unauthorized && Credentials is not null)
         {
             var renewed = await RenewTokenAsync(sent, cancellationToken).ConfigureAwait(false);
-            (status, answer) = await PostAsync(
-                    operation,
-                    body.WrittenMemory,
-                    renewed,
-                    namesLease,
-                    null,
-                    cancellationToken
-                )
-                .ConfigureAwait(false);
+            var again = post with { Authorization = renewed };
+            answer.ResetWrittenCount();
+            status = await PostAsync(again, answer, cancellationToken).ConfigureAwait(false);
         }
 
         if (status == HttpStatusCode.OK)
         {
-            return Deserialize(answer.Span, operation.ResponseInfo, operation.Write);
+            return Deserialize(answer.WrittenMemory.Span, operation.ResponseInfo, operation.Write);
         }
 
-        throw Fail(status, answer.Span, operation.Write, namesLease);
+        throw Fail(status, answer.WrittenMemory.Span, operation.Write, namesLease);
     }
 
     /// <summary>
-    /// Posts a request to the current endpoint and reads the whole answer.
+    /// Posts a request to the current endpoint and reads its answer, which holds no secret, into a pooled buffer.
     /// </summary>
-    /// <typeparam name="TRequest">The type of the request.</typeparam>
-    /// <typeparam name="TResponse">The type of the answer.</typeparam>
-    /// <param name="operation">The description of the request, whose path and kind the post uses.</param>
-    /// <param name="body">The JSON body of the request.</param>
-    /// <param name="authorization">The token to send, or null to send none.</param>
-    /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
-    /// <param name="secretAnswer">The pinned buffer that the answer is read into when it holds a secret, or null.</param>
+    /// <param name="post">The request.</param>
+    /// <param name="answer">The pooled buffer that the answer is read into.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>The status and the body of the answer.</returns>
-    private async ValueTask<(HttpStatusCode Status, ReadOnlyMemory<byte> Body)> PostAsync<
-        TRequest,
-        TResponse
-    >(
-        EtcdOperation<TRequest, TResponse> operation,
-        ReadOnlyMemory<byte> body,
-        string? authorization,
-        bool namesLease,
-        EtcdSecretBuffer? secretAnswer,
+    /// <returns>The status of the answer.</returns>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or the answer declares or holds more bytes than <see cref="EtcdSettings.MaxResponseBytes"/>,
+    /// or than the longest array holds.
+    /// </exception>
+    private async ValueTask<HttpStatusCode> PostAsync(
+        EtcdPost post,
+        EtcdPooledBuffer answer,
         CancellationToken cancellationToken
     )
-        where TResponse : class
     {
-        var write = operation.Write;
+        var limit = Math.Min(Settings.MaxResponseBytes, Array.MaxLength - 1);
+        var (status, fits) = await ExchangeAsync(post, answer, limit, cancellationToken)
+            .ConfigureAwait(false);
+        if (!fits)
+        {
+            throw TooLarge(post.Write, limit);
+        }
+
+        return status;
+    }
+
+    /// <summary>
+    /// Posts a request whose answer holds a secret to the current endpoint, and reads the answer into a pinned buffer,
+    /// which holds the longest answer the seam reads with a byte to spare.
+    /// </summary>
+    /// <param name="post">The request.</param>
+    /// <param name="answer">The pinned buffer that the answer is read into, which its owner zeroes.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The status of the answer.</returns>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or the answer declares or holds more bytes than the buffer reads.
+    /// </exception>
+    private async ValueTask<HttpStatusCode> PostForSecretAsync(
+        EtcdPost post,
+        EtcdSecretBuffer answer,
+        CancellationToken cancellationToken
+    )
+    {
+        var limit = answer.Capacity - 1;
+        var (status, fits) = await ExchangeAsync(post, answer, limit, cancellationToken)
+            .ConfigureAwait(false);
+        if (!fits)
+        {
+            throw AuthenticationTooLarge(limit);
+        }
+
+        return status;
+    }
+
+    /// <summary>
+    /// Posts a request to the current endpoint and reads its answer into a buffer, and moves the next request to the
+    /// next endpoint after an answer that etcd itself didn't give.
+    /// </summary>
+    /// <param name="post">The request.</param>
+    /// <param name="answer">The buffer that the answer is read into.</param>
+    /// <param name="limit">The most bytes of the answer that the buffer takes.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// The status of the answer, and false when the answer declares or holds more than <paramref name="limit"/>
+    /// bytes, of which the buffer then holds at most one byte more than the limit.
+    /// </returns>
+    private async ValueTask<(HttpStatusCode Status, bool Fits)> ExchangeAsync(
+        EtcdPost post,
+        IBufferWriter<byte> answer,
+        int limit,
+        CancellationToken cancellationToken
+    )
+    {
         var index = Volatile.Read(ref endpointIndex);
 
-        using var content = new ReadOnlyMemoryContent(body);
+        using var content = new ReadOnlyMemoryContent(post.Body);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
 
-        var uri = new Uri(Settings.Endpoints[index], operation.Path);
+        var uri = new Uri(Settings.Endpoints[index], post.Path);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
-        if (authorization is not null)
+        if (post.Authorization is not null)
         {
-            message.Headers.TryAddWithoutValidation("Authorization", authorization);
+            message.Headers.TryAddWithoutValidation("Authorization", post.Authorization);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Settings.RequestTimeout);
 
         HttpStatusCode status;
-        ReadOnlyMemory<byte> answer;
+        bool fits;
         try
         {
             using var response = await Transport
                 .Client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
                 .ConfigureAwait(false);
             status = response.StatusCode;
-            if (secretAnswer is null)
-            {
-                answer = await ReadBodyAsync(response.Content, write, timeout.Token)
-                    .ConfigureAwait(false);
-            }
-            else
-            {
-                answer = await ReadSecretBodyAsync(response.Content, secretAnswer, timeout.Token)
-                    .ConfigureAwait(false);
-            }
+            fits = await ReadBodyAsync(response.Content, answer, limit, timeout.Token)
+                .ConfigureAwait(false);
         }
         catch (OperationCanceledException exception)
             when (!cancellationToken.IsCancellationRequested)
         {
             MoveToNextEndpoint(index);
-            throw EtcdFailures.Lost(exception, write);
+            throw EtcdFailures.Lost(exception, post.Write);
         }
         catch (IOException exception)
         {
             MoveToNextEndpoint(index);
-            throw EtcdFailures.Lost(exception, write);
+            throw EtcdFailures.Lost(exception, post.Write);
         }
         catch (HttpRequestException exception)
         {
             MoveToNextEndpoint(index);
             throw EtcdFailures.IsNotSent(exception)
                 ? EtcdFailures.NotSent(exception)
-                : EtcdFailures.Lost(exception, write);
+                : EtcdFailures.Lost(exception, post.Write);
         }
 
-        if (!KeepsEndpoint(status, namesLease))
+        // An answer too long to read fails before its status counts, so it leaves the endpoint as it is.
+        if (fits && !KeepsEndpoint(status, post.NamesLease))
         {
             MoveToNextEndpoint(index);
         }
 
-        return (status, answer);
+        return (status, fits);
     }
 
     /// <summary>
-    /// Reads the body of an answer as its bytes arrive, and refuses one longer than the settings allow.
+    /// Reads the body of an answer into a buffer as its bytes arrive, and stops one byte past a limit.
     /// </summary>
     /// <param name="content">The body of the answer.</param>
-    /// <param name="write">True when the request writes, so it may have taken effect.</param>
+    /// <param name="destination">The buffer that the body is read into.</param>
+    /// <param name="limit">The most bytes of the body that the buffer takes.</param>
     /// <param name="cancellationToken">The token that cancels the read.</param>
-    /// <returns>The bytes of the body.</returns>
-    /// <exception cref="CoordinationException">
-    /// The body declares or holds more bytes than <see cref="EtcdSettings.MaxResponseBytes"/>, or than the longest
-    /// array holds.
-    /// </exception>
-    private async ValueTask<ReadOnlyMemory<byte>> ReadBodyAsync(
+    /// <returns>
+    /// True when the whole body is read; false when it declares or holds more than <paramref name="limit"/> bytes.
+    /// </returns>
+    private static async ValueTask<bool> ReadBodyAsync(
         HttpContent content,
-        bool write,
+        IBufferWriter<byte> destination,
+        int limit,
         CancellationToken cancellationToken
     )
     {
-        var limit = Math.Min(Settings.MaxResponseBytes, Array.MaxLength - 1);
         var declared = content.Headers.ContentLength;
         if (declared > limit)
         {
-            throw TooLarge(write, limit);
+            return false;
         }
 
         var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        var size = (int)Math.Min(declared ?? FirstReadBytes, limit) + 1;
-        var buffer = new byte[size];
+
+        // The first read asks for room for the whole declared body and one byte more, so a body that keeps to its
+        // length is read without the buffer growing.
+        var sizeHint = (int)(declared ?? 0) + 1;
         var length = 0;
         while (true)
         {
-            if (length == buffer.Length)
-            {
-                var grown = (int)Math.Min(2L * buffer.Length, limit + 1L);
-                Array.Resize(ref buffer, grown);
-            }
-
-            var free = buffer.AsMemory(length);
-            var read = await stream.ReadAsync(free, cancellationToken).ConfigureAwait(false);
+            var free = destination.GetMemory(sizeHint);
+            sizeHint = 0;
+            var room = limit + 1 - length;
+            var target = free.Length > room ? free[..room] : free;
+            var read = await stream.ReadAsync(target, cancellationToken).ConfigureAwait(false);
             if (read == 0)
             {
-                return buffer.AsMemory(0, length);
+                return true;
             }
 
+            destination.Advance(read);
             length += read;
             if (length > limit)
             {
-                throw TooLarge(write, limit);
+                return false;
             }
         }
     }
@@ -526,45 +558,6 @@ internal sealed class EtcdServer(
                 + allowed
                 + " bytes that MaxResponseBytes allows."
         );
-    }
-
-    /// <summary>
-    /// Reads the body of an answer that holds a secret into a pinned buffer, and refuses one longer than the buffer
-    /// holds with a byte to spare.
-    /// </summary>
-    /// <param name="content">The body of the answer.</param>
-    /// <param name="destination">The pinned buffer, which its owner zeroes.</param>
-    /// <param name="cancellationToken">The token that cancels the read.</param>
-    /// <returns>The bytes of the body, in the buffer.</returns>
-    /// <exception cref="CoordinationException">The body declares or holds more bytes than the buffer reads.</exception>
-    private static async ValueTask<ReadOnlyMemory<byte>> ReadSecretBodyAsync(
-        HttpContent content,
-        EtcdSecretBuffer destination,
-        CancellationToken cancellationToken
-    )
-    {
-        var limit = destination.Capacity - 1;
-        if (content.Headers.ContentLength > limit)
-        {
-            throw AuthenticationTooLarge(limit);
-        }
-
-        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        while (true)
-        {
-            var free = destination.GetMemory();
-            var read = await stream.ReadAsync(free, cancellationToken).ConfigureAwait(false);
-            if (read == 0)
-            {
-                return destination.WrittenMemory;
-            }
-
-            destination.Advance(read);
-            if (destination.WrittenCount > limit)
-            {
-                throw AuthenticationTooLarge(limit);
-            }
-        }
     }
 
     /// <summary>
@@ -690,15 +683,9 @@ internal sealed class EtcdServer(
 
         // The answer holds the token, so it is read into a pinned buffer that is zeroed once the token is read.
         var answerLimit = Math.Min(Settings.MaxResponseBytes, AuthenticationAnswerBytes);
-        using var answerBuffer = new EtcdSecretBuffer(answerLimit + 1);
-        var (status, answer) = await PostAsync(
-                operation,
-                body.WrittenMemory,
-                null,
-                false,
-                answerBuffer,
-                cancellationToken
-            )
+        using var answer = new EtcdSecretBuffer(answerLimit + 1);
+        var post = new EtcdPost(operation.Path, body.WrittenMemory, operation.Write);
+        var status = await PostForSecretAsync(post, answer, cancellationToken)
             .ConfigureAwait(false);
 
         if (
@@ -708,7 +695,7 @@ internal sealed class EtcdServer(
                 or HttpStatusCode.Forbidden
         )
         {
-            var refusal = ReadError(answer.Span);
+            var refusal = ReadError(answer.WrittenMemory.Span);
             var description = EtcdFailures.Describe(status, refusal);
             throw new CoordinationException(
                 CoordinationErrorCodes.AccessDenied,
@@ -719,11 +706,15 @@ internal sealed class EtcdServer(
 
         if (status != HttpStatusCode.OK)
         {
-            var error = ReadError(answer.Span);
+            var error = ReadError(answer.WrittenMemory.Span);
             throw EtcdFailures.FromStatus(status, error, false);
         }
 
-        var response = Deserialize(answer.Span, operation.ResponseInfo, operation.Write);
+        var response = Deserialize(
+            answer.WrittenMemory.Span,
+            operation.ResponseInfo,
+            operation.Write
+        );
         if (string.IsNullOrEmpty(response.Token))
         {
             var noToken = new JsonException(

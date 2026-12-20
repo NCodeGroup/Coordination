@@ -61,6 +61,11 @@ internal sealed class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
     public Span<byte> GetSpan(int sizeHint = 0) => GetMemory(sizeHint).Span;
 
     /// <summary>
+    /// Forgets the bytes written, so the buffer takes new ones from its start, in the array it holds.
+    /// </summary>
+    public void ResetWrittenCount() => WrittenCount = 0;
+
+    /// <summary>
     /// Returns the rented array to the shared pool.
     /// </summary>
     public void Dispose()
