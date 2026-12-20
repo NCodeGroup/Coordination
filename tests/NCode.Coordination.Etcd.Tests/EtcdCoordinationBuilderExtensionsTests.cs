@@ -59,11 +59,10 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
     public void AddEtcdProvider_EndpointWithAPath_Throws()
     {
         var builder = CreateBuilder();
+        var endpointWithAPath = new Uri("http://127.0.0.1:2379/v3/");
 
         var exception = Assert.Throws<ArgumentException>(() =>
-            builder.Object.AddEtcdProvider(options =>
-                options.Endpoints.Add(new Uri("http://127.0.0.1:2379/v3/"))
-            )
+            builder.Object.AddEtcdProvider(options => options.Endpoints.Add(endpointWithAPath))
         );
 
         Assert.Equal("configure", exception.ParamName);
@@ -194,14 +193,16 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 
         Assert.Same(builder.Object, result);
         Assert.NotNull(factory);
-        using var provider = Assert.IsType<EtcdProvider>(factory(services));
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
         Assert.Equal("etcd", provider.Declaration.Provider);
         Assert.Equal("etcd-cluster", provider.Declaration.Profile);
         Assert.Equal(EtcdKeys.DefaultPrefix, provider.Keys.Prefix);
         var settings = provider.Server.Settings;
         Assert.Equal([Endpoint], settings.Endpoints);
         Assert.Equal(EtcdKeys.DefaultPrefix, settings.KeyPrefix);
-        Assert.Equal(TimeSpan.FromSeconds(10), settings.RequestTimeout);
+        var expectedTimeout = TimeSpan.FromSeconds(10);
+        Assert.Equal(expectedTimeout, settings.RequestTimeout);
         Assert.Equal(1_572_864, settings.MaxRequestBytes);
         Assert.False(settings.AllowUnencryptedConnections);
     }
@@ -216,11 +217,14 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var handler = new RecordingHandler();
         using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         IServiceProvider? received = null;
+        var endpointA = new Uri("https://etcd-a.invalid:2379");
+        var endpointB = new Uri("https://etcd-b.invalid:2379/");
+        var requestTimeout = TimeSpan.FromSeconds(3);
 
         builder.Object.AddEtcdProvider(options =>
         {
-            options.Endpoints.Add(new Uri("https://etcd-a.invalid:2379"));
-            options.Endpoints.Add(new Uri("https://etcd-b.invalid:2379/"));
+            options.Endpoints.Add(endpointA);
+            options.Endpoints.Add(endpointB);
             options.UserName = "etcd-user";
             options.Password = "etcd-secret";
             options.KeyPrefix = "tenant/";
@@ -231,29 +235,30 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
             };
             options.Profile = EtcdProfiles.SingleMember;
             options.AllowUnencryptedConnections = true;
-            options.RequestTimeout = TimeSpan.FromSeconds(3);
+            options.RequestTimeout = requestTimeout;
             options.MaxRequestBytes = 10 << 20;
         });
 
         Assert.NotNull(factory);
-        var provider = Assert.IsType<EtcdProvider>(factory(services));
+        var created = factory(services);
+        var provider = Assert.IsType<EtcdProvider>(created);
         Assert.Same(services, received);
         Assert.Equal("etcd-single-member", provider.Declaration.Profile);
         Assert.Equal("tenant/", provider.Keys.Prefix);
         var settings = provider.Server.Settings;
-        Assert.Equal(
-            [new Uri("https://etcd-a.invalid:2379/"), new Uri("https://etcd-b.invalid:2379/")],
-            settings.Endpoints
-        );
+        var normalizedA = new Uri("https://etcd-a.invalid:2379/");
+        var normalizedB = new Uri("https://etcd-b.invalid:2379/");
+        Assert.Equal([normalizedA, normalizedB], settings.Endpoints);
         Assert.Equal("tenant/", settings.KeyPrefix);
-        Assert.Equal(TimeSpan.FromSeconds(3), settings.RequestTimeout);
+        Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(10 << 20, settings.MaxRequestBytes);
         Assert.True(settings.AllowUnencryptedConnections);
 
         await Assert.ThrowsAsync<CoordinationException>(() =>
             provider.ProbeAsync(cancellationToken).AsTask()
         );
-        Assert.Equal(new Uri("https://etcd-a.invalid:2379/v3/auth/authenticate"), handler.Uris[0]);
+        var expectedUri = new Uri("https://etcd-a.invalid:2379/v3/auth/authenticate");
+        Assert.Equal(expectedUri, handler.Uris[0]);
         Assert.Contains("\"name\":\"etcd-user\"", handler.Bodies[0], StringComparison.Ordinal);
         Assert.Contains(
             "\"password\":\"etcd-secret\"",
@@ -274,12 +279,13 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var builder = CreateBuilder(f => factory = f);
         await using var services = new ServiceCollection().BuildServiceProvider();
 
-        builder.Object.AddEtcdProvider(options =>
-            options.Endpoints.Add(new Uri("http://etcd.invalid:2379"))
-        );
+        var remoteEndpoint = new Uri("http://etcd.invalid:2379");
+
+        builder.Object.AddEtcdProvider(options => options.Endpoints.Add(remoteEndpoint));
 
         Assert.NotNull(factory);
-        using var provider = Assert.IsType<EtcdProvider>(factory(services));
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             provider.ProbeAsync(cancellationToken).AsTask()
         );
@@ -296,17 +302,19 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         await using var services = new ServiceCollection().BuildServiceProvider();
         var handler = new RecordingHandler();
         using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var remoteEndpoint = new Uri("http://etcd.invalid:2379");
 
         builder.Object.AddEtcdProvider(options =>
         {
-            options.Endpoints.Add(new Uri("http://etcd.invalid:2379"));
+            options.Endpoints.Add(remoteEndpoint);
             options.UserName = "etcd-user";
             options.Password = "etcd-secret";
             options.HttpClient = _ => client;
         });
 
         Assert.NotNull(factory);
-        using var provider = Assert.IsType<EtcdProvider>(factory(services));
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             provider.ProbeAsync(cancellationToken).AsTask()
         );
@@ -328,14 +336,13 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
             CancellationToken cancellationToken
         )
         {
-            Uris.Add(
-                request.RequestUri ?? throw new InvalidOperationException("The request has no URI.")
-            );
-            Bodies.Add(
-                request.Content is { } content
-                    ? await content.ReadAsStringAsync(cancellationToken)
-                    : string.Empty
-            );
+            var uri = request.RequestUri
+                ?? throw new InvalidOperationException("The request has no URI.");
+            Uris.Add(uri);
+            var body = request.Content is { } content
+                ? await content.ReadAsStringAsync(cancellationToken)
+                : string.Empty;
+            Bodies.Add(body);
 
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {

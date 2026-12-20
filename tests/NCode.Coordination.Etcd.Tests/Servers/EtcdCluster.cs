@@ -59,7 +59,8 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         var token = "etcd-" + Guid.NewGuid().ToString("N");
         var network = new NetworkBuilder().WithName(token).Build();
         var names = Enumerable.Range(0, memberCount).Select(index => $"m{index}").ToArray();
-        var initial = string.Join(',', names.Select(name => $"{name}=http://{name}:{PeerPort}"));
+        var peers = names.Select(name => $"{name}=http://{name}:{PeerPort}");
+        var initial = string.Join(',', peers);
         var containers = names
             .Select(name => CreateMember(image, network, name, initial, token))
             .ToImmutableArray();
@@ -67,9 +68,8 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         try
         {
             await network.CreateAsync(cancellationToken);
-            await Task.WhenAll(
-                containers.Select(container => container.StartAsync(cancellationToken))
-            );
+            var starts = containers.Select(container => container.StartAsync(cancellationToken));
+            await Task.WhenAll(starts);
 
             var cluster = new EtcdCluster(network, containers);
             if (authentication)
@@ -106,8 +106,12 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         string name,
         string initial,
         string token
-    ) =>
-        new ContainerBuilder(image)
+    )
+    {
+        var waitStrategy = Wait.ForUnixContainer()
+            .UntilHttpRequestIsSucceeded(request => request.ForPort(ClientPort).ForPath("/health"));
+
+        return new ContainerBuilder(image)
             .WithNetwork(network)
             .WithNetworkAliases(name)
             .WithPortBinding(ClientPort, assignRandomHostPort: true)
@@ -132,13 +136,9 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
                 "--initial-cluster-state",
                 "new"
             )
-            .WithWaitStrategy(
-                Wait.ForUnixContainer()
-                    .UntilHttpRequestIsSucceeded(request =>
-                        request.ForPort(ClientPort).ForPath("/health")
-                    )
-            )
+            .WithWaitStrategy(waitStrategy)
             .Build();
+    }
 
     /// <summary>
     /// Gets the started members.
@@ -150,9 +150,11 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// </summary>
     public ImmutableArray<Uri> Endpoints { get; } =
     [
-        .. members.Select(member => new Uri(
-            $"http://127.0.0.1:{member.GetMappedPublicPort(ClientPort)}/"
-        )),
+        .. members.Select(member =>
+        {
+            var port = member.GetMappedPublicPort(ClientPort);
+            return new Uri($"http://127.0.0.1:{port}/");
+        }),
     ];
 
     /// <summary>
@@ -215,8 +217,9 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             var result = await Members[0].ExecAsync(["etcdctl", .. command], cancellationToken);
             if (result.ExitCode != 0)
             {
+                var arguments = string.Join(' ', command);
                 throw new InvalidOperationException(
-                    $"etcdctl {string.Join(' ', command)} failed with exit code {result.ExitCode}: {result.Stderr}"
+                    $"etcdctl {arguments} failed with exit code {result.ExitCode}: {result.Stderr}"
                 );
             }
         }

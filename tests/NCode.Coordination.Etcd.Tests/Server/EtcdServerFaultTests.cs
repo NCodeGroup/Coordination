@@ -38,18 +38,16 @@ public sealed class EtcdServerFaultTests
     [InlineData(EtcdImages.Release35)]
     public async Task PutAsync_WithPausedFollowers_IsUnknownWhileRangeAsyncIsKnown(string release)
     {
+        var image = EtcdImages.Of(release);
         await using var cluster = await EtcdCluster.StartAsync(
-            EtcdImages.Of(release),
+            image,
             3,
             authentication: false,
             TestContext.Current.CancellationToken
         );
         using var transport = EtcdTransport.Create();
-        using var server = CreateServer(
-            transport,
-            [cluster.Endpoints[0]],
-            TimeSpan.FromSeconds(20)
-        );
+        var timeout = TimeSpan.FromSeconds(20);
+        using var server = CreateServer(transport, [cluster.Endpoints[0]], timeout);
         var key = NewKey();
         var put = new EtcdPutRequest { Key = key, Value = [1] };
         var range = new EtcdRangeRequest { Key = key, RangeEnd = EtcdKeys.RangeEnd(key) };
@@ -76,14 +74,16 @@ public sealed class EtcdServerFaultTests
     [InlineData(EtcdImages.Release35)]
     public async Task PutAsync_OnAPausedMember_TimesOutUnknown(string release)
     {
+        var image = EtcdImages.Of(release);
         await using var cluster = await EtcdCluster.StartAsync(
-            EtcdImages.Of(release),
+            image,
             1,
             authentication: false,
             TestContext.Current.CancellationToken
         );
         using var transport = EtcdTransport.Create();
-        using var server = CreateServer(transport, [cluster.Endpoints[0]], TimeSpan.FromSeconds(2));
+        var timeout = TimeSpan.FromSeconds(2);
+        using var server = CreateServer(transport, [cluster.Endpoints[0]], timeout);
         var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
         var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
         await cluster.PauseAsync(0, TestContext.Current.CancellationToken);

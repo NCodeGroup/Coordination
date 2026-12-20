@@ -56,7 +56,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task PutAsync_ThenRangeAsyncAndDeleteRangeAsync_RoundTripTheValue(string release)
     {
-        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, User);
         var key = NewKey();
         var rangeEnd = EtcdKeys.RangeEnd(key);
         byte[] value = [1, 2];
@@ -87,7 +88,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task PutAsync_OutsideThePermittedPrefix_IsAccessDeniedAndKnown(string release)
     {
-        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, User);
         var put = new EtcdPutRequest { Key = "outside/"u8.ToArray(), Value = [1] };
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
@@ -103,7 +105,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task PutAsync_WithALeaseThatDoesNotExist_ThrowsLeaseNotFound(string release)
     {
-        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, User);
         var put = new EtcdPutRequest
         {
             Key = NewKey(),
@@ -121,7 +124,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task PutAsync_WithAStaleToken_RenewsItAndWorks(string release)
     {
-        var server = CreateServer(servers.Single(release).Endpoints, User);
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, User);
         var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
         server.UseToken("stale.1");
 
@@ -137,7 +141,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
         string release
     )
     {
-        var server = CreateServer(servers.Single(release).Endpoints, null);
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, null);
         var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
@@ -178,7 +183,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         const string password = "wrong-password";
         var credentials = new EtcdCredentials(EtcdCluster.UserName, password);
-        var server = CreateServer(servers.Single(release).Endpoints, credentials);
+        var single = servers.Single(release);
+        var server = CreateServer(single.Endpoints, credentials);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.AuthenticateAsync(TestContext.Current.CancellationToken).AsTask()
@@ -199,7 +205,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task TxnAsync_ComparingCreateRevision_SucceedsOnceAndThenFails(string release)
     {
-        var server = CreateServer(servers.Cluster(release).Endpoints, null);
+        var cluster = servers.Cluster(release);
+        var server = CreateServer(cluster.Endpoints, null);
         var key = NewKey();
         var compare = new EtcdCompare
         {
@@ -239,7 +246,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task TxnAsync_With129Ranges_IsLimitExceededAndKnown(string release)
     {
-        var server = CreateServer(servers.Cluster(release).Endpoints, null);
+        var cluster = servers.Cluster(release);
+        var server = CreateServer(cluster.Endpoints, null);
         var read = new EtcdRequestOp { RequestRange = new EtcdRangeRequest { Key = NewKey() } };
         EtcdRequestOp[] reads = [.. Enumerable.Repeat(read, 129)];
         var txn = new EtcdTxnRequest { Success = reads };
@@ -258,7 +266,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     public async Task TxnAsync_OfFourMebibytes_IsUnavailableAndKnown(string release)
     {
         const int maxRequestBytes = 10 << 20;
-        var server = CreateServer(servers.Cluster(release).Endpoints, null, maxRequestBytes);
+        var cluster = servers.Cluster(release);
+        var server = CreateServer(cluster.Endpoints, null, maxRequestBytes);
         var id = Guid.NewGuid().ToString("N");
         var prefix = $"{KeyPrefix}test/{id}/";
         var value = new byte[65_536];

@@ -17,11 +17,8 @@ public sealed class EtcdServersTests(EtcdServers servers)
     )
     {
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        using var response = await client.PostAsync(
-            new Uri(endpoint, path),
-            content,
-            cancellationToken
-        );
+        var requestUri = new Uri(endpoint, path);
+        using var response = await client.PostAsync(requestUri, content, cancellationToken);
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var body = await JsonSerializer.DeserializeAsync<JsonElement>(
             stream,
@@ -39,7 +36,8 @@ public sealed class EtcdServersTests(EtcdServers servers)
     public async Task Single_StatusWithoutToken_Returns400(string release)
     {
         using var client = new HttpClient();
-        var endpoint = Assert.Single(servers.Single(release).Endpoints);
+        var single = servers.Single(release);
+        var endpoint = Assert.Single(single.Endpoints);
 
         var (status, body) = await PostAsync(
             client,
@@ -58,7 +56,8 @@ public sealed class EtcdServersTests(EtcdServers servers)
     public async Task Single_AuthenticateWithUser_ReturnsToken(string release)
     {
         using var client = new HttpClient();
-        var endpoint = Assert.Single(servers.Single(release).Endpoints);
+        var single = servers.Single(release);
+        var endpoint = Assert.Single(single.Endpoints);
         var json =
             $$"""{"name":"{{EtcdCluster.UserName}}","password":"{{EtcdCluster.Password}}"}""";
 
@@ -71,7 +70,9 @@ public sealed class EtcdServersTests(EtcdServers servers)
         );
 
         Assert.Equal(200, status);
-        Assert.False(string.IsNullOrEmpty(body.GetProperty("token").GetString()));
+        var token = body.GetProperty("token").GetString();
+        var isTokenEmpty = string.IsNullOrEmpty(token);
+        Assert.False(isTokenEmpty);
     }
 
     #endregion
@@ -98,7 +99,8 @@ public sealed class EtcdServersTests(EtcdServers servers)
             );
 
             Assert.Equal(200, status);
-            Assert.Equal(release, body.GetProperty("version").GetString());
+            var version = body.GetProperty("version").GetString();
+            Assert.Equal(release, version);
         }
     }
 
@@ -119,7 +121,8 @@ public sealed class EtcdServersTests(EtcdServers servers)
         );
 
         Assert.Equal(200, status);
-        Assert.Equal(3, body.GetProperty("members").GetArrayLength());
+        var memberCount = body.GetProperty("members").GetArrayLength();
+        Assert.Equal(3, memberCount);
     }
 
     #endregion

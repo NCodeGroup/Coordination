@@ -166,18 +166,20 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task RunAsync_WhenTwoMembersArePaused_IsUnsupportedOrUnavailable(string release)
     {
+        var image = EtcdImages.Of(release);
         await using var cluster = await EtcdCluster.StartAsync(
-            EtcdImages.Of(release),
+            image,
             3,
             authentication: false,
             TestContext.Current.CancellationToken
         );
         ImmutableArray<Uri> endpoints = [cluster.Endpoints[0]];
+        var timeout = TimeSpan.FromSeconds(3);
         var (_, probe) = CreateProbe(
             endpoints,
             EtcdProfiles.Cluster,
             null,
-            requestTimeout: TimeSpan.FromSeconds(3)
+            requestTimeout: timeout
         );
         await cluster.PauseAsync(1, TestContext.Current.CancellationToken);
         await cluster.PauseAsync(2, TestContext.Current.CancellationToken);
@@ -239,15 +241,17 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     [Fact]
     public void CheckStatus_ForAHealthyMember_Passes()
     {
-        EtcdProbe.CheckStatus(Status());
+        var status = Status();
+
+        EtcdProbe.CheckStatus(status);
     }
 
     [Fact]
     public void CheckStatus_ForAnOldRelease_IsUnsupportedAndNamesIt()
     {
-        var exception = Assert.Throws<CoordinationException>(() =>
-            EtcdProbe.CheckStatus(Status(version: "3.4.30"))
-        );
+        var status = Status(version: "3.4.30");
+
+        var exception = Assert.Throws<CoordinationException>(() => EtcdProbe.CheckStatus(status));
 
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
         Assert.False(exception.OutcomeUnknown);
