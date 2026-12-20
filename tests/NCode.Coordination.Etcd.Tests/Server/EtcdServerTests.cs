@@ -190,7 +190,7 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
-    public async Task RangeAsync_Request_PostsJsonToTheEndpoint()
+    public async Task RangeAsync_Request_PostsToTheRangePathOfTheFirstEndpoint()
     {
         var server = CreateServer();
         var ok = Respond(HttpStatusCode.OK, "{}");
@@ -201,17 +201,53 @@ public sealed class EtcdServerTests : IDisposable
 
         var expectedUri = new Uri("http://127.0.0.1:2379/v3/kv/range");
         var uri = Assert.Single(Handler.Uris);
-        var body = Assert.Single(Handler.Bodies);
-        var contentType = Assert.Single(Handler.ContentTypes);
-        var authorization = Assert.Single(Handler.Authorizations);
         Assert.Equal(expectedUri, uri);
+    }
+
+    [Fact]
+    public async Task RangeAsync_Request_SendsTheRequestAsJson()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
+
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        var body = Assert.Single(Handler.Bodies);
         Assert.Equal("""{"key":"ay8="}""", body);
+    }
+
+    [Fact]
+    public async Task RangeAsync_Request_SendsTheJsonContentType()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
+
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        var contentType = Assert.Single(Handler.ContentTypes);
         Assert.Equal("application/json", contentType);
+    }
+
+    [Fact]
+    public async Task RangeAsync_WithoutUser_SendsNoAuthorization()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var request = RangeRequest();
+
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        var authorization = Assert.Single(Handler.Authorizations);
         Assert.Null(authorization);
     }
 
     [Fact]
-    public async Task RangeAsync_ConnectionError_IsKnownUnavailableAndMovesToTheNextEndpoint()
+    public async Task RangeAsync_ConnectionError_IsKnownUnavailable()
     {
         var server = CreateServer();
         var refused = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
@@ -225,7 +261,22 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task RangeAsync_ConnectionError_MovesToTheNextEndpoint()
+    {
+        var server = CreateServer();
+        var refused = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
+        var fault = Fault(refused);
+        Handler.Answers.Enqueue(fault);
+        var request = RangeRequest();
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(Second, next);
     }
 
@@ -418,7 +469,7 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
-    public async Task RangeAsync_NotFound_IsKnownUnavailableAndMoves()
+    public async Task RangeAsync_NotFound_IsKnownUnavailable()
     {
         var server = CreateServer();
         var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
@@ -431,7 +482,21 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task RangeAsync_NotFound_MovesToTheNextEndpoint()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
+        Handler.Answers.Enqueue(notFound);
+        var request = RangeRequest();
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.RangeAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(Second, next);
     }
 
@@ -599,7 +664,7 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
-    public async Task PutAsync_BodyReadFails_IsUnknownUnavailableAndMovesToTheNextEndpoint()
+    public async Task PutAsync_BodyReadFails_IsUnknownUnavailable()
     {
         var server = CreateServer();
         var reset = new IOException("reset");
@@ -614,8 +679,40 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task PutAsync_BodyReadFails_KeepsTheReadFailureAsTheCause()
+    {
+        var server = CreateServer();
+        var reset = new IOException("reset");
+        var content = new StubContent([], declaredLength: null, reset);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = PutRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         Assert.Same(reset, exception.InnerException);
+    }
+
+    [Fact]
+    public async Task PutAsync_BodyReadFails_MovesToTheNextEndpoint()
+    {
+        var server = CreateServer();
+        var reset = new IOException("reset");
+        var content = new StubContent([], declaredLength: null, reset);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = PutRequest();
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(Second, next);
     }
 
@@ -679,20 +776,19 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(503, CoordinationErrorCodes.Unavailable, true, true)]
-    [InlineData(504, CoordinationErrorCodes.Unavailable, true, true)]
-    [InlineData(429, CoordinationErrorCodes.Unavailable, false, true)]
-    [InlineData(400, CoordinationErrorCodes.LimitExceeded, false, false)]
-    [InlineData(403, CoordinationErrorCodes.AccessDenied, false, false)]
+    [InlineData(HttpStatusCode.ServiceUnavailable, CoordinationErrorCodes.Unavailable, true)]
+    [InlineData(HttpStatusCode.GatewayTimeout, CoordinationErrorCodes.Unavailable, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, CoordinationErrorCodes.Unavailable, false)]
+    [InlineData(HttpStatusCode.BadRequest, CoordinationErrorCodes.LimitExceeded, false)]
+    [InlineData(HttpStatusCode.Forbidden, CoordinationErrorCodes.AccessDenied, false)]
     public async Task PutAsync_Status_IsClassified(
-        int status,
+        HttpStatusCode status,
         string code,
-        bool outcomeUnknown,
-        bool moves
+        bool outcomeUnknown
     )
     {
         var server = CreateServer();
-        var response = Respond((HttpStatusCode)status, """{"code":14,"message":"no leader"}""");
+        var response = Respond(status, """{"code":14,"message":"no leader"}""");
         Handler.Answers.Enqueue(response);
         var request = PutRequest();
 
@@ -702,13 +798,55 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(code, exception.Code);
         Assert.Equal(outcomeUnknown, exception.OutcomeUnknown);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    public async Task PutAsync_Status_CarriesEtcdsMessage(HttpStatusCode status)
+    {
+        var server = CreateServer();
+        var response = Respond(status, """{"code":14,"message":"no leader"}""");
+        Handler.Answers.Enqueue(response);
+        var request = PutRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         Assert.Contains("no leader", exception.Message);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.GatewayTimeout, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    [InlineData(HttpStatusCode.Forbidden, false)]
+    public async Task PutAsync_Status_MovesToTheNextEndpointUnlessEtcdAnswered(
+        HttpStatusCode status,
+        bool moves
+    )
+    {
+        var server = CreateServer();
+        var response = Respond(status, """{"code":14,"message":"no leader"}""");
+        Handler.Answers.Enqueue(response);
+        var request = PutRequest();
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
-        Assert.Equal(moves ? Second : First, next);
+
+        var expected = moves ? Second : First;
+        Assert.Equal(expected, next);
     }
 
     [Fact]
-    public async Task PutAsync_NotFoundWithALease_ThrowsLeaseNotFoundAndStays()
+    public async Task PutAsync_NotFoundWithALease_ThrowsLeaseNotFound()
     {
         var server = CreateServer();
         var notFound = Respond(
@@ -728,12 +866,34 @@ public sealed class EtcdServerTests : IDisposable
         );
 
         Assert.Contains("lease not found", exception.Message);
+    }
+
+    [Fact]
+    public async Task PutAsync_NotFoundWithALease_StaysOnTheEndpoint()
+    {
+        var server = CreateServer();
+        var notFound = Respond(
+            HttpStatusCode.NotFound,
+            """{"code":5,"message":"lease not found"}"""
+        );
+        Handler.Answers.Enqueue(notFound);
+        var request = new EtcdPutRequest
+        {
+            Key = "k/"u8.ToArray(),
+            Value = "v"u8.ToArray(),
+            Lease = 7,
+        };
+        await Assert.ThrowsAsync<EtcdLeaseNotFoundException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(First, next);
     }
 
     [Fact]
-    public async Task PutAsync_NotFoundWithoutALease_IsUnknownUnavailableAndMoves()
+    public async Task PutAsync_NotFoundWithoutALease_IsUnknownUnavailable()
     {
         var server = CreateServer();
         var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
@@ -746,7 +906,21 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task PutAsync_NotFoundWithoutALease_MovesToTheNextEndpoint()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
+        Handler.Answers.Enqueue(notFound);
+        var request = PutRequest();
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.PutAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(Second, next);
     }
 
@@ -789,7 +963,26 @@ public sealed class EtcdServerTests : IDisposable
         );
 
         Assert.Contains("lease not found", exception.Message);
+    }
+
+    [Fact]
+    public async Task TxnAsync_NotFoundWithANestedPutWithALease_StaysOnTheEndpoint()
+    {
+        var server = CreateServer();
+        var notFound = Respond(
+            HttpStatusCode.NotFound,
+            """{"code":5,"message":"lease not found"}"""
+        );
+        Handler.Answers.Enqueue(notFound);
+        var put = new EtcdPutRequest { Key = "k/"u8.ToArray(), Lease = 7 };
+        var inner = new EtcdTxnRequest { Failure = [new EtcdRequestOp { RequestPut = put }] };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestTxn = inner }] };
+        await Assert.ThrowsAsync<EtcdLeaseNotFoundException>(() =>
+            server.TxnAsync(request, TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(First, next);
     }
 
@@ -836,7 +1029,7 @@ public sealed class EtcdServerTests : IDisposable
     #region StatusAsync Tests
 
     [Fact]
-    public async Task StatusAsync_NotFound_IsKnownUnavailableAndMoves()
+    public async Task StatusAsync_NotFound_IsKnownUnavailable()
     {
         var server = CreateServer();
         var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
@@ -848,7 +1041,20 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task StatusAsync_NotFound_MovesToTheNextEndpoint()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Not Found");
+        Handler.Answers.Enqueue(notFound);
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.StatusAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
         var next = await NextEndpointAsync(server, TestContext.Current.CancellationToken);
+
         Assert.Equal(Second, next);
     }
 
