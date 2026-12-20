@@ -1,66 +1,26 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Keys;
-using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
-using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Transactions.Tests;
 
 public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposable
 {
-    private EtcdTestScope Scope { get; } = new();
+    private EtcdServiceSetup<EtcdTransactionService> Setup { get; } =
+        new(servers, (server, leases, keys) => new EtcdTransactionService(server, leases, keys));
 
-    private Keyspace Keyspace { get; } = CreateKeyspace();
+    private Keyspace Keyspace => Setup.Keyspace;
 
-    private EtcdKeys Keys { get; } = new(KeyPrefix);
+    private EtcdKeys Keys => Setup.Keys;
 
-    public void Dispose() => Scope.Dispose();
+    public void Dispose() => Setup.Dispose();
 
-    /// <summary>
-    /// Creates a keyspace of a new identity, so each test instance keeps its own keys.
-    /// </summary>
-    /// <returns>The keyspace.</returns>
-    private static Keyspace CreateKeyspace()
-    {
-        var id = Guid.NewGuid();
-        return new Keyspace("tests", id);
-    }
-
-    private (EtcdServer Server, EtcdTransactionService Service) CreateAt(
-        ImmutableArray<Uri> endpoints
-    )
-    {
-        var settings = new EtcdSettings(endpoints, KeyPrefix);
-        var transport = EtcdTransport.Create();
-        var server = new EtcdServer(transport, settings, User);
-        Scope.Own(server);
-        Scope.Own(transport);
-
-        var leases = new EtcdLeases(server, TimeProvider.System);
-        var service = new EtcdTransactionService(server, leases, Keys);
-
-        return (server, service);
-    }
-
-    private (EtcdServer Server, EtcdTransactionService Service) Create(string release)
-    {
-        var single = servers.Single(release);
-        return CreateAt(single.Endpoints);
-    }
-
-    private (EtcdServer Server, EtcdTransactionService Service) CreateUnreached()
-    {
-        var endpoint = new Uri("http://127.0.0.1:1/");
-        return CreateAt([endpoint]);
-    }
-
-    private async Task<long> LeaseOfAsync(
+    private async ValueTask<long> LeaseOfAsync(
         EtcdServer server,
         CoordinationKey key,
         CancellationToken cancellationToken
@@ -78,7 +38,7 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
     [Fact]
     public async Task ExecuteAsync_NullTransaction_Throws()
     {
-        var (_, service) = CreateUnreached();
+        var (_, service) = Setup.CreateUnreached();
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
             await service.ExecuteAsync(null!, null, TestContext.Current.CancellationToken)
@@ -90,7 +50,7 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
     [Fact]
     public async Task ExecuteAsync_APutBoundToASession_ThrowsUnsupported()
     {
-        var (_, service) = CreateUnreached();
+        var (_, service) = Setup.CreateUnreached();
         var key = new CoordinationKey(Keyspace, "cfg");
         var session = new SessionId(Keyspace, "session-1");
         var lifetime = RecordLifetime.ForSession(session);
@@ -112,7 +72,7 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
     [InlineData(EtcdImages.Release35)]
     public async Task ExecuteAsync_PutsOfTwoTimesToLive_AttachesEachToALeaseOfItsOwn(string release)
     {
-        var (server, service) = Create(release);
+        var (server, service) = Setup.Create(release);
         var cancellationToken = TestContext.Current.CancellationToken;
         var a = new CoordinationKey(Keyspace, "a");
         var b = new CoordinationKey(Keyspace, "b");
