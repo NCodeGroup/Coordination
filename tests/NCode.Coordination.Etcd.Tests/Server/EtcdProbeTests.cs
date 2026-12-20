@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using System.Net;
+using Moq;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Tests.Servers;
@@ -17,12 +19,16 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
     private List<IDisposable> Disposables { get; } = [];
 
+    private MockRepository Mocks { get; } = new(MockBehavior.Strict);
+
     public void Dispose()
     {
         foreach (var disposable in Disposables)
         {
             disposable.Dispose();
         }
+
+        Mocks.Verify();
     }
 
     private static EtcdStatusResponse Status(
@@ -54,7 +60,8 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         EtcdProfile profile,
         EtcdCredentials? credentials,
         EtcdTransport? transport = null,
-        TimeSpan? requestTimeout = null
+        TimeSpan? requestTimeout = null,
+        IEtcdTokens? tokens = null
     )
     {
         var settings = new EtcdSettings(endpoints, KeyPrefix)
@@ -65,7 +72,8 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         var server = new EtcdServer(owned, settings, credentials);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = new EtcdKeys(KeyPrefix);
-        var probe = new EtcdProbe(server, leases, keys, profile);
+        var source = tokens ?? new EtcdRandomTokens();
+        var probe = new EtcdProbe(server, leases, keys, profile, source);
         Disposables.Add(server);
         Disposables.Add(owned);
 
@@ -210,6 +218,39 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         Assert.Equal(EtcdProbe.ClientTimeoutMessage, exception.Message);
     }
 
+    [Fact]
+    public async Task RunAsync_WithAProbeToken_WritesAndDeletesTheKeyItNames()
+    {
+        var tokens = Mocks.Create<IEtcdTokens>();
+        tokens.Setup(x => x.NextProbeToken()).Returns("0123456789abcdef").Verifiable();
+        var handler = new AnsweringHandler(
+            """{"version":"3.7.4","leader":"1"}""",
+            """{"members":[{"ID":"1"}]}""",
+            "{}",
+            "{}",
+            """{"ID":"5","TTL":"2"}""",
+            "{}"
+        );
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var transport = EtcdTransport.FromHostClient(client);
+        ImmutableArray<Uri> endpoints = [new Uri("http://127.0.0.1:2379/")];
+        var (_, probe) = CreateProbe(
+            endpoints,
+            EtcdProfiles.SingleMember,
+            null,
+            transport,
+            tokens: tokens.Object
+        );
+        var key = Convert.ToBase64String("ncode-coordination/_probe/0123456789abcdef/"u8);
+
+        await probe.RunAsync(TestContext.Current.CancellationToken);
+
+        var expectedPut = $$"""{"key":"{{key}}","value":"AQ=="}""";
+        var expectedDelete = $$"""{"key":"{{key}}"}""";
+        Assert.Equal(expectedPut, handler.Bodies[2]);
+        Assert.Equal(expectedDelete, handler.Bodies[3]);
+    }
+
     #endregion
 
     #region IsSupportedVersion Tests
@@ -328,4 +369,28 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     }
 
     #endregion
+
+    private sealed class AnsweringHandler(params string[] answers) : HttpMessageHandler
+    {
+        private Queue<string> Answers { get; } = new(answers);
+
+        public List<string> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            var body = request.Content is { } content
+                ? await content.ReadAsStringAsync(cancellationToken)
+                : string.Empty;
+            Bodies.Add(body);
+            var answer = Answers.Dequeue();
+
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(answer),
+            };
+        }
+    }
 }

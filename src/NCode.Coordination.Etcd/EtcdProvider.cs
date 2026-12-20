@@ -58,6 +58,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Server = new EtcdServer(transport, settings, credentials);
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
+        Tokens = new EtcdRandomTokens();
         var declared = Declare();
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
     }
@@ -87,6 +88,11 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// </summary>
     private EtcdProfile Profile { get; }
 
+    /// <summary>
+    /// Gets the source of the tokens that name the probe's keys.
+    /// </summary>
+    private IEtcdTokens Tokens { get; }
+
     /// <inheritdoc />
     public ProviderDeclaration Declaration { get; }
 
@@ -112,7 +118,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <inheritdoc />
     public async ValueTask ProbeAsync(CancellationToken cancellationToken)
     {
-        await new EtcdProbe(Server, Leases, Keys, Profile)
+        await new EtcdProbe(Server, Leases, Keys, Profile, Tokens)
             .RunAsync(cancellationToken)
             .ConfigureAwait(false);
     }

@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Security.Cryptography;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Wire;
@@ -15,12 +14,14 @@ namespace NCode.Coordination.Etcd.Server;
 /// <param name="leases">The lease layer, which grants and revokes the probe's lease.</param>
 /// <param name="keys">The key encoding, which names the probe's key.</param>
 /// <param name="profile">The profile whose requirements the cluster must meet.</param>
+/// <param name="tokens">The source of the token that names the probe's key.</param>
 // ADR-1047 rules 2, 8 and 9.
 internal sealed class EtcdProbe(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,
-    EtcdProfile profile
+    EtcdProfile profile,
+    IEtcdTokens tokens
 )
 {
     /// <summary>
@@ -74,6 +75,11 @@ internal sealed class EtcdProbe(
     /// Gets the profile whose requirements the cluster must meet.
     /// </summary>
     private EtcdProfile Profile { get; } = profile;
+
+    /// <summary>
+    /// Gets the source of the token that names the probe's key.
+    /// </summary>
+    private IEtcdTokens Tokens { get; } = tokens;
 
     /// <summary>
     /// Determines whether the provider supports a release of etcd.
@@ -223,7 +229,7 @@ internal sealed class EtcdProbe(
     /// <exception cref="CoordinationException">A request failed.</exception>
     private async ValueTask WriteAndDeleteKeyAsync(CancellationToken cancellationToken)
     {
-        var token = RandomNumberGenerator.GetHexString(16, lowercase: true);
+        var token = Tokens.NextProbeToken();
         var key = Keys.ForProbe(token);
         var put = new EtcdPutRequest { Key = key, Value = [1] };
         var delete = new EtcdDeleteRangeRequest { Key = key };
