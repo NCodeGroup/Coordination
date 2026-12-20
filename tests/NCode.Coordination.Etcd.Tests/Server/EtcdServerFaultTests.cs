@@ -2,25 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
-using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
+using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Server.Tests;
 
 public sealed class EtcdServerFaultTests
 {
-    private const string KeyPrefix = "ncode-coordination/";
-
     private static TimeSpan FollowerTimeout { get; } = TimeSpan.FromSeconds(20);
-
-    private static byte[] NewKey()
-    {
-        var id = Guid.NewGuid().ToString("N");
-
-        return Encoding.UTF8.GetBytes($"{KeyPrefix}test/{id}/");
-    }
 
     private static EtcdServer CreateServer(
         EtcdTransport transport,
@@ -38,7 +29,7 @@ public sealed class EtcdServerFaultTests
         EtcdServer server
     )
     {
-        var key = NewKey();
+        var key = NewKey("test");
         var put = new EtcdPutRequest { Key = key, Value = [1] };
         var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
         Assert.NotNull(response.Header);
@@ -88,7 +79,7 @@ public sealed class EtcdServerFaultTests
         using var transport = EtcdTransport.Create();
         var timeout = TimeSpan.FromSeconds(2);
         using var server = CreateServer(transport, [cluster.Endpoints[0]], timeout);
-        var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
+        var put = new EtcdPutRequest { Key = NewKey("test"), Value = [1] };
         var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
         await cluster.PauseAsync(0, TestContext.Current.CancellationToken);
 

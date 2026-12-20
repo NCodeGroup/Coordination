@@ -4,13 +4,12 @@
 using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
+using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Tests;
 
 public sealed class EtcdProviderTests(EtcdServers servers)
 {
-    private const string KeyPrefix = "ncode-coordination/";
-
     private static EtcdProvider CreateProvider(
         ImmutableArray<Uri> endpoints,
         EtcdTransport? transport = null

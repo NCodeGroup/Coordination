@@ -8,25 +8,19 @@ using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
+using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Server.Tests;
 
 public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 {
-    private const string KeyPrefix = "ncode-coordination/";
-
-    private static EtcdCredentials User { get; } = new(EtcdCluster.UserName, EtcdCluster.Password);
-
-    private List<IDisposable> Disposables { get; } = [];
+    private EtcdTestScope Scope { get; } = new();
 
     private MockRepository Mocks { get; } = new(MockBehavior.Strict);
 
     public void Dispose()
     {
-        foreach (var disposable in Disposables)
-        {
-            disposable.Dispose();
-        }
+        Scope.Dispose();
 
         Mocks.Verify();
     }
@@ -74,8 +68,8 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         var keys = new EtcdKeys(KeyPrefix);
         var source = tokens ?? new EtcdRandomTokens();
         var probe = new EtcdProbe(server, leases, keys, profile, source);
-        Disposables.Add(server);
-        Disposables.Add(owned);
+        Scope.Own(server);
+        Scope.Own(owned);
 
         return (server, probe);
     }

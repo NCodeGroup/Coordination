@@ -2,36 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Diagnostics;
-using System.Text;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
+using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Leases.Tests;
 
 public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
 {
-    private const string KeyPrefix = "ncode-coordination/";
+    private EtcdTestScope Scope { get; } = new();
 
-    private static EtcdCredentials User { get; } = new(EtcdCluster.UserName, EtcdCluster.Password);
-
-    private List<IDisposable> Disposables { get; } = [];
-
-    public void Dispose()
-    {
-        foreach (var disposable in Disposables)
-        {
-            disposable.Dispose();
-        }
-    }
-
-    private static byte[] NewKey()
-    {
-        var id = Guid.NewGuid().ToString("N");
-
-        return Encoding.UTF8.GetBytes($"{KeyPrefix}lease/{id}/");
-    }
+    public void Dispose() => Scope.Dispose();
 
     private (EtcdServer Server, EtcdLeases Leases) Create(string release, TimeProvider? time = null)
     {
@@ -39,8 +22,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var settings = new EtcdSettings(endpoints, KeyPrefix);
         var transport = EtcdTransport.Create();
         var server = new EtcdServer(transport, settings, User);
-        Disposables.Add(server);
-        Disposables.Add(transport);
+        Scope.Own(server);
+        Scope.Own(transport);
 
         var leases = new EtcdLeases(server, time ?? TimeProvider.System);
 
@@ -209,7 +192,7 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     )
     {
         var (server, leases) = Create(release);
-        var key = NewKey();
+        var key = NewKey("lease");
         var twoSeconds = TimeSpan.FromSeconds(2);
         var limit = TimeSpan.FromSeconds(15);
         var timeToLive = new TimeToLive(twoSeconds);
@@ -238,8 +221,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var (server, leases) = Create(release);
         var sixteenSeconds = TimeSpan.FromSeconds(16);
         var timeToLive = new TimeToLive(sixteenSeconds);
-        var firstKey = NewKey();
-        var secondKey = NewKey();
+        var firstKey = NewKey("lease");
+        var secondKey = NewKey("lease");
         var firstPut = PutWith(server, firstKey);
         var secondPut = PutWith(server, secondKey);
 
@@ -268,8 +251,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var (server, leases) = Create(release);
         var sixteenSeconds = TimeSpan.FromSeconds(16);
         var timeToLive = new TimeToLive(sixteenSeconds);
-        var firstKey = NewKey();
-        var secondKey = NewKey();
+        var firstKey = NewKey("lease");
+        var secondKey = NewKey("lease");
         var firstPut = PutWith(server, firstKey);
         var secondPut = PutWith(server, secondKey);
         var first = await leases.AttachAsync(
@@ -299,8 +282,8 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var (server, leases) = Create(release, time);
         var sixteenSeconds = TimeSpan.FromSeconds(16);
         var timeToLive = new TimeToLive(sixteenSeconds);
-        var firstKey = NewKey();
-        var secondKey = NewKey();
+        var firstKey = NewKey("lease");
+        var secondKey = NewKey("lease");
         var firstPut = PutWith(server, firstKey);
         var secondPut = PutWith(server, secondKey);
         var ended = TimeSpan.FromSeconds(20);

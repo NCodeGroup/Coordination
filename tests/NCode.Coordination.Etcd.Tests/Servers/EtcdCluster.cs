@@ -222,7 +222,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
                 "grant-permission",
                 UserName,
                 "readwrite",
-                "ncode-coordination/",
+                EtcdTestScope.KeyPrefix,
                 "--prefix=true",
             ],
             ["user", "add", UserName, $"--new-user-password={Password}"],

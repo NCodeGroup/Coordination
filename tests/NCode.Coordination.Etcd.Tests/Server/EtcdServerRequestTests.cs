@@ -6,33 +6,17 @@ using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
+using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Server.Tests;
 
 public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
 {
-    private const string KeyPrefix = "ncode-coordination/";
-
     private static Uri ClosedEndpoint { get; } = new("http://127.0.0.1:1/");
 
-    private static EtcdCredentials User { get; } = new(EtcdCluster.UserName, EtcdCluster.Password);
+    private EtcdTestScope Scope { get; } = new();
 
-    private List<IDisposable> Disposables { get; } = [];
-
-    public void Dispose()
-    {
-        foreach (var disposable in Disposables)
-        {
-            disposable.Dispose();
-        }
-    }
-
-    private static byte[] NewKey()
-    {
-        var id = Guid.NewGuid().ToString("N");
-
-        return Encoding.UTF8.GetBytes($"{KeyPrefix}test/{id}/");
-    }
+    public void Dispose() => Scope.Dispose();
 
     private EtcdServer CreateServer(
         ImmutableArray<Uri> endpoints,
@@ -43,8 +27,8 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
         var settings = new EtcdSettings(endpoints, KeyPrefix) { MaxRequestBytes = maxRequestBytes };
         var transport = EtcdTransport.Create();
         var server = new EtcdServer(transport, settings, credentials);
-        Disposables.Add(server);
-        Disposables.Add(transport);
+        Scope.Own(server);
+        Scope.Own(transport);
 
         return server;
     }
@@ -58,7 +42,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Endpoints, User);
-        var key = NewKey();
+        var key = NewKey("test");
         var put = new EtcdPutRequest { Key = key, Value = [1, 2] };
         var range = new EtcdRangeRequest { Key = key };
 
@@ -97,7 +81,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
         var server = CreateServer(single.Endpoints, User);
         var put = new EtcdPutRequest
         {
-            Key = NewKey(),
+            Key = NewKey("test"),
             Value = [1],
             Lease = 0x7FFF_0000_0000_0001,
         };
@@ -114,7 +98,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Endpoints, User);
-        var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
+        var put = new EtcdPutRequest { Key = NewKey("test"), Value = [1] };
         server.UseToken("stale.1");
 
         var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
@@ -131,7 +115,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Endpoints, null);
-        var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
+        var put = new EtcdPutRequest { Key = NewKey("test"), Value = [1] };
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.PutAsync(put, TestContext.Current.CancellationToken).AsTask()
@@ -148,7 +132,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         ImmutableArray<Uri> endpoints = [ClosedEndpoint, .. servers.Cluster(release).Endpoints];
         var server = CreateServer(endpoints, null);
-        var put = new EtcdPutRequest { Key = NewKey(), Value = [1] };
+        var put = new EtcdPutRequest { Key = NewKey("test"), Value = [1] };
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.PutAsync(put, TestContext.Current.CancellationToken).AsTask()
@@ -171,7 +155,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Endpoints, User);
-        var key = NewKey();
+        var key = NewKey("test");
         var rangeEnd = EtcdKeys.RangeEnd(key);
         byte[] value = [1, 2];
         var put = new EtcdPutRequest { Key = key, Value = value };
@@ -196,7 +180,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Endpoints, User);
-        var key = NewKey();
+        var key = NewKey("test");
         byte[] value = [1, 2];
         var put = new EtcdPutRequest { Key = key, Value = value };
         var delete = new EtcdDeleteRangeRequest { Key = key, PrevKv = true };
@@ -245,7 +229,7 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         var cluster = servers.Cluster(release);
         var server = CreateServer(cluster.Endpoints, null);
-        var key = NewKey();
+        var key = NewKey("test");
         var compare = new EtcdCompare
         {
             Result = EtcdCompare.Results.Equal,
@@ -286,7 +270,10 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     {
         var cluster = servers.Cluster(release);
         var server = CreateServer(cluster.Endpoints, null);
-        var read = new EtcdRequestOp { RequestRange = new EtcdRangeRequest { Key = NewKey() } };
+        var read = new EtcdRequestOp
+        {
+            RequestRange = new EtcdRangeRequest { Key = NewKey("test") },
+        };
         EtcdRequestOp[] reads = [.. Enumerable.Repeat(read, 129)];
         var txn = new EtcdTxnRequest { Success = reads };
 

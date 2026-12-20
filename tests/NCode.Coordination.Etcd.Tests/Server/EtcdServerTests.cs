@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Text.Json;
+using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Server.Tests;
@@ -14,19 +15,13 @@ public sealed class EtcdServerTests : IDisposable
     private static Uri Second { get; } = new("http://127.0.0.2:2379/");
 
     private static EtcdSettings DefaultSettings { get; } =
-        new([First, Second], "ncode-coordination/");
+        new([First, Second], EtcdTestScope.KeyPrefix);
 
     private StubHandler Handler { get; } = new();
 
-    private List<IDisposable> Disposables { get; } = [];
+    private EtcdTestScope Scope { get; } = new();
 
-    public void Dispose()
-    {
-        foreach (var disposable in Disposables)
-        {
-            disposable.Dispose();
-        }
-    }
+    public void Dispose() => Scope.Dispose();
 
     private static EtcdRangeRequest RangeRequest() => new() { Key = "k/"u8.ToArray() };
 
@@ -63,9 +58,9 @@ public sealed class EtcdServerTests : IDisposable
         var client = new HttpClient(Handler) { Timeout = Timeout.InfiniteTimeSpan };
         var transport = EtcdTransport.FromHostClient(client);
         var server = new EtcdServer(transport, settings ?? DefaultSettings, credentials);
-        Disposables.Add(server);
-        Disposables.Add(transport);
-        Disposables.Add(client);
+        Scope.Own(server);
+        Scope.Own(transport);
+        Scope.Own(client);
         return server;
     }
 
