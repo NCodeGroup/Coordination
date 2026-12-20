@@ -26,15 +26,16 @@ public sealed class EtcdServerFaultTests
 
     private static async Task<byte[]> WriteAndPauseFollowersAsync(
         EtcdCluster cluster,
-        EtcdServer server
+        EtcdServer server,
+        CancellationToken cancellationToken
     )
     {
         var key = NewKey("test");
         var put = new EtcdPutRequest { Key = key, Value = [1] };
-        var response = await server.PutAsync(put, TestContext.Current.CancellationToken);
+        var response = await server.PutAsync(put, cancellationToken);
         Assert.NotNull(response.Header);
-        await cluster.PauseAsync(1, TestContext.Current.CancellationToken);
-        await cluster.PauseAsync(2, TestContext.Current.CancellationToken);
+        await cluster.PauseAsync(1, cancellationToken);
+        await cluster.PauseAsync(2, cancellationToken);
 
         return key;
     }
@@ -54,7 +55,11 @@ public sealed class EtcdServerFaultTests
         );
         using var transport = EtcdTransport.Create();
         using var server = CreateServer(transport, [cluster.Endpoints[0]], FollowerTimeout);
-        var key = await WriteAndPauseFollowersAsync(cluster, server);
+        var key = await WriteAndPauseFollowersAsync(
+            cluster,
+            server,
+            TestContext.Current.CancellationToken
+        );
         var put = new EtcdPutRequest { Key = key, Value = [2] };
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
@@ -111,7 +116,11 @@ public sealed class EtcdServerFaultTests
         );
         using var transport = EtcdTransport.Create();
         using var server = CreateServer(transport, [cluster.Endpoints[0]], FollowerTimeout);
-        var key = await WriteAndPauseFollowersAsync(cluster, server);
+        var key = await WriteAndPauseFollowersAsync(
+            cluster,
+            server,
+            TestContext.Current.CancellationToken
+        );
         var rangeEnd = EtcdKeys.RangeEnd(key);
         var range = new EtcdRangeRequest { Key = key, RangeEnd = rangeEnd };
 

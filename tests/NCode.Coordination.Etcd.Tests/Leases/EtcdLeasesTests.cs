@@ -47,10 +47,14 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
             return id;
         };
 
-    private static async Task<bool> ExistsAsync(EtcdServer server, byte[] key)
+    private static async Task<bool> ExistsAsync(
+        EtcdServer server,
+        byte[] key,
+        CancellationToken cancellationToken
+    )
     {
         var range = new EtcdRangeRequest { Key = key };
-        var response = await server.RangeAsync(range, TestContext.Current.CancellationToken);
+        var response = await server.RangeAsync(range, cancellationToken);
 
         return response.Kvs.Length > 0;
     }
@@ -93,7 +97,7 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task KeepAliveAsync_ALiveLease_RenewsToThirtySeconds(string release)
+    public async Task KeepAliveAsync_LiveLease_RenewsToThirtySeconds(string release)
     {
         var (_, leases) = Create(release);
         var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
@@ -124,7 +128,7 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task TimeToLiveAsync_ALiveLease_ReturnsOneToThirtySeconds(string release)
+    public async Task TimeToLiveAsync_LiveLease_ReturnsOneToThirtySeconds(string release)
     {
         var (_, leases) = Create(release);
         var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
@@ -156,7 +160,7 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task RevokeAsync_ALiveLease_ReturnsTrue(string release)
+    public async Task RevokeAsync_LiveLease_ReturnsTrue(string release)
     {
         var (_, leases) = Create(release);
         var lease = await leases.GrantAsync(30, TestContext.Current.CancellationToken);
@@ -199,10 +203,12 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         var put = PutWith(server, key);
 
         var id = await leases.AttachAsync(timeToLive, put, TestContext.Current.CancellationToken);
-        var present = await ExistsAsync(server, key);
+        var present = await ExistsAsync(server, key, TestContext.Current.CancellationToken);
         var live = await leases.TimeToLiveAsync(id, TestContext.Current.CancellationToken);
+        // Only etcd's own clock ends the lease, and no fake clock reaches it, so the test polls the server, with a
+        // deadline, until the key is gone.
         var elapsed = Stopwatch.StartNew();
-        while (await ExistsAsync(server, key))
+        while (await ExistsAsync(server, key, TestContext.Current.CancellationToken))
         {
             Assert.True(elapsed.Elapsed < limit, "The key did not expire.");
             await Task.Delay(100, TestContext.Current.CancellationToken);
