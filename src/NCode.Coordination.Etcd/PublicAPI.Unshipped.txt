@@ -1,0 +1,42 @@
+#nullable enable
+const NCode.Coordination.EtcdCoordinationBuilderExtensions.ProviderName = "etcd" -> string!
+NCode.Coordination.EtcdCoordinationBuilderExtensions
+NCode.Coordination.EtcdCoordinationBuilderExtensions.extension(NCode.Coordination.ICoordinationBuilder!)
+NCode.Coordination.EtcdCoordinationBuilderExtensions.extension(NCode.Coordination.ICoordinationBuilder!).AddEtcdProvider(System.Action<NCode.Coordination.EtcdProviderOptions!>! configure) -> NCode.Coordination.ICoordinationBuilder!
+NCode.Coordination.EtcdProfile
+NCode.Coordination.EtcdProfile.<Clone>$() -> NCode.Coordination.EtcdProfile!
+NCode.Coordination.EtcdProfile.Consistency.get -> NCode.Coordination.Guarantee!
+NCode.Coordination.EtcdProfile.Equals(NCode.Coordination.EtcdProfile? other) -> bool
+NCode.Coordination.EtcdProfile.EtcdProfile(string! name, NCode.Coordination.Guarantee! consistency, int minimumVotingMembers) -> void
+NCode.Coordination.EtcdProfile.MinimumVotingMembers.get -> int
+NCode.Coordination.EtcdProfile.Name.get -> string!
+NCode.Coordination.EtcdProfiles
+NCode.Coordination.EtcdProviderOptions
+NCode.Coordination.EtcdProviderOptions.AllowUnencryptedConnections.get -> bool
+NCode.Coordination.EtcdProviderOptions.AllowUnencryptedConnections.set -> void
+NCode.Coordination.EtcdProviderOptions.Endpoints.get -> System.Collections.Generic.List<System.Uri!>!
+NCode.Coordination.EtcdProviderOptions.EtcdProviderOptions() -> void
+NCode.Coordination.EtcdProviderOptions.HttpClient.get -> System.Func<System.IServiceProvider!, System.Net.Http.HttpClient!>?
+NCode.Coordination.EtcdProviderOptions.HttpClient.set -> void
+NCode.Coordination.EtcdProviderOptions.KeyPrefix.get -> string!
+NCode.Coordination.EtcdProviderOptions.KeyPrefix.set -> void
+NCode.Coordination.EtcdProviderOptions.MaxRequestBytes.get -> int
+NCode.Coordination.EtcdProviderOptions.MaxRequestBytes.set -> void
+NCode.Coordination.EtcdProviderOptions.MaxResponseBytes.get -> int
+NCode.Coordination.EtcdProviderOptions.MaxResponseBytes.set -> void
+NCode.Coordination.EtcdProviderOptions.Password.get -> string?
+NCode.Coordination.EtcdProviderOptions.Password.set -> void
+NCode.Coordination.EtcdProviderOptions.Profile.get -> NCode.Coordination.EtcdProfile!
+NCode.Coordination.EtcdProviderOptions.Profile.set -> void
+NCode.Coordination.EtcdProviderOptions.RequestTimeout.get -> System.TimeSpan
+NCode.Coordination.EtcdProviderOptions.RequestTimeout.set -> void
+NCode.Coordination.EtcdProviderOptions.UserName.get -> string?
+NCode.Coordination.EtcdProviderOptions.UserName.set -> void
+override NCode.Coordination.EtcdProfile.Equals(object? obj) -> bool
+override NCode.Coordination.EtcdProfile.GetHashCode() -> int
+override NCode.Coordination.EtcdProfile.ToString() -> string!
+static NCode.Coordination.EtcdCoordinationBuilderExtensions.AddEtcdProvider(this NCode.Coordination.ICoordinationBuilder! builder, System.Action<NCode.Coordination.EtcdProviderOptions!>! configure) -> NCode.Coordination.ICoordinationBuilder!
+static NCode.Coordination.EtcdProfile.operator !=(NCode.Coordination.EtcdProfile? left, NCode.Coordination.EtcdProfile? right) -> bool
+static NCode.Coordination.EtcdProfile.operator ==(NCode.Coordination.EtcdProfile? left, NCode.Coordination.EtcdProfile? right) -> bool
+static NCode.Coordination.EtcdProfiles.Cluster.get -> NCode.Coordination.EtcdProfile!
+static NCode.Coordination.EtcdProfiles.SingleMember.get -> NCode.Coordination.EtcdProfile!

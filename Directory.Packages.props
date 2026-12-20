@@ -68,7 +68,7 @@
     <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
   </ItemGroup>
 
-  <!-- The RESP provider's tests: Testcontainers, which starts the Valkey and Garnet servers they run against. -->
+  <!-- The RESP and etcd providers' tests: Testcontainers, which starts the Valkey, Garnet and etcd servers they run against. -->
   <ItemGroup>
     <PackageVersion Include="Testcontainers" Version="4.17.0" />
   </ItemGroup>

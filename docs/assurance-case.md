@@ -62,15 +62,17 @@ NCode.Coordination meets these requirements wherever a provider declares the gua
   ([routed services](architecture/composition.md#routed-services),
   [writing a provider](architecture/providers.md#writing-a-provider),
   [ADR-1035](decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)).
-- **R9. Traffic to a server on another machine is encrypted.** The RESP and PostgreSQL providers fail the host's start
-  when their connection doesn't use TLS, `ssl=true` for RESP and an `SSL Mode` of `Require`, `VerifyCA` or `VerifyFull`
-  for PostgreSQL, unless every endpoint it names is `localhost`, an address in 127.0.0.0/8, `::1` or a Unix-domain
-  socket, or the host sets `AllowUnencryptedConnections`; a connection the RESP provider opens is checked before it
-  connects, and the PostgreSQL probe checks before it opens one. The host's client settings choose how the server's
-  certificate is checked, and a server that refuses the provider's credentials fails the call as `access-denied`
-  ([failures](architecture/operations.md#failures),
+- **R9. Traffic to a server on another machine is encrypted.** The RESP, PostgreSQL and etcd providers fail the host's
+  start when their connection doesn't use TLS, `ssl=true` for RESP, an `SSL Mode` of `Require`, `VerifyCA` or
+  `VerifyFull` for PostgreSQL and an `https` endpoint for etcd, unless every endpoint it names is `localhost`, an
+  address in 127.0.0.0/8, `::1` or, for RESP and PostgreSQL, a Unix-domain socket, or the host sets
+  `AllowUnencryptedConnections`; a connection the RESP provider opens is checked before it connects, the PostgreSQL
+  probe checks before it opens one, and the etcd provider checks before it sends a request. The host's client settings
+  choose how the server's certificate is checked, and a server that refuses the provider's credentials fails the call
+  as `access-denied` ([failures](architecture/operations.md#failures),
   [RESP connections](../src/NCode.Coordination.Resp/README.md#adding-it),
   [PostgreSQL connections](../src/NCode.Coordination.PostgreSql/README.md#connections),
+  [etcd endpoints](../src/NCode.Coordination.Etcd/README.md#adding-it),
   [ADR-1054](decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md)).
 
 Users must not rely on the product for:
@@ -84,7 +86,7 @@ Users must not rely on the product for:
   with the greatest it has seen
   ([grants](architecture/sessions-and-ownership.md#grants-owner-tokens-and-fencing-tokens)).
 - **Writes past failover.** The RESP and PostgreSQL providers declare `consistency.linearizable-until-failover`, and
-  no built provider declares `consistency.linearizable-across-failover`, so a failover can lose acknowledged
+  no built primitive declares `consistency.linearizable-across-failover`, so a failover can lose acknowledged
   occurrences, counts and grants, and a later grant can carry a lost grant's fencing token
   ([what the providers declare](architecture/guarantees.md#what-the-providers-declare)).
 - **The in-process provider across processes.** It keeps `consistency.linearizable-within-process` only.

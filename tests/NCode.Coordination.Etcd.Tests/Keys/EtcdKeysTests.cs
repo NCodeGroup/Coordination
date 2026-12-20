@@ -1,0 +1,442 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Text;
+
+namespace NCode.Coordination.Etcd.Keys.Tests;
+
+public sealed class EtcdKeysTests
+{
+    private const string Prefix = "p/";
+
+    private const string RecordsStart = "p/prod/ttcell/n7/_r/";
+
+    private static Keyspace Keyspace { get; } = new("prod", "tcell", 7);
+
+    private static EtcdKeys CreateKeys() => new(Prefix);
+
+    private static string Text(byte[] bytes) => Encoding.UTF8.GetString(bytes);
+
+    private static bool InRange(byte[] start, byte[] end, byte[] candidate) =>
+        candidate.AsSpan().SequenceCompareTo(start) >= 0
+        && candidate.AsSpan().SequenceCompareTo(end) < 0;
+
+    /// <summary>
+    /// Returns the encoding of one segment, as the name of a record key that holds only that segment ends.
+    /// </summary>
+    private static string EncodedSegment(KeySegment segment)
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey(segment);
+        var name = keys.ForKey(key, EtcdKeys.Records);
+        var text = Text(name);
+
+        Assert.StartsWith(RecordsStart, text, StringComparison.Ordinal);
+        Assert.EndsWith("/", text, StringComparison.Ordinal);
+        return text[RecordsStart.Length..^1];
+    }
+
+    #region Constructor Tests
+
+    [Fact]
+    public void Constructor_NullPrefix_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => new EtcdKeys(null!));
+
+        Assert.Equal("prefix", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("p")]
+    [InlineData("a b/")]
+    [InlineData("p~/")]
+    public void Constructor_InvalidPrefix_Throws(string prefix)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new EtcdKeys(prefix));
+
+        Assert.Equal("prefix", exception.ParamName);
+        Assert.StartsWith(EtcdKeys.PrefixMessage, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Constructor_PrefixOf129Characters_Throws()
+    {
+        var prefix = new string('p', 128) + "/";
+
+        var exception = Assert.Throws<ArgumentException>(() => new EtcdKeys(prefix));
+
+        Assert.Equal("prefix", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_PrefixOf128Characters_IsKept()
+    {
+        var prefix = new string('p', 127) + "/";
+
+        var keys = new EtcdKeys(prefix);
+
+        Assert.Equal(prefix, keys.Prefix);
+    }
+
+    [Fact]
+    public void Constructor_SingleSlash_IsKept()
+    {
+        var keys = new EtcdKeys("/");
+
+        Assert.Equal("/", keys.Prefix);
+    }
+
+    #endregion
+
+    #region DefaultPrefix Property Tests
+
+    [Fact]
+    public void DefaultPrefix_Always_IsValid()
+    {
+        var isValid = EtcdKeys.IsValidPrefix(EtcdKeys.DefaultPrefix);
+
+        Assert.True(isValid);
+    }
+
+    #endregion
+
+    #region PrefixMessage Property Tests
+
+    [Fact]
+    public void PrefixMessage_Always_NamesTheLongestPrefix()
+    {
+        var message = EtcdKeys.PrefixMessage;
+
+        Assert.Equal(
+            "A key prefix is 1 to 128 letters, digits, '-', '_', '.' and '/', ending in '/'.",
+            message
+        );
+    }
+
+    #endregion
+
+    #region IsValidPrefix Tests
+
+    [Fact]
+    public void IsValidPrefix_Null_ReturnsFalse()
+    {
+        var isValid = EtcdKeys.IsValidPrefix(null);
+
+        Assert.False(isValid);
+    }
+
+    [Fact]
+    public void IsValidPrefix_TrailingNewline_ReturnsFalse()
+    {
+        var isValid = EtcdKeys.IsValidPrefix("p/\n");
+
+        Assert.False(isValid);
+    }
+
+    #endregion
+
+    #region ForKeyspace Tests
+
+    [Fact]
+    public void ForKeyspace_Keyspace_IsPrefixClusterAndSegments()
+    {
+        var keys = CreateKeys();
+
+        var name = keys.ForKeyspace(Keyspace);
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/", text);
+    }
+
+    [Fact]
+    public void ForKeyspace_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForKeyspace(null!));
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForPrimitive Tests
+
+    [Fact]
+    public void ForPrimitive_Tag_AddsTheTag()
+    {
+        var keys = CreateKeys();
+
+        var name = keys.ForPrimitive(Keyspace, EtcdKeys.Records);
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_r/", text);
+    }
+
+    [Fact]
+    public void ForPrimitive_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForPrimitive(Keyspace, "r"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForPrimitive_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForPrimitive(null!, EtcdKeys.Records)
+        );
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForPrimitive_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForPrimitive(Keyspace, null!)
+        );
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForKey Tests
+
+    [Fact]
+    public void ForKey_TextWithReservedCharacters_EscapesEachUtf8Byte()
+    {
+        var segment = KeySegment.FromString("aZ9-._ /~\u00e9");
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("taZ9-._~20~2F~7E~C3~A9", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Text64Characters_StaysText()
+    {
+        var text = new string('a', 64);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("t" + text, encoded);
+    }
+
+    [Fact]
+    public void ForKey_Text65Characters_IsItsDigest()
+    {
+        var text = new string('a', 65);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("hY1NhxIu56rFBmOduqKt_GkFoXWrWKqkUbTAdTxfrCuA", encoded);
+    }
+
+    [Fact]
+    public void ForKey_EscapedTextOver64Characters_IsItsDigest()
+    {
+        var text = new string('\u20ac', 8);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        // Python's base64.urlsafe_b64encode(hashlib.sha256(("\u20ac" * 8).encode()).digest()), without its "=".
+        Assert.Equal("ha3CFaTLz4gIs-UFySnI3SUr0iyQHpmJSUHTeMz2CkUY", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Number_IsNAndTheDecimal()
+    {
+        var segment = KeySegment.FromInt64(-42);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("n-42", encoded);
+    }
+
+    [Fact]
+    public void ForKey_LeastNumber_IsNAndTheDecimal()
+    {
+        var segment = KeySegment.FromInt64(long.MinValue);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("n-9223372036854775808", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Uuid_IsUAndThirtyTwoHexDigits()
+    {
+        var guid = Guid.Parse("0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9");
+        var segment = KeySegment.FromGuid(guid);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("u0a1b2c3d4e5f60718293a4b5c6d7e8f9", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Key_AddsEachSegment()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("a", 2L);
+
+        var name = keys.ForKey(key, EtcdKeys.Records);
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_r/ta/n2/", text);
+    }
+
+    [Fact]
+    public void ForKey_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("a");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForKey(key, "r"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForKey(null!, EtcdKeys.Records)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("a");
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForKey(key, null!));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_LongestKey_IsUnder2048Bytes()
+    {
+        var prefix = new string('p', 127) + "/";
+        var keys = new EtcdKeys(prefix);
+        var long256 = new string('\u20ac', 256);
+        var keyspaceSegments = Enumerable
+            .Range(0, Keyspace.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256));
+        var keySegments = Enumerable
+            .Range(0, CoordinationKey.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256))
+            .ToArray();
+        var cluster = new string('c', Keyspace.MaxClusterLength);
+        var keyspace = new Keyspace(cluster, keyspaceSegments);
+        var key = keyspace.CreateKey(keySegments);
+
+        var name = keys.ForKey(key, EtcdKeys.Sessions);
+
+        Assert.True(name.Length < 2048);
+    }
+
+    [Fact]
+    public void ForKey_RangeOfAKey_HoldsItsChildrenOnly()
+    {
+        var keys = CreateKeys();
+        var a = Keyspace.CreateKey("a");
+        var start = keys.ForKey(a, EtcdKeys.Records);
+        var end = EtcdKeys.RangeEnd(start);
+
+        var childKey = Keyspace.CreateKey("a", "b");
+        var child = keys.ForKey(childKey, EtcdKeys.Records);
+        var siblingKey = Keyspace.CreateKey("ab");
+        var sibling = keys.ForKey(siblingKey, EtcdKeys.Records);
+        var otherPrimitive = keys.ForKey(a, EtcdKeys.Counters);
+
+        var childInRange = InRange(start, end, child);
+        var siblingInRange = InRange(start, end, sibling);
+        var otherPrimitiveInRange = InRange(start, end, otherPrimitive);
+
+        Assert.True(childInRange);
+        Assert.False(siblingInRange);
+        Assert.False(otherPrimitiveInRange);
+    }
+
+    #endregion
+
+    #region ForProbe Tests
+
+    [Fact]
+    public void ForProbe_HexToken_IsPrefixProbeAndToken()
+    {
+        var keys = CreateKeys();
+
+        var name = keys.ForProbe("0af");
+
+        var text = Text(name);
+
+        Assert.Equal("p/_probe/0af/", text);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0AF")]
+    [InlineData("xyz")]
+    public void ForProbe_InvalidToken_Throws(string token)
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForProbe(token));
+
+        Assert.Equal("token", exception.ParamName);
+    }
+
+    #endregion
+
+    #region RangeEnd Tests
+
+    [Fact]
+    public void RangeEnd_LastByteBelowMax_RaisesIt()
+    {
+        var end = EtcdKeys.RangeEnd([0x61, 0x2F]);
+
+        Assert.Equal([0x61, 0x30], end);
+    }
+
+    [Fact]
+    public void RangeEnd_TrailingMaxBytes_DropsThemAndRaisesThePreviousByte()
+    {
+        var end = EtcdKeys.RangeEnd([0x61, 0xFF, 0xFF]);
+
+        Assert.Equal([0x62], end);
+    }
+
+    [Fact]
+    public void RangeEnd_AllMaxBytes_IsSingleZero()
+    {
+        var end = EtcdKeys.RangeEnd([0xFF, 0xFF]);
+
+        Assert.Equal([0x00], end);
+    }
+
+    #endregion
+}
