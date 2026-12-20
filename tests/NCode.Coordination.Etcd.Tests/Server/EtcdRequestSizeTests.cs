@@ -88,13 +88,63 @@ public sealed class EtcdRequestSizeTests
     }
 
     [Fact]
-    public void Of_NullRequest_Throws()
+    public void Of_NullTxnRequest_Throws()
     {
         var exception = Assert.Throws<ArgumentNullException>(() =>
             EtcdRequestSize.Of((EtcdTxnRequest)null!)
         );
 
         Assert.Equal("request", exception.ParamName);
+    }
+
+    [Fact]
+    public void Of_NullRangeRequest_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRequestSize.Of((EtcdRangeRequest)null!)
+        );
+
+        Assert.Equal("request", exception.ParamName);
+    }
+
+    [Fact]
+    public void Of_NullPutRequest_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRequestSize.Of((EtcdPutRequest)null!)
+        );
+
+        Assert.Equal("request", exception.ParamName);
+    }
+
+    [Fact]
+    public void Of_NullDeleteRangeRequest_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRequestSize.Of((EtcdDeleteRangeRequest)null!)
+        );
+
+        Assert.Equal("request", exception.ParamName);
+    }
+
+    [Fact]
+    public void Of_NullCompare_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRequestSize.Of((EtcdCompare)null!)
+        );
+
+        Assert.Equal("compare", exception.ParamName);
+    }
+
+    [Fact]
+    public void Of_NullOperation_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRequestSize.Of((EtcdRequestOp)null!)
+        );
+
+        Assert.Equal("operation", exception.ParamName);
     }
 
     #endregion

@@ -24,6 +24,14 @@ public sealed class EtcdFailuresTests
         Assert.Equal(expected, isNotSent);
     }
 
+    [Fact]
+    public void IsNotSent_NullException_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdFailures.IsNotSent(null!));
+
+        Assert.Equal("exception", exception.ParamName);
+    }
+
     #endregion
 
     #region NotSent Tests
@@ -31,14 +39,23 @@ public sealed class EtcdFailuresTests
     [Fact]
     public void NotSent_Exception_IsKnownUnavailableWithInner()
     {
+        const string expected = EtcdFailures.FailedPrefix + "it was not sent: refused";
         var inner = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
 
         var result = EtcdFailures.NotSent(inner);
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, result.Code);
         Assert.False(result.OutcomeUnknown);
-        Assert.Equal(EtcdFailures.FailedPrefix + "it was not sent: refused", result.Message);
+        Assert.Equal(expected, result.Message);
         Assert.Same(inner, result.InnerException);
+    }
+
+    [Fact]
+    public void NotSent_NullInner_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdFailures.NotSent(null!));
+
+        Assert.Equal("inner", exception.ParamName);
     }
 
     #endregion
@@ -50,14 +67,23 @@ public sealed class EtcdFailuresTests
     [InlineData(false)]
     public void Lost_Exception_IsUnavailableAndUnknownOnlyForWrite(bool write)
     {
+        const string expected = EtcdFailures.FailedPrefix + "it got no answer: ended";
         var inner = new HttpRequestException(HttpRequestError.ResponseEnded, "ended");
 
         var result = EtcdFailures.Lost(inner, write);
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, result.Code);
         Assert.Equal(write, result.OutcomeUnknown);
-        Assert.Equal(EtcdFailures.FailedPrefix + "it got no answer: ended", result.Message);
+        Assert.Equal(expected, result.Message);
         Assert.Same(inner, result.InnerException);
+    }
+
+    [Fact]
+    public void Lost_NullInner_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdFailures.Lost(null!, true));
+
+        Assert.Equal("inner", exception.ParamName);
     }
 
     #endregion
@@ -116,22 +142,23 @@ public sealed class EtcdFailuresTests
     [Fact]
     public void Describe_Body_NamesStatusCodeAndMessage()
     {
+        const string expected =
+            EtcdFailures.FailedPrefix + "the server answered 503 with code 14: no leader";
         var body = new EtcdErrorResponse { Code = 14, Message = "no leader" };
 
         var result = EtcdFailures.Describe(HttpStatusCode.ServiceUnavailable, body);
 
-        Assert.Equal(
-            EtcdFailures.FailedPrefix + "the server answered 503 with code 14: no leader",
-            result
-        );
+        Assert.Equal(expected, result);
     }
 
     [Fact]
     public void Describe_NoBody_NamesStatusOnly()
     {
+        const string expected = EtcdFailures.FailedPrefix + "the server answered 503.";
+
         var result = EtcdFailures.Describe(HttpStatusCode.ServiceUnavailable, null);
 
-        Assert.Equal(EtcdFailures.FailedPrefix + "the server answered 503.", result);
+        Assert.Equal(expected, result);
     }
 
     #endregion

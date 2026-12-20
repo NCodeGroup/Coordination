@@ -323,6 +323,14 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
         Assert.Equal("The etcd member knows no leader.", exception.Message);
     }
 
+    [Fact]
+    public void CheckStatus_NullStatus_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdProbe.CheckStatus(null!));
+
+        Assert.Equal("status", exception.ParamName);
+    }
+
     #endregion
 
     #region CheckMembers Tests
@@ -370,6 +378,28 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
             "The etcd cluster has 2 voting members, and the profile 'etcd-cluster' needs 3 or more.",
             exception.Message
         );
+    }
+
+    [Fact]
+    public void CheckMembers_NullMembers_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdProbe.CheckMembers(null!, EtcdProfiles.Cluster)
+        );
+
+        Assert.Equal("members", exception.ParamName);
+    }
+
+    [Fact]
+    public void CheckMembers_NullProfile_Throws()
+    {
+        var members = Members(false, false, false);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdProbe.CheckMembers(members, null!)
+        );
+
+        Assert.Equal("profile", exception.ParamName);
     }
 
     #endregion
