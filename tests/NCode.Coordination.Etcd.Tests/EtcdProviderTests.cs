@@ -60,14 +60,15 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var declared = primitives.Select(support => support.Primitive);
 
         Assert.Equal<Primitive>(Primitives.All, declared);
-        var served = new[]
-        {
+        Primitive[] served =
+        [
             Primitives.Occurrence,
             Primitives.Set,
             Primitives.Counter,
             Primitives.Sequence,
-        };
-        Assert.All(primitives.Where(support => !served.Contains(support.Primitive)), support =>
+        ];
+        var unserved = primitives.Where(support => !served.Contains(support.Primitive));
+        Assert.All(unserved, support =>
         {
             Assert.False(support.IsSupported);
             Assert.Equal(EtcdProvider.NotBuiltReason, support.UnsupportedReason);
@@ -92,32 +93,29 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     {
         var primitives = EtcdProvider.Declare(profile);
 
-        Guarantee[] AtLeastTheConsistency(params Guarantee[] others) =>
-            [profile.Consistency, .. others];
+        var consistency = profile.Consistency;
+        Guarantee[] expiring = [consistency, Guarantees.Durable, Guarantees.ServerClock];
+        Guarantee[] counting =
+        [
+            consistency,
+            Guarantees.Durable,
+            Guarantees.ServerClock,
+            Guarantees.AtomicAcrossPartitions,
+        ];
+        Guarantee[] sequencing = [consistency, Guarantees.Durable];
 
         PrimitiveSupport Support(Primitive primitive) =>
             primitives.Single(support => support.Primitive == primitive);
 
-        Assert.Equal<Guarantee>(
-            AtLeastTheConsistency(Guarantees.Durable, Guarantees.ServerClock),
-            Support(Primitives.Occurrence).Guarantees
-        );
-        Assert.Equal<Guarantee>(
-            AtLeastTheConsistency(Guarantees.Durable, Guarantees.ServerClock),
-            Support(Primitives.Set).Guarantees
-        );
-        Assert.Equal<Guarantee>(
-            AtLeastTheConsistency(
-                Guarantees.Durable,
-                Guarantees.ServerClock,
-                Guarantees.AtomicAcrossPartitions
-            ),
-            Support(Primitives.Counter).Guarantees
-        );
-        Assert.Equal<Guarantee>(
-            AtLeastTheConsistency(Guarantees.Durable),
-            Support(Primitives.Sequence).Guarantees
-        );
+        var occurrence = Support(Primitives.Occurrence);
+        var set = Support(Primitives.Set);
+        var counter = Support(Primitives.Counter);
+        var sequence = Support(Primitives.Sequence);
+
+        Assert.Equal<Guarantee>(expiring, occurrence.Guarantees);
+        Assert.Equal<Guarantee>(expiring, set.Guarantees);
+        Assert.Equal<Guarantee>(counting, counter.Guarantees);
+        Assert.Equal<Guarantee>(sequencing, sequence.Guarantees);
     }
 
     #endregion

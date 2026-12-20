@@ -18,10 +18,11 @@ public sealed class EtcdConflictsTests
         int expectedMilliseconds
     )
     {
-        Assert.Equal(
-            TimeSpan.FromMilliseconds(expectedMilliseconds),
-            EtcdConflicts.Ceiling(attempts)
-        );
+        var expected = TimeSpan.FromMilliseconds(expectedMilliseconds);
+
+        var ceiling = EtcdConflicts.Ceiling(attempts);
+
+        Assert.Equal(expected, ceiling);
     }
 
     #endregion
@@ -58,10 +59,11 @@ public sealed class EtcdConflictsTests
             },
             TestContext.Current.CancellationToken
         );
+        var first = TimeSpan.FromMilliseconds(10);
 
         Assert.Equal(2, result);
         Assert.Equal(2, attempts);
-        Assert.Equal([TimeSpan.FromMilliseconds(10)], jitter.Ceilings);
+        Assert.Equal([first], jitter.Ceilings);
     }
 
     [Fact]
@@ -78,20 +80,20 @@ public sealed class EtcdConflictsTests
                 )
                 .AsTask()
         );
+        var first = TimeSpan.FromMilliseconds(10);
+        var second = TimeSpan.FromMilliseconds(20);
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdConflicts.ExhaustedMessage, exception.Message);
-        Assert.Equal(
-            [TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(20)],
-            jitter.Ceilings
-        );
+        Assert.Equal([first, second], jitter.Ceilings);
     }
 
     [Fact]
     public async Task RunAsync_NullAttempt_Throws()
     {
-        var conflicts = new EtcdConflicts(3, TimeProvider.System, new RecordingJitter());
+        var jitter = new RecordingJitter();
+        var conflicts = new EtcdConflicts(3, TimeProvider.System, jitter);
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             conflicts.RunAsync<int>(null!, TestContext.Current.CancellationToken).AsTask()

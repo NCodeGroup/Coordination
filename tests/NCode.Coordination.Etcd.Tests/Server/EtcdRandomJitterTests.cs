@@ -16,7 +16,8 @@ public sealed class EtcdRandomJitterTests
 
         for (var i = 0; i < 200; i++)
         {
-            draws.Add(jitter.Next(ceiling));
+            var draw = jitter.Next(ceiling);
+            draws.Add(draw);
         }
 
         Assert.All(draws, draw =>

@@ -8,6 +8,9 @@ using NCode.Coordination.Testing;
 
 namespace NCode.Coordination.Etcd.Tests.Conformance;
 
+/// <summary>
+/// Creates the targets that the conformance suites run against, over the etcd servers of the test run.
+/// </summary>
 // etcd's clock advances only by waiting, so the target's clock waits. Each contract test writes under a keyspace of its
 // own, so the tests share the servers.
 internal static class EtcdConformance
@@ -30,11 +33,9 @@ internal static class EtcdConformance
             $"Set {EtcdServers.EnvironmentVariable}=docker to run the tests against etcd in Docker."
         );
 
-        return CreateTarget(
-            servers.Single(release).Endpoints,
-            EtcdProfiles.SingleMember,
-            EtcdTestScope.User
-        );
+        var endpoints = servers.Single(release).Endpoints;
+
+        return CreateTarget(endpoints, EtcdProfiles.SingleMember, EtcdTestScope.User);
     }
 
     /// <summary>
@@ -55,7 +56,9 @@ internal static class EtcdConformance
             $"Set {EtcdServers.EnvironmentVariable}=docker to run the tests against etcd in Docker."
         );
 
-        return CreateTarget(servers.Cluster(release).Endpoints, EtcdProfiles.Cluster, null);
+        var endpoints = servers.Cluster(release).Endpoints;
+
+        return CreateTarget(endpoints, EtcdProfiles.Cluster, null);
     }
 
     /// <summary>
@@ -71,15 +74,18 @@ internal static class EtcdConformance
         EtcdCredentials? credentials
     )
     {
+        var transport = EtcdTransport.Create();
+        var settings = new EtcdSettings(endpoints, EtcdTestScope.KeyPrefix);
         var provider = new EtcdProvider(
-            EtcdTransport.Create(),
+            transport,
             profile,
-            new EtcdSettings(endpoints, EtcdTestScope.KeyPrefix),
+            settings,
             credentials,
             TimeProvider.System
         );
+        var target = new ConformanceTarget(provider) { AdvanceClock = WaitAsync };
 
-        return ValueTask.FromResult(new ConformanceTarget(provider) { AdvanceClock = WaitAsync });
+        return ValueTask.FromResult(target);
     }
 
     /// <summary>
@@ -88,6 +94,10 @@ internal static class EtcdConformance
     /// <param name="duration">The time to wait.</param>
     /// <param name="cancellationToken">The token that cancels the wait.</param>
     /// <returns>A task that completes when the time has passed.</returns>
-    private static ValueTask WaitAsync(TimeSpan duration, CancellationToken cancellationToken) =>
-        new(Task.Delay(duration, cancellationToken));
+    private static ValueTask WaitAsync(TimeSpan duration, CancellationToken cancellationToken)
+    {
+        var delay = Task.Delay(duration, cancellationToken);
+
+        return new ValueTask(delay);
+    }
 }

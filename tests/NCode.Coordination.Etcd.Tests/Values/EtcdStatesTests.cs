@@ -9,6 +9,8 @@ public sealed class EtcdStatesTests
 {
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
+    public static TheoryData<KeySegment> Members => new() { "m1", -5L, Guid.NewGuid() };
+
     private static byte[]? Bytes(string? json)
     {
         return json is null ? null : Encoding.UTF8.GetBytes(json);
@@ -30,10 +32,9 @@ public sealed class EtcdStatesTests
 
         var value = EtcdStates.Write(key, 3);
 
-        Assert.Equal(
-            "{\"v\":1,\"key\":[{\"t\":\"a\"},{\"n\":2}],\"depth\":1,\"count\":3}",
-            Encoding.UTF8.GetString(value)
-        );
+        var json = Encoding.UTF8.GetString(value);
+
+        Assert.Equal("{\"v\":1,\"key\":[{\"t\":\"a\"},{\"n\":2}],\"depth\":1,\"count\":3}", json);
     }
 
     [Fact]
@@ -49,7 +50,8 @@ public sealed class EtcdStatesTests
     [Fact]
     public void Read_WrittenValue_ReadsTheCount()
     {
-        var value = EtcdStates.Write(Keyspace.CreateKey("a"), long.MaxValue);
+        var key = Keyspace.CreateKey("a");
+        var value = EtcdStates.Write(key, long.MaxValue);
 
         var state = EtcdStates.Read(value);
 
@@ -64,7 +66,9 @@ public sealed class EtcdStatesTests
     [InlineData("null")]
     public void Read_ValueTheProviderDidNotWrite_ThrowsUnavailable(string? json)
     {
-        var exception = Assert.Throws<CoordinationException>(() => EtcdStates.Read(Bytes(json)));
+        var value = Bytes(json);
+
+        var exception = Assert.Throws<CoordinationException>(() => EtcdStates.Read(value));
 
         AssertUnreadable(exception);
     }
@@ -73,13 +77,12 @@ public sealed class EtcdStatesTests
 
     #region ReadMember Tests
 
-    public static TheoryData<KeySegment> Members => new() { "m1", -5L, Guid.NewGuid() };
-
     [Theory]
     [MemberData(nameof(Members))]
     public void ReadMember_WrittenMember_ReadsTheSegment(KeySegment member)
     {
-        var value = EtcdStates.Write(Keyspace.CreateKey("a"), member: member);
+        var key = Keyspace.CreateKey("a");
+        var value = EtcdStates.Write(key, member: member);
 
         var read = EtcdStates.ReadMember(value);
 
@@ -93,9 +96,9 @@ public sealed class EtcdStatesTests
     [InlineData("{\"v\":1,\"member\":{\"t\":\"\"}}")]
     public void ReadMember_ValueWithoutOneValidMember_ThrowsUnavailable(string json)
     {
-        var exception = Assert.Throws<CoordinationException>(() =>
-            EtcdStates.ReadMember(Bytes(json))
-        );
+        var value = Bytes(json);
+
+        var exception = Assert.Throws<CoordinationException>(() => EtcdStates.ReadMember(value));
 
         AssertUnreadable(exception);
     }

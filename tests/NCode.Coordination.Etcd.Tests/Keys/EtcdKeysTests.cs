@@ -356,7 +356,9 @@ public sealed class EtcdKeysTests
             PartitionDepth = CoordinationKey.MaxSegments,
         };
 
-        var name = keys.ForOwnKey(key, EtcdKeys.Sets, KeySegment.FromString(long256));
+        var member = KeySegment.FromString(long256);
+
+        var name = keys.ForOwnKey(key, EtcdKeys.Sets, member);
 
         Assert.True(name.Length < 2048);
     }
@@ -368,8 +370,11 @@ public sealed class EtcdKeysTests
         var unpartitioned = Keyspace.CreateKey("a", "b");
         var partitioned = unpartitioned with { PartitionDepth = 1 };
 
-        var first = Text(keys.ForKey(unpartitioned, EtcdKeys.Occurrences));
-        var second = Text(keys.ForKey(partitioned, EtcdKeys.Occurrences));
+        var firstName = keys.ForKey(unpartitioned, EtcdKeys.Occurrences);
+        var secondName = keys.ForKey(partitioned, EtcdKeys.Occurrences);
+
+        var first = Text(firstName);
+        var second = Text(secondName);
 
         Assert.True(
             first != second,
@@ -426,17 +431,12 @@ public sealed class EtcdKeysTests
         var start = keys.ForOwnKeys(set, EtcdKeys.Sets);
         var end = EtcdKeys.RangeEnd(start);
         var member = KeySegment.FromString("m");
+        var longer = Keyspace.CreateKey("set", "x");
+        var partitioned = set with { PartitionDepth = 1 };
 
         var own = keys.ForOwnKey(set, EtcdKeys.Sets, member);
-        var longerKey = keys.ForOwnKey(Keyspace.CreateKey("set", "x"), EtcdKeys.Sets, member);
-        var partitionedTwin = keys.ForOwnKey(
-            set with
-            {
-                PartitionDepth = 1,
-            },
-            EtcdKeys.Sets,
-            member
-        );
+        var longerKey = keys.ForOwnKey(longer, EtcdKeys.Sets, member);
+        var partitionedTwin = keys.ForOwnKey(partitioned, EtcdKeys.Sets, member);
 
         var ownInRange = InRange(start, end, own);
         var longerKeyInRange = InRange(start, end, longerKey);
@@ -468,8 +468,9 @@ public sealed class EtcdKeysTests
     {
         var keys = CreateKeys();
         var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m1");
 
-        var name = keys.ForOwnKey(key, EtcdKeys.Sets, KeySegment.FromString("m1"));
+        var name = keys.ForOwnKey(key, EtcdKeys.Sets, member);
 
         var text = Text(name);
 

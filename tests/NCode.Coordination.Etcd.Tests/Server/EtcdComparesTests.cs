@@ -8,15 +8,15 @@ namespace NCode.Coordination.Etcd.Server.Tests;
 
 public sealed class EtcdComparesTests
 {
-    private static readonly byte[] Key = "a/"u8.ToArray();
-    private static readonly byte[] RangeEnd = "a0"u8.ToArray();
+    private static byte[] Key { get; } = "a/"u8.ToArray();
+
+    private static byte[] RangeEnd { get; } = "a0"u8.ToArray();
 
     private static string Serialize(EtcdCompare compare)
     {
-        return JsonSerializer.Serialize(
-            new EtcdTxnRequest { Compare = [compare] },
-            EtcdJsonContext.Default.EtcdTxnRequest
-        );
+        var request = new EtcdTxnRequest { Compare = [compare] };
+
+        return JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdTxnRequest);
     }
 
     #region Absent Tests
@@ -24,7 +24,9 @@ public sealed class EtcdComparesTests
     [Fact]
     public void Absent_Key_ComparesTheCreationRevisionWithZero()
     {
-        var json = Serialize(EtcdCompares.Absent(Key));
+        var compare = EtcdCompares.Absent(Key);
+
+        var json = Serialize(compare);
 
         Assert.Equal(
             "{\"compare\":[{\"result\":\"EQUAL\",\"target\":\"CREATE\",\"key\":\"YS8=\"}],\"success\":[],\"failure\":[]}",
@@ -39,7 +41,9 @@ public sealed class EtcdComparesTests
     [Fact]
     public void Present_Key_ComparesTheVersionAboveZero()
     {
-        var json = Serialize(EtcdCompares.Present(Key));
+        var compare = EtcdCompares.Present(Key);
+
+        var json = Serialize(compare);
 
         Assert.Equal(
             "{\"compare\":[{\"result\":\"GREATER\",\"target\":\"VERSION\",\"key\":\"YS8=\"}],\"success\":[],\"failure\":[]}",
@@ -54,7 +58,9 @@ public sealed class EtcdComparesTests
     [Fact]
     public void Unchanged_KeyAndRevision_ComparesTheModificationRevision()
     {
-        var json = Serialize(EtcdCompares.Unchanged(Key, 7));
+        var compare = EtcdCompares.Unchanged(Key, 7);
+
+        var json = Serialize(compare);
 
         Assert.Equal(
             "{\"compare\":[{\"result\":\"EQUAL\",\"target\":\"MOD\",\"key\":\"YS8=\",\"mod_revision\":\"7\"}],"
@@ -70,7 +76,9 @@ public sealed class EtcdComparesTests
     [Fact]
     public void UnchangedSince_RangeAndRevision_ComparesEveryKeyBelowTheNextRevision()
     {
-        var json = Serialize(EtcdCompares.UnchangedSince(Key, RangeEnd, 7));
+        var compare = EtcdCompares.UnchangedSince(Key, RangeEnd, 7);
+
+        var json = Serialize(compare);
 
         Assert.Equal(
             "{\"compare\":[{\"result\":\"LESS\",\"target\":\"MOD\",\"key\":\"YS8=\",\"range_end\":\"YTA=\","
