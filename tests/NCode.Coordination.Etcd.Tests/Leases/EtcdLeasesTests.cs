@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Text;
+using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
@@ -32,7 +33,7 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         return Encoding.UTF8.GetBytes($"{KeyPrefix}lease/{id}/");
     }
 
-    private (EtcdServer Server, EtcdLeases Leases) Create(string release)
+    private (EtcdServer Server, EtcdLeases Leases) Create(string release, TimeProvider? time = null)
     {
         var endpoints = servers.Single(release).Endpoints;
         var settings = new EtcdSettings(endpoints, KeyPrefix);
@@ -41,7 +42,9 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         Disposables.Add(server);
         Disposables.Add(transport);
 
-        return (server, new EtcdLeases(server, TimeProvider.System));
+        var leases = new EtcdLeases(server, time ?? TimeProvider.System);
+
+        return (server, leases);
     }
 
     private static Func<long, CancellationToken, ValueTask<long>> PutWith(
@@ -281,6 +284,29 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
 
         Assert.True(revoked);
         Assert.NotEqual(first, second);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task AttachAsync_AfterThePooledLeaseEnded_DropsItFromThePool(string release)
+    {
+        var start = new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(start);
+        var (server, leases) = Create(release, time);
+        var sixteenSeconds = TimeSpan.FromSeconds(16);
+        var timeToLive = new TimeToLive(sixteenSeconds);
+        var firstKey = NewKey();
+        var secondKey = NewKey();
+        var firstPut = PutWith(server, firstKey);
+        var secondPut = PutWith(server, secondKey);
+        var ended = TimeSpan.FromSeconds(20);
+        await leases.AttachAsync(timeToLive, firstPut, TestContext.Current.CancellationToken);
+        time.Advance(ended);
+
+        await leases.AttachAsync(timeToLive, secondPut, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, leases.Pool.Count);
     }
 
     [EtcdServerTheory]

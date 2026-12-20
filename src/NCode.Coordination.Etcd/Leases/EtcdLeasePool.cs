@@ -25,47 +25,51 @@ internal sealed class EtcdLeasePool(TimeProvider time)
     {
         get
         {
-            lock (Gate)
-            {
-                return Leases.Count;
-            }
+            using var scope = Gate.EnterScope();
+            return Leases.Count;
         }
     }
 
     /// <summary>
-    /// Drops each lease that has ended, then looks for one that a write for the seconds may reuse.
+    /// Drops each lease that has ended.
+    /// </summary>
+    public void DropEnded()
+    {
+        using var scope = Gate.EnterScope();
+        Leases.RemoveAll(x => x.Remaining(Time) <= TimeSpan.Zero);
+    }
+
+    /// <summary>
+    /// Looks for a lease that a write for the seconds may reuse.
     /// </summary>
     /// <param name="seconds">The seconds the write asks for.</param>
     /// <param name="lease">The lease with at least the seconds and at most the reuse window more left, when found.</param>
     /// <returns><see langword="true"/> when a lease was found; otherwise <see langword="false"/>.</returns>
     public bool TryFind(long seconds, [NotNullWhen(true)] out EtcdGrantedLease? lease)
     {
-        lock (Gate)
+        var window = EtcdLeaseTerm.ReuseWindowSeconds(seconds);
+        if (window == 0)
         {
-            Leases.RemoveAll(x => x.Remaining(Time) <= TimeSpan.Zero);
-
-            var window = EtcdLeaseTerm.ReuseWindowSeconds(seconds);
-            if (window == 0)
-            {
-                lease = null;
-                return false;
-            }
-
-            var least = TimeSpan.FromSeconds(seconds);
-            var most = TimeSpan.FromSeconds(seconds + window);
-            foreach (var candidate in Leases)
-            {
-                var remaining = candidate.Remaining(Time);
-                if (remaining < least || remaining > most)
-                    continue;
-
-                lease = candidate;
-                return true;
-            }
-
             lease = null;
             return false;
         }
+
+        var least = TimeSpan.FromSeconds(seconds);
+        var most = TimeSpan.FromSeconds(seconds + window);
+
+        using var scope = Gate.EnterScope();
+        foreach (var candidate in Leases)
+        {
+            var remaining = candidate.Remaining(Time);
+            if (remaining < least || remaining > most)
+                continue;
+
+            lease = candidate;
+            return true;
+        }
+
+        lease = null;
+        return false;
     }
 
     /// <summary>
@@ -74,10 +78,8 @@ internal sealed class EtcdLeasePool(TimeProvider time)
     /// <param name="lease">The lease to add.</param>
     public void Add(EtcdGrantedLease lease)
     {
-        lock (Gate)
-        {
-            Leases.Add(lease);
-        }
+        using var scope = Gate.EnterScope();
+        Leases.Add(lease);
     }
 
     /// <summary>
@@ -86,9 +88,7 @@ internal sealed class EtcdLeasePool(TimeProvider time)
     /// <param name="id">The lease id.</param>
     public void Drop(long id)
     {
-        lock (Gate)
-        {
-            Leases.RemoveAll(x => x.Id == id);
-        }
+        using var scope = Gate.EnterScope();
+        Leases.RemoveAll(x => x.Id == id);
     }
 }

@@ -122,6 +122,7 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
         ArgumentNullException.ThrowIfNull(write);
 
         var seconds = EtcdLeaseTerm.ToSeconds(timeToLive.Duration);
+        Pool.DropEnded();
         if (!Pool.TryFind(seconds, out var lease))
         {
             lease = await GrantForAsync(seconds, cancellationToken).ConfigureAwait(false);

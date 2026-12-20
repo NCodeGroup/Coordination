@@ -57,7 +57,7 @@ public sealed class EtcdLeasePoolTests
     }
 
     [Fact]
-    public void TryFind_WhenTheLeaseHasEnded_DropsIt()
+    public void TryFind_WhenTheLeaseHasEnded_ReturnsFalseAndKeepsTheLease()
     {
         var time = CreateTime();
         var pool = new EtcdLeasePool(time);
@@ -70,7 +70,7 @@ public sealed class EtcdLeasePoolTests
 
         Assert.False(found);
         Assert.Null(lease);
-        Assert.Equal(0, pool.Count);
+        Assert.Equal(1, pool.Count);
     }
 
     [Fact]
@@ -99,6 +99,40 @@ public sealed class EtcdLeasePoolTests
 
         Assert.False(found);
         Assert.Null(lease);
+    }
+
+    #endregion
+
+    #region DropEnded Tests
+
+    [Fact]
+    public void DropEnded_WhenTheLeaseHasEnded_DropsIt()
+    {
+        var time = CreateTime();
+        var pool = new EtcdLeasePool(time);
+        var granted = Grant(time, 1, 18);
+        pool.Add(granted);
+        var elapsed = TimeSpan.FromSeconds(18);
+
+        time.Advance(elapsed);
+        pool.DropEnded();
+
+        Assert.Equal(0, pool.Count);
+    }
+
+    [Fact]
+    public void DropEnded_WhenTheLeaseHasTimeLeft_KeepsIt()
+    {
+        var time = CreateTime();
+        var pool = new EtcdLeasePool(time);
+        var granted = Grant(time, 1, 18);
+        pool.Add(granted);
+        var elapsed = TimeSpan.FromSeconds(17);
+
+        time.Advance(elapsed);
+        pool.DropEnded();
+
+        Assert.Equal(1, pool.Count);
     }
 
     #endregion
