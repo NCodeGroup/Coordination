@@ -204,7 +204,8 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
         foreach (var timeToLive in timesToLive)
         {
             ArgumentNullException.ThrowIfNull(timeToLive, nameof(timesToLive));
-            seconds.Add(EtcdLeaseTerm.ToSeconds(timeToLive.Duration));
+            var timeToLiveSeconds = EtcdLeaseTerm.ToSeconds(timeToLive.Duration);
+            seconds.Add(timeToLiveSeconds);
         }
 
         Pool.DropEnded();

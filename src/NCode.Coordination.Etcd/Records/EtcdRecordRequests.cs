@@ -123,7 +123,8 @@ internal static class EtcdRecordRequests
             return new Revision(header.Revision);
         }
 
-        throw EtcdFailures.Lost(new JsonException(NoRevisionMessage), write);
+        var inner = new JsonException(NoRevisionMessage);
+        throw EtcdFailures.Lost(inner, write);
     }
 
     /// <summary>
@@ -142,7 +143,8 @@ internal static class EtcdRecordRequests
             return range;
         }
 
-        throw EtcdFailures.Lost(new JsonException(NoFailureRangeMessage), false);
+        var inner = new JsonException(NoFailureRangeMessage);
+        throw EtcdFailures.Lost(inner, false);
     }
 
     /// <summary>
@@ -188,7 +190,8 @@ internal static class EtcdRecordRequests
 
         if (keyValue.Key is null || !keyValue.Key.AsSpan().StartsWith(prefixKey))
         {
-            throw EtcdFailures.Lost(new JsonException(OutsideRangeMessage), false);
+            var inner = new JsonException(OutsideRangeMessage);
+            throw EtcdFailures.Lost(inner, false);
         }
 
         try

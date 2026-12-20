@@ -41,7 +41,11 @@ internal sealed class EtcdTransport : IDisposable
     /// Creates a transport that owns a client of its own, with no timeout: the seam times each request itself.
     /// </summary>
     /// <returns>The transport.</returns>
-    public static EtcdTransport Create() => Create(CreateHandler());
+    public static EtcdTransport Create()
+    {
+        var handler = CreateHandler();
+        return Create(handler);
+    }
 
     /// <summary>
     /// Creates a transport that owns a client of its own over a handler, with no timeout: the seam times each request

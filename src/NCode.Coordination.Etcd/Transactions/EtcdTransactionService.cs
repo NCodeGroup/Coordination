@@ -62,7 +62,8 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
         var compares = new List<EtcdCompare>(transaction.Conditions.Length);
         foreach (var condition in transaction.Conditions)
         {
-            compares.Add(ToCompare(condition));
+            var compare = ToCompare(condition);
+            compares.Add(compare);
         }
 
         return await Leases
@@ -98,10 +99,9 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
         };
         var response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
 
-        return new TransactionResult(
-            response.Succeeded ? TransactionStatus.Succeeded : TransactionStatus.Failed,
-            EtcdRecordRequests.RevisionOf(response.Header, true)
-        );
+        var status = response.Succeeded ? TransactionStatus.Succeeded : TransactionStatus.Failed;
+        var revision = EtcdRecordRequests.RevisionOf(response.Header, true);
+        return new TransactionResult(status, revision);
     }
 
     /// <summary>
@@ -114,20 +114,21 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
     {
         var name = Keys.ForKey(condition.Key, EtcdKeys.Records);
 
-        return condition.Kind switch
+        switch (condition.Kind)
         {
-            RecordConditionKind.Absent => EtcdRecordRequests.Absent(name),
-            RecordConditionKind.RevisionEquals when condition.Revision is { } revision =>
-                EtcdRecordRequests.RevisionEquals(name, revision.Value),
-            RecordConditionKind.ValueEquals => EtcdRecordRequests.ValueEquals(
-                name,
-                EtcdRecordEnvelope.Write(condition.Key, condition.Value)
-            ),
-            _ => throw new ArgumentException(
-                $"The condition kind '{condition.Kind}' is not one the etcd provider knows.",
-                nameof(condition)
-            ),
-        };
+            case RecordConditionKind.Absent:
+                return EtcdRecordRequests.Absent(name);
+            case RecordConditionKind.RevisionEquals when condition.Revision is { } revision:
+                return EtcdRecordRequests.RevisionEquals(name, revision.Value);
+            case RecordConditionKind.ValueEquals:
+                var envelope = EtcdRecordEnvelope.Write(condition.Key, condition.Value);
+                return EtcdRecordRequests.ValueEquals(name, envelope);
+            default:
+                throw new ArgumentException(
+                    $"The condition kind '{condition.Kind}' is not one the etcd provider knows.",
+                    nameof(condition)
+                );
+        }
     }
 
     /// <summary>
@@ -148,11 +149,8 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
                     ? leases[EtcdLeaseTerm.ToSeconds(timeToLive.Duration)]
                     : 0;
 
-                return EtcdRecordRequests.Put(
-                    name,
-                    EtcdRecordEnvelope.Write(write.Key, write.Value),
-                    lease
-                );
+                var envelope = EtcdRecordEnvelope.Write(write.Key, write.Value);
+                return EtcdRecordRequests.Put(name, envelope, lease);
             case RecordWriteKind.Delete:
                 return EtcdRecordRequests.Delete(name);
             default:

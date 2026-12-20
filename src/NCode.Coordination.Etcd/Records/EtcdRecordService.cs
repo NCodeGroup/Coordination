@@ -93,12 +93,13 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
                         Success = [EtcdRecordRequests.Put(name, envelope, lease)],
                     };
                     var response = await Server.TxnAsync(request, token).ConfigureAwait(false);
+                    if (!response.Succeeded)
+                    {
+                        return RecordWriteResult.Conflict;
+                    }
 
-                    return response.Succeeded
-                        ? RecordWriteResult.Written(
-                            EtcdRecordRequests.RevisionOf(response.Header, true)
-                        )
-                        : RecordWriteResult.Conflict;
+                    var writtenRevision = EtcdRecordRequests.RevisionOf(response.Header, true);
+                    return RecordWriteResult.Written(writtenRevision);
                 },
                 cancellationToken
             )
@@ -116,9 +117,8 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         EtcdCall.Check(options, cancellationToken);
 
         var name = Keys.ForKey(key, EtcdKeys.Records);
-        var response = await Server
-            .RangeAsync(new EtcdRangeRequest { Key = name }, cancellationToken)
-            .ConfigureAwait(false);
+        var request = new EtcdRangeRequest { Key = name };
+        var response = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
 
         return response.Kvs.Length == 0
             ? null
@@ -158,9 +158,8 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
                     var response = await Server.TxnAsync(request, token).ConfigureAwait(false);
                     if (response.Succeeded)
                     {
-                        return RecordWriteResult.Written(
-                            EtcdRecordRequests.RevisionOf(response.Header, true)
-                        );
+                        var writtenRevision = EtcdRecordRequests.RevisionOf(response.Header, true);
+                        return RecordWriteResult.Written(writtenRevision);
                     }
 
                     return EtcdRecordRequests.FailureRangeOf(response).Kvs.Length == 0
@@ -256,7 +255,8 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         var records = new List<StoredRecord>(response.Kvs.Length);
         foreach (var keyValue in response.Kvs)
         {
-            records.Add(EtcdRecordRequests.ReadListed(prefix.Keyspace, prefixKey, keyValue));
+            var listed = EtcdRecordRequests.ReadListed(prefix.Keyspace, prefixKey, keyValue);
+            records.Add(listed);
         }
 
         var revision = EtcdRecordRequests.RevisionOf(response.Header, false);

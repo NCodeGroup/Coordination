@@ -68,7 +68,8 @@ internal static class EtcdRecordPages
         var head = prefixKey[..^1];
         var bytes = new byte[head.Length + token.Length + 1];
         head.CopyTo(bytes);
-        Encoding.ASCII.GetBytes(token, bytes.AsSpan(head.Length));
+        var tokenTarget = bytes.AsSpan(head.Length);
+        Encoding.ASCII.GetBytes(token, tokenTarget);
         start = bytes;
         return true;
     }

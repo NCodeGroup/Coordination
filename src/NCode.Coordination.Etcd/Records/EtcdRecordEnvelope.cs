@@ -115,36 +115,35 @@ internal static class EtcdRecordEnvelope
                     var textLength = StrictUtf8.GetByteCount(text);
                     bytes[offset] = TextKind;
                     offset += KindSize;
-                    BinaryPrimitives.WriteUInt16BigEndian(
-                        bytes.AsSpan(offset, TextLengthSize),
-                        (ushort)textLength
-                    );
+                    var textLengthTarget = bytes.AsSpan(offset, TextLengthSize);
+                    BinaryPrimitives.WriteUInt16BigEndian(textLengthTarget, (ushort)textLength);
                     offset += TextLengthSize;
-                    offset += StrictUtf8.GetBytes(text, bytes.AsSpan(offset, textLength));
+                    var textTarget = bytes.AsSpan(offset, textLength);
+                    offset += StrictUtf8.GetBytes(text, textTarget);
                     break;
 
                 case KeySegmentKind.Number:
                     bytes[offset] = NumberKind;
                     offset += KindSize;
-                    BinaryPrimitives.WriteInt64BigEndian(
-                        bytes.AsSpan(offset, NumberSize),
-                        segment.Number.GetValueOrDefault()
-                    );
+                    var numberTarget = bytes.AsSpan(offset, NumberSize);
+                    var numberValue = segment.Number.GetValueOrDefault();
+                    BinaryPrimitives.WriteInt64BigEndian(numberTarget, numberValue);
                     offset += NumberSize;
                     break;
 
                 default:
                     bytes[offset] = UuidKind;
                     offset += KindSize;
-                    segment
-                        .Uuid.GetValueOrDefault()
-                        .TryWriteBytes(bytes.AsSpan(offset, UuidSize), bigEndian: true, out _);
+                    var uuidTarget = bytes.AsSpan(offset, UuidSize);
+                    var uuidValue = segment.Uuid.GetValueOrDefault();
+                    uuidValue.TryWriteBytes(uuidTarget, bigEndian: true, out _);
                     offset += UuidSize;
                     break;
             }
         }
 
-        value.Span.CopyTo(bytes.AsSpan(offset));
+        var valueTarget = bytes.AsSpan(offset);
+        value.Span.CopyTo(valueTarget);
         return bytes;
     }
 
@@ -166,7 +165,8 @@ internal static class EtcdRecordEnvelope
         try
         {
             var key = new CoordinationKey(keyspace, segments);
-            return new StoredRecord(key, value, new Revision(keyValue.ModRevision));
+            var revision = new Revision(keyValue.ModRevision);
+            return new StoredRecord(key, value, revision);
         }
         catch (ArgumentException exception)
         {
@@ -191,7 +191,8 @@ internal static class EtcdRecordEnvelope
 
         try
         {
-            return new StoredRecord(key, value, new Revision(keyValue.ModRevision));
+            var revision = new Revision(keyValue.ModRevision);
+            return new StoredRecord(key, value, revision);
         }
         catch (ArgumentException exception)
         {
@@ -239,9 +240,8 @@ internal static class EtcdRecordEnvelope
                         throw new FormatException(UnreadableMessage);
                     }
 
-                    var textLength = BinaryPrimitives.ReadUInt16BigEndian(
-                        bytes.AsSpan(offset, TextLengthSize)
-                    );
+                    var textLengthSource = bytes.AsSpan(offset, TextLengthSize);
+                    var textLength = BinaryPrimitives.ReadUInt16BigEndian(textLengthSource);
                     offset += TextLengthSize;
                     if (offset + textLength > bytes.Length)
                     {
@@ -267,9 +267,8 @@ internal static class EtcdRecordEnvelope
                         throw new FormatException(UnreadableMessage);
                     }
 
-                    var number = BinaryPrimitives.ReadInt64BigEndian(
-                        bytes.AsSpan(offset, NumberSize)
-                    );
+                    var numberSource = bytes.AsSpan(offset, NumberSize);
+                    var number = BinaryPrimitives.ReadInt64BigEndian(numberSource);
                     segments[i] = KeySegment.FromInt64(number);
                     offset += NumberSize;
                     break;
@@ -280,7 +279,8 @@ internal static class EtcdRecordEnvelope
                         throw new FormatException(UnreadableMessage);
                     }
 
-                    var uuid = new Guid(bytes.AsSpan(offset, UuidSize), bigEndian: true);
+                    var uuidSource = bytes.AsSpan(offset, UuidSize);
+                    var uuid = new Guid(uuidSource, bigEndian: true);
                     segments[i] = KeySegment.FromGuid(uuid);
                     offset += UuidSize;
                     break;
