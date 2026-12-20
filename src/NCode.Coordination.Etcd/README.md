@@ -69,8 +69,19 @@ digest; a number is `n` and its decimal; a UUID is `u` and its 32 hex digits.
 
 ## Primitives
 
-None yet: each arrives with its story under [#35](https://github.com/NCodeGroup/Coordination/issues/35), and until
-then the provider declares it unsupported. A time to live is an etcd lease of whole seconds, at least 2. Turn on
+Records and transactions, each declaring the profile's consistency, `durability.durable` and `expiry.server-clock`:
+
+- **Records**: create if absent, read, compare-and-swap and compare-and-delete on the revision, take, and listing
+  under a prefix in pages, each one request. A record's revision is its key's modification revision, from etcd's
+  store-wide revision. A page holds the prefix's own record first, then the records below it in etcd's key order.
+- **Transactions**: 0 to 64 conditions and two branches of up to 64 writes, as one etcd transaction, so a
+  transaction also declares `atomicity.across-partitions`.
+
+A record bound to a session fails as `unsupported`, and every other primitive is declared unsupported, until its
+story under [#35](https://github.com/NCodeGroup/Coordination/issues/35) lands. A time to live is an etcd lease of
+whole seconds, at least 2, which etcd ends; writes whose times to live end close together share one, so a record may
+outlive its time to live by an eighth of it, at most a minute. A transaction's values count toward
+`MaxRequestBytes`: raise it and etcd's `--max-request-bytes` together for transactions of many large values. Turn on
 etcd's auto-compaction: an uncompacted history fills etcd's space quota.
 
 ## Logging
