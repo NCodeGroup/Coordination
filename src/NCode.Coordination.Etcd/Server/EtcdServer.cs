@@ -118,17 +118,7 @@ internal sealed class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var requestBytes = EtcdRequestSize.Of(request);
-        return SendAsync(
-            "v3/kv/range",
-            request,
-            EtcdJsonContext.Default.EtcdRangeRequest,
-            EtcdJsonContext.Default.EtcdRangeResponse,
-            requestBytes,
-            write: false,
-            namesLease: false,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.Range, request, cancellationToken);
     }
 
     /// <summary>
@@ -147,18 +137,7 @@ internal sealed class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var requestBytes = EtcdRequestSize.Of(request);
-        var namesLease = EtcdLeaseUse.Names(request);
-        return SendAsync(
-            "v3/kv/put",
-            request,
-            EtcdJsonContext.Default.EtcdPutRequest,
-            EtcdJsonContext.Default.EtcdPutResponse,
-            requestBytes,
-            write: true,
-            namesLease,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.Put, request, cancellationToken);
     }
 
     /// <summary>
@@ -176,17 +155,7 @@ internal sealed class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var requestBytes = EtcdRequestSize.Of(request);
-        return SendAsync(
-            "v3/kv/deleterange",
-            request,
-            EtcdJsonContext.Default.EtcdDeleteRangeRequest,
-            EtcdJsonContext.Default.EtcdDeleteRangeResponse,
-            requestBytes,
-            write: true,
-            namesLease: false,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.DeleteRange, request, cancellationToken);
     }
 
     /// <summary>
@@ -205,18 +174,7 @@ internal sealed class EtcdServer(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var requestBytes = EtcdRequestSize.Of(request);
-        var namesLease = EtcdLeaseUse.Names(request);
-        return SendAsync(
-            "v3/kv/txn",
-            request,
-            EtcdJsonContext.Default.EtcdTxnRequest,
-            EtcdJsonContext.Default.EtcdTxnResponse,
-            requestBytes,
-            write: true,
-            namesLease,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.Txn, request, cancellationToken);
     }
 
     /// <summary>
@@ -232,16 +190,7 @@ internal sealed class EtcdServer(
     )
     {
         var lease = new EtcdLeaseRequest { Ttl = seconds };
-        return SendAsync(
-            "v3/lease/grant",
-            lease,
-            EtcdJsonContext.Default.EtcdLeaseRequest,
-            EtcdJsonContext.Default.EtcdLeaseResponse,
-            0,
-            write: true,
-            namesLease: false,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.LeaseGrant, lease, cancellationToken);
     }
 
     /// <summary>
@@ -258,16 +207,7 @@ internal sealed class EtcdServer(
     )
     {
         var lease = new EtcdLeaseRequest { Id = id };
-        return SendAsync(
-            "v3/lease/revoke",
-            lease,
-            EtcdJsonContext.Default.EtcdLeaseRequest,
-            EtcdJsonContext.Default.EtcdLeaseResponse,
-            0,
-            write: true,
-            namesLease: true,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.LeaseRevoke, lease, cancellationToken);
     }
 
     /// <summary>
@@ -284,16 +224,7 @@ internal sealed class EtcdServer(
     )
     {
         var lease = new EtcdLeaseRequest { Id = id };
-        var response = await SendAsync(
-                "v3/lease/keepalive",
-                lease,
-                EtcdJsonContext.Default.EtcdLeaseRequest,
-                EtcdJsonContext.Default.EtcdLeaseKeepAliveResponse,
-                0,
-                write: true,
-                namesLease: true,
-                cancellationToken
-            )
+        var response = await SendAsync(EtcdOperations.LeaseKeepAlive, lease, cancellationToken)
             .ConfigureAwait(false);
 
         if (response.Result is { } result)
@@ -319,16 +250,7 @@ internal sealed class EtcdServer(
     )
     {
         var lease = new EtcdLeaseRequest { Id = id };
-        return SendAsync(
-            "v3/lease/timetolive",
-            lease,
-            EtcdJsonContext.Default.EtcdLeaseRequest,
-            EtcdJsonContext.Default.EtcdLeaseResponse,
-            0,
-            write: false,
-            namesLease: true,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.LeaseTimeToLive, lease, cancellationToken);
     }
 
     /// <summary>
@@ -340,16 +262,7 @@ internal sealed class EtcdServer(
     public ValueTask<EtcdStatusResponse> StatusAsync(CancellationToken cancellationToken)
     {
         var status = new EtcdStatusRequest();
-        return SendAsync(
-            "v3/maintenance/status",
-            status,
-            EtcdJsonContext.Default.EtcdStatusRequest,
-            EtcdJsonContext.Default.EtcdStatusResponse,
-            0,
-            write: false,
-            namesLease: false,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.Status, status, cancellationToken);
     }
 
     /// <summary>
@@ -361,16 +274,7 @@ internal sealed class EtcdServer(
     public ValueTask<EtcdMemberListResponse> MemberListAsync(CancellationToken cancellationToken)
     {
         var members = new EtcdMemberListRequest { Linearizable = true };
-        return SendAsync(
-            "v3/cluster/member/list",
-            members,
-            EtcdJsonContext.Default.EtcdMemberListRequest,
-            EtcdJsonContext.Default.EtcdMemberListResponse,
-            0,
-            write: false,
-            namesLease: false,
-            cancellationToken
-        );
+        return SendAsync(EtcdOperations.MemberList, members, cancellationToken);
     }
 
     /// <summary>
@@ -397,28 +301,20 @@ internal sealed class EtcdServer(
     /// </summary>
     /// <typeparam name="TRequest">The type of the request.</typeparam>
     /// <typeparam name="TResponse">The type of the answer.</typeparam>
-    /// <param name="path">The path of the request, relative to the endpoint.</param>
+    /// <param name="operation">The description of the request.</param>
     /// <param name="request">The request.</param>
-    /// <param name="requestInfo">The serialization metadata of the request.</param>
-    /// <param name="responseInfo">The serialization metadata of the answer.</param>
-    /// <param name="requestBytes">The bytes of keys and values the request carries.</param>
-    /// <param name="write">True when the request writes, so it may have taken effect when it fails.</param>
-    /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The answer of etcd.</returns>
     private async ValueTask<TResponse> SendAsync<TRequest, TResponse>(
-        string path,
+        EtcdOperation<TRequest, TResponse> operation,
         TRequest request,
-        JsonTypeInfo<TRequest> requestInfo,
-        JsonTypeInfo<TResponse> responseInfo,
-        long requestBytes,
-        bool write,
-        bool namesLease,
         CancellationToken cancellationToken
     )
         where TResponse : class
     {
         EnsureAllowed();
+
+        var requestBytes = operation.Measure(request);
 
         if (requestBytes > Settings.MaxRequestBytes)
         {
@@ -436,7 +332,8 @@ internal sealed class EtcdServer(
             );
         }
 
-        var body = JsonSerializer.SerializeToUtf8Bytes(request, requestInfo);
+        var body = JsonSerializer.SerializeToUtf8Bytes(request, operation.RequestInfo);
+        var namesLease = operation.NamesLease(request);
 
         string? sent = null;
         if (Credentials is not null)
@@ -445,24 +342,16 @@ internal sealed class EtcdServer(
                 ?? await RenewTokenAsync(null, cancellationToken).ConfigureAwait(false);
         }
 
-        var (status, answer) = await PostAsync(
-                path,
-                body,
-                sent,
-                write,
-                namesLease,
-                cancellationToken
-            )
+        var (status, answer) = await PostAsync(operation, body, sent, namesLease, cancellationToken)
             .ConfigureAwait(false);
 
         if (status == HttpStatusCode.Unauthorized && Credentials is not null)
         {
             var renewed = await RenewTokenAsync(sent, cancellationToken).ConfigureAwait(false);
             (status, answer) = await PostAsync(
-                    path,
+                    operation,
                     body,
                     renewed,
-                    write,
                     namesLease,
                     cancellationToken
                 )
@@ -471,37 +360,42 @@ internal sealed class EtcdServer(
 
         if (status == HttpStatusCode.OK)
         {
-            return Deserialize(answer.Span, responseInfo, write);
+            return Deserialize(answer.Span, operation.ResponseInfo, operation.Write);
         }
 
-        throw Fail(status, answer.Span, write, namesLease);
+        throw Fail(status, answer.Span, operation.Write, namesLease);
     }
 
     /// <summary>
     /// Posts a request to the current endpoint and reads the whole answer.
     /// </summary>
-    /// <param name="path">The path of the request, relative to the endpoint.</param>
+    /// <typeparam name="TRequest">The type of the request.</typeparam>
+    /// <typeparam name="TResponse">The type of the answer.</typeparam>
+    /// <param name="operation">The description of the request, whose path and kind the post uses.</param>
     /// <param name="body">The JSON body of the request.</param>
     /// <param name="authorization">The token to send, or null to send none.</param>
-    /// <param name="write">True when the request writes, so it may have taken effect when it fails.</param>
     /// <param name="namesLease">True when the request names a lease, so that a 404 means the lease is gone.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>The status and the body of the answer.</returns>
-    private async ValueTask<(HttpStatusCode Status, ReadOnlyMemory<byte> Body)> PostAsync(
-        string path,
+    private async ValueTask<(HttpStatusCode Status, ReadOnlyMemory<byte> Body)> PostAsync<
+        TRequest,
+        TResponse
+    >(
+        EtcdOperation<TRequest, TResponse> operation,
         ReadOnlyMemory<byte> body,
         string? authorization,
-        bool write,
         bool namesLease,
         CancellationToken cancellationToken
     )
+        where TResponse : class
     {
+        var write = operation.Write;
         var index = Volatile.Read(ref endpointIndex);
 
         using var content = new ReadOnlyMemoryContent(body);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
 
-        var uri = new Uri(Settings.Endpoints[index], path);
+        var uri = new Uri(Settings.Endpoints[index], operation.Path);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
         if (authorization is not null)
         {
@@ -706,6 +600,7 @@ internal sealed class EtcdServer(
                 "The provider has no etcd user to authenticate."
             );
 
+        var operation = EtcdOperations.Authenticate;
         var authenticate = new EtcdAuthenticateRequest
         {
             Name = credentials.UserName,
@@ -716,18 +611,13 @@ internal sealed class EtcdServer(
         using var body = EtcdSecretBuffer.ForJson(characters);
         using (var writer = new Utf8JsonWriter(body))
         {
-            JsonSerializer.Serialize(
-                writer,
-                authenticate,
-                EtcdJsonContext.Default.EtcdAuthenticateRequest
-            );
+            JsonSerializer.Serialize(writer, authenticate, operation.RequestInfo);
         }
 
         var (status, answer) = await PostAsync(
-                "v3/auth/authenticate",
+                operation,
                 body.WrittenMemory,
                 null,
-                false,
                 false,
                 cancellationToken
             )
@@ -755,11 +645,7 @@ internal sealed class EtcdServer(
             throw EtcdFailures.FromStatus(status, error, false);
         }
 
-        var response = Deserialize(
-            answer.Span,
-            EtcdJsonContext.Default.EtcdAuthenticateResponse,
-            write: false
-        );
+        var response = Deserialize(answer.Span, operation.ResponseInfo, operation.Write);
         if (string.IsNullOrEmpty(response.Token))
         {
             var noToken = new JsonException(
