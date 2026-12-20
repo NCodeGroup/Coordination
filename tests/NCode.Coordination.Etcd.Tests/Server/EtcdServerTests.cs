@@ -638,6 +638,45 @@ public sealed class EtcdServerTests : IDisposable
     }
 
     [Fact]
+    public async Task RangeAsync_LongDeclaredLength_FirstReadAsksForAtMostTheFirstReadBytes()
+    {
+        const long declaredLength = 1_000_000;
+        var server = CreateServer();
+        var body = "{}"u8.ToArray();
+        var stream = new AnswerStream(body);
+        var content = new StreamContent(stream);
+        content.Headers.ContentLength = declaredLength;
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = RangeRequest();
+
+        await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        var first = stream.Offered[0];
+        Assert.InRange(first, 1, EtcdServer.FirstReadBytes);
+    }
+
+    [Fact]
+    public async Task RangeAsync_DeclaredBodyPastTheFirstRead_IsReadWhole()
+    {
+        var server = CreateServer();
+        var value = new byte[EtcdServer.FirstReadBytes];
+        value.AsSpan().Fill(7);
+        var encoded = Convert.ToBase64String(value);
+        var json = $$"""{"kvs":[{"key":"YQ==","value":"{{encoded}}"}]}""";
+        var body = Encoding.UTF8.GetBytes(json);
+        var content = new StubContent(body, body.Length);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+        var request = RangeRequest();
+
+        var response = await server.RangeAsync(request, TestContext.Current.CancellationToken);
+
+        var kv = Assert.Single(response.Kvs);
+        Assert.Equal(value, kv.Value);
+    }
+
+    [Fact]
     public async Task RangeAsync_RedirectThroughTheOwnHandler_IsKnownUnavailableAndFollowsNothing()
     {
         List<string> hosts = [];
@@ -1392,6 +1431,8 @@ public sealed class EtcdServerTests : IDisposable
 
         public List<Memory<byte>> Filled { get; } = [];
 
+        public List<int> Offered { get; } = [];
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -1437,6 +1478,7 @@ public sealed class EtcdServerTests : IDisposable
 
         private int Fill(Memory<byte> destination)
         {
+            Offered.Add(destination.Length);
             var rest = answer.AsMemory(Sent);
             var length = Math.Min(rest.Length, destination.Length);
             var source = rest[..length];

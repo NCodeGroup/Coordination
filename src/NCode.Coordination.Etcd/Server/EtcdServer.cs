@@ -37,6 +37,11 @@ internal sealed class EtcdServer(
     public const int AuthenticationAnswerBytes = 16_384;
 
     /// <summary>
+    /// The most bytes that the first read of an answer asks room for, before any byte of the answer arrives.
+    /// </summary>
+    public const int FirstReadBytes = 16_384;
+
+    /// <summary>
     /// The token that the requests send, or null before the first authentication.
     /// </summary>
     /// <remarks>
@@ -529,9 +534,10 @@ internal sealed class EtcdServer(
         var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         await using var disposal = stream.ConfigureAwait(false);
 
-        // The first read asks for room for the whole declared body and one byte more, so a body that keeps to its
-        // length is read without the buffer growing.
-        var sizeHint = (int)(declared ?? 0) + 1;
+        // The first read asks for room for the declared body and one byte more, but for no more than FirstReadBytes,
+        // so an answer that declares a long body and stalls holds a small buffer; a longer body grows the buffer as
+        // its bytes arrive.
+        var sizeHint = (int)Math.Min((declared ?? 0) + 1, FirstReadBytes);
         var length = 0;
         while (true)
         {
