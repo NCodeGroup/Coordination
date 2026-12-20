@@ -329,6 +329,7 @@ internal sealed class EtcdServer(
 
         // The body holds no secret, so it lives in an array from the shared pool until the request is answered.
         using var body = new EtcdPooledBuffer();
+        // The block ends before the body is read, since disposing the writer flushes what it holds into the body.
         using (var writer = new Utf8JsonWriter(body))
         {
             JsonSerializer.Serialize(writer, request, operation.RequestInfo);
@@ -525,9 +526,8 @@ internal sealed class EtcdServer(
             return false;
         }
 
-        await using var stream = await content
-            .ReadAsStreamAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var disposal = stream.ConfigureAwait(false);
 
         // The first read asks for room for the whole declared body and one byte more, so a body that keeps to its
         // length is read without the buffer growing.
@@ -689,6 +689,7 @@ internal sealed class EtcdServer(
         // The body holds the password, so it lives in a pinned buffer that is zeroed once the request is sent.
         var characters = credentials.UserName.Length + credentials.Password.Length;
         using var body = EtcdSecretBuffer.ForJson(characters);
+        // The block ends before the body is read, since disposing the writer flushes what it holds into the body.
         using (var writer = new Utf8JsonWriter(body))
         {
             JsonSerializer.Serialize(writer, authenticate, operation.RequestInfo);

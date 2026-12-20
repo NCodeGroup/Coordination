@@ -132,6 +132,11 @@ internal sealed partial class EtcdKeys
     private static ReadOnlySpan<byte> HexDigits => "0123456789ABCDEF"u8;
 
     /// <summary>
+    /// Gets the part, and its "/", that follows the prefix in the key names that a startup probe writes.
+    /// </summary>
+    private static ReadOnlySpan<byte> ProbePart => "_probe/"u8;
+
+    /// <summary>
     /// Gets the message of the exception for a key prefix that is not valid.
     /// </summary>
     public static string PrefixMessage { get; } =
@@ -265,7 +270,12 @@ internal sealed partial class EtcdKeys
             }
         }
 
-        return Encoding.UTF8.GetBytes(Prefix + "_probe/" + token + "/");
+        using var name = new EtcdPooledBuffer();
+        Encoding.UTF8.GetBytes(Prefix, name);
+        name.Write(ProbePart);
+        WritePart(name, token);
+
+        return name.WrittenMemory.ToArray();
     }
 
     /// <summary>

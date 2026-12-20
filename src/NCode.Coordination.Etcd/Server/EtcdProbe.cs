@@ -47,11 +47,6 @@ internal sealed class EtcdProbe(
     private const string NoLeaderMessage = "The etcd member knows no leader.";
 
     /// <summary>
-    /// The time to live, in seconds, of the lease that the probe grants and revokes.
-    /// </summary>
-    private const long ProbeLeaseSeconds = 2;
-
-    /// <summary>
     /// Gets the oldest etcd release that the provider supports.
     /// </summary>
     public static Version MinimumVersion { get; } = new(3, 5, 0);
@@ -181,8 +176,9 @@ internal sealed class EtcdProbe(
 
         await WriteAndDeleteKeyAsync(cancellationToken).ConfigureAwait(false);
 
+        // The probe revokes its lease at once, so it asks for the fewest seconds that etcd grants.
         var lease = await Leases
-            .GrantAsync(ProbeLeaseSeconds, cancellationToken)
+            .GrantAsync(EtcdLeaseTerm.MinimumSeconds, cancellationToken)
             .ConfigureAwait(false);
         await Leases.RevokeAsync(lease.Id, cancellationToken).ConfigureAwait(false);
     }
