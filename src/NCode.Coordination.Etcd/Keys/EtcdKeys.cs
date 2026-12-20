@@ -1,11 +1,15 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Buffers;
 using System.Buffers.Text;
+using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using NCode.Coordination.Etcd.Server;
 
 namespace NCode.Coordination.Etcd.Keys;
 
@@ -105,6 +109,31 @@ internal sealed partial class EtcdKeys
     private const int MaxTextBytes = KeySegment.MaxTextLength * 3;
 
     /// <summary>
+    /// The most bytes of an encoded number: "n" and the 20 characters of the least 64-bit integer.
+    /// </summary>
+    private const int MaxNumberBytes = 21;
+
+    /// <summary>
+    /// The bytes of an encoded UUID: "u" and 32 hex digits.
+    /// </summary>
+    private const int UuidBytes = 33;
+
+    /// <summary>
+    /// The bytes of an encoded digest: "h" and the 43 characters of a SHA-256 hash in unpadded Base64Url.
+    /// </summary>
+    private const int DigestBytes = 44;
+
+    /// <summary>
+    /// Gets the byte that follows each part of a key name.
+    /// </summary>
+    private static ReadOnlySpan<byte> Separator => "/"u8;
+
+    /// <summary>
+    /// Gets the hex digits that an escaped byte is written with, indexed by the value of each half of the byte.
+    /// </summary>
+    private static ReadOnlySpan<byte> HexDigits => "0123456789ABCDEF"u8;
+
+    /// <summary>
     /// Gets the pattern of a valid key prefix: 1 to 128 characters that end in "/".
     /// </summary>
     [GeneratedRegex(@"^[A-Za-z0-9._/-]{0,127}/\z")]
@@ -157,8 +186,10 @@ internal sealed partial class EtcdKeys
     {
         ArgumentNullException.ThrowIfNull(keyspace);
 
-        var name = KeyspaceName(keyspace);
-        return Encoding.UTF8.GetBytes(name);
+        using var name = new EtcdPooledBuffer();
+        WriteKeyspace(name, keyspace);
+
+        return name.WrittenMemory.ToArray();
     }
 
     /// <summary>
@@ -174,8 +205,11 @@ internal sealed partial class EtcdKeys
         ArgumentNullException.ThrowIfNull(keyspace);
         ValidateTag(tag);
 
-        var name = KeyspaceName(keyspace);
-        return Encoding.UTF8.GetBytes(name + tag + "/");
+        using var name = new EtcdPooledBuffer();
+        WriteKeyspace(name, keyspace);
+        WritePart(name, tag);
+
+        return name.WrittenMemory.ToArray();
     }
 
     /// <summary>
@@ -191,17 +225,12 @@ internal sealed partial class EtcdKeys
         ArgumentNullException.ThrowIfNull(key);
         ValidateTag(tag);
 
-        var name = KeyspaceName(key.Keyspace);
-        var builder = new StringBuilder(name).Append(tag).Append('/');
+        using var name = new EtcdPooledBuffer();
+        WriteKeyspace(name, key.Keyspace);
+        WritePart(name, tag);
+        WriteSegments(name, key.Segments);
 
-        foreach (var segment in key.Segments)
-        {
-            var encoded = EncodeSegment(segment);
-            builder.Append(encoded).Append('/');
-        }
-
-        var text = builder.ToString();
-        return Encoding.UTF8.GetBytes(text);
+        return name.WrittenMemory.ToArray();
     }
 
     /// <summary>
@@ -258,73 +287,172 @@ internal sealed partial class EtcdKeys
     }
 
     /// <summary>
-    /// Encodes one segment as a letter for its kind and its value: "t" and the escaped text, or "h" and the digest of
-    /// a long text, "n" and the invariant decimal, or "u" and the 32 hex digits of the UUID.
+    /// Writes the start of every key name of a keyspace: the prefix, the cluster and each encoded segment, each
+    /// followed by "/".
     /// </summary>
-    /// <param name="segment">The segment.</param>
-    /// <returns>
-    /// The encoded segment. Text keeps its ASCII letters, digits, '-', '.' and '_' and writes every other UTF-8 byte as
-    /// '~' and two uppercase hex digits; once that passes 64 characters, the segment is "h" and the unpadded Base64Url
-    /// of the SHA-256 of the text's UTF-8.
-    /// </returns>
-    /// <exception cref="ArgumentNullException">The segment is null.</exception>
-    /// <exception cref="ArgumentException">The segment holds no value for its kind.</exception>
-    public static string EncodeSegment(KeySegment segment)
+    /// <param name="destination">The buffer that the name is written to.</param>
+    /// <param name="keyspace">The keyspace.</param>
+    private void WriteKeyspace(IBufferWriter<byte> destination, Keyspace keyspace)
     {
-        ArgumentNullException.ThrowIfNull(segment);
-
-        return segment switch
-        {
-            { Kind: KeySegmentKind.Text, Text: { } text } => EncodeText(text),
-            { Kind: KeySegmentKind.Number, Number: { } number } => "n"
-                + number.ToString(CultureInfo.InvariantCulture),
-            { Kind: KeySegmentKind.Uuid, Uuid: { } uuid } => "u"
-                + uuid.ToString("N", CultureInfo.InvariantCulture),
-            _ => throw new ArgumentException(
-                "The segment holds no value for its kind.",
-                nameof(segment)
-            ),
-        };
+        Encoding.UTF8.GetBytes(Prefix, destination);
+        WritePart(destination, keyspace.Cluster);
+        WriteSegments(destination, keyspace.Segments);
     }
 
     /// <summary>
-    /// Encodes the text of a segment.
+    /// Writes a part of a key name that needs no escaping, such as a cluster or a tag, and the "/" that follows it.
     /// </summary>
+    /// <param name="destination">The buffer that the part is written to.</param>
+    /// <param name="part">The part, which holds only ASCII letters, digits, '-' and '_'.</param>
+    private static void WritePart(IBufferWriter<byte> destination, string part)
+    {
+        Encoding.UTF8.GetBytes(part, destination);
+        destination.Write(Separator);
+    }
+
+    /// <summary>
+    /// Writes each segment, encoded, and the "/" that follows it.
+    /// </summary>
+    /// <param name="destination">The buffer that the segments are written to.</param>
+    /// <param name="segments">The segments.</param>
+    private static void WriteSegments(
+        IBufferWriter<byte> destination,
+        ImmutableArray<KeySegment> segments
+    )
+    {
+        foreach (var segment in segments)
+        {
+            WriteSegment(destination, segment);
+            destination.Write(Separator);
+        }
+    }
+
+    /// <summary>
+    /// Writes one segment as a letter for its kind and its value: "t" and the escaped text, or "h" and the digest of a
+    /// long text, "n" and the invariant decimal, or "u" and the 32 hex digits of the UUID.
+    /// </summary>
+    /// <param name="destination">The buffer that the segment is written to.</param>
+    /// <param name="segment">The segment.</param>
+    /// <exception cref="ArgumentException">The segment holds no value for its kind.</exception>
+    private static void WriteSegment(IBufferWriter<byte> destination, KeySegment segment)
+    {
+        switch (segment)
+        {
+            case { Kind: KeySegmentKind.Text, Text: { } text }:
+                WriteText(destination, text);
+                break;
+            case { Kind: KeySegmentKind.Number, Number: { } number }:
+                WriteNumber(destination, number);
+                break;
+            case { Kind: KeySegmentKind.Uuid, Uuid: { } uuid }:
+                WriteUuid(destination, uuid);
+                break;
+            default:
+                throw new ArgumentException(
+                    "The segment holds no value for its kind.",
+                    nameof(segment)
+                );
+        }
+    }
+
+    /// <summary>
+    /// Writes the text of a segment: "t" and the text's ASCII letters, digits, '-', '.' and '_' as they are and every
+    /// other UTF-8 byte as '~' and two uppercase hex digits; or, once that passes 64 characters, "h" and the digest.
+    /// </summary>
+    /// <param name="destination">The buffer that the segment is written to.</param>
     /// <param name="text">The text.</param>
-    /// <returns>"t" and the escaped text, or "h" and the digest when the escaped text is too long.</returns>
-    private static string EncodeText(string text)
+    private static void WriteText(IBufferWriter<byte> destination, string text)
     {
         Span<byte> buffer = stackalloc byte[MaxTextBytes];
         var length = Encoding.UTF8.GetBytes(text, buffer);
         var bytes = buffer[..length];
-        var builder = new StringBuilder("t", length + 1);
 
+        var escapedLength = 0;
         foreach (var value in bytes)
         {
-            var character = (char)value;
+            escapedLength += IsUnreserved((char)value) ? 1 : 3;
+        }
 
-            if (IsUnreserved(character))
+        if (escapedLength > MaxEscapedLength)
+        {
+            WriteDigest(destination, bytes);
+            return;
+        }
+
+        var span = destination.GetSpan(escapedLength + 1);
+        span[0] = (byte)'t';
+        var position = 1;
+        foreach (var value in bytes)
+        {
+            if (IsUnreserved((char)value))
             {
-                builder.Append(character);
+                span[position] = value;
+                position += 1;
             }
             else
             {
-                var hex = value.ToString("X2", CultureInfo.InvariantCulture);
-                builder.Append('~').Append(hex);
+                span[position] = (byte)'~';
+                span[position + 1] = HexDigits[value >> 4];
+                span[position + 2] = HexDigits[value & 0xF];
+                position += 3;
             }
         }
 
-        // The "t" is not part of the escaped text.
-        if (builder.Length - 1 <= MaxEscapedLength)
-        {
-            return builder.ToString();
-        }
+        destination.Advance(position);
+    }
 
+    /// <summary>
+    /// Writes "h" and the unpadded Base64Url of the SHA-256 of a text's UTF-8.
+    /// </summary>
+    /// <param name="destination">The buffer that the segment is written to.</param>
+    /// <param name="bytes">The UTF-8 of the text.</param>
+    private static void WriteDigest(IBufferWriter<byte> destination, ReadOnlySpan<byte> bytes)
+    {
         Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
         SHA256.HashData(bytes, hash);
-        var digest = Base64Url.EncodeToString(hash);
 
-        return "h" + digest;
+        var span = destination.GetSpan(DigestBytes);
+        span[0] = (byte)'h';
+        var digits = span[1..];
+        var written = Base64Url.EncodeToUtf8(hash, digits);
+
+        destination.Advance(1 + written);
+    }
+
+    /// <summary>
+    /// Writes "n" and the invariant decimal of a number.
+    /// </summary>
+    /// <param name="destination">The buffer that the segment is written to.</param>
+    /// <param name="number">The number.</param>
+    private static void WriteNumber(IBufferWriter<byte> destination, long number)
+    {
+        var span = destination.GetSpan(MaxNumberBytes);
+        span[0] = (byte)'n';
+        var digits = span[1..];
+        var formatted = number.TryFormat(
+            digits,
+            out var written,
+            provider: CultureInfo.InvariantCulture
+        );
+        Debug.Assert(formatted, "The span holds the longest 64-bit integer.");
+
+        destination.Advance(1 + written);
+    }
+
+    /// <summary>
+    /// Writes "u" and the 32 lowercase hex digits of a UUID.
+    /// </summary>
+    /// <param name="destination">The buffer that the segment is written to.</param>
+    /// <param name="uuid">The UUID.</param>
+    private static void WriteUuid(IBufferWriter<byte> destination, Guid uuid)
+    {
+        var span = destination.GetSpan(UuidBytes);
+        span[0] = (byte)'u';
+        var digits = span[1..];
+        var formatted = uuid.TryFormat(digits, out var written, "N");
+        Debug.Assert(formatted, "The span holds 32 hex digits.");
+
+        destination.Advance(1 + written);
     }
 
     /// <summary>
@@ -335,24 +463,6 @@ internal sealed partial class EtcdKeys
     private static bool IsUnreserved(char character) =>
         character is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9')
         || character is '-' or '.' or '_';
-
-    /// <summary>
-    /// Returns the name that starts every key name of a keyspace.
-    /// </summary>
-    /// <param name="keyspace">The keyspace.</param>
-    /// <returns>The prefix, the cluster and each encoded segment, each followed by "/".</returns>
-    private string KeyspaceName(Keyspace keyspace)
-    {
-        var builder = new StringBuilder(Prefix).Append(keyspace.Cluster).Append('/');
-
-        foreach (var segment in keyspace.Segments)
-        {
-            var encoded = EncodeSegment(segment);
-            builder.Append(encoded).Append('/');
-        }
-
-        return builder.ToString();
-    }
 
     /// <summary>
     /// Checks that a tag is "_" and 1 or more lowercase letters.

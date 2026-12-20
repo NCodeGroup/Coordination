@@ -9,6 +9,8 @@ public sealed class EtcdKeysTests
 {
     private const string Prefix = "p/";
 
+    private const string RecordsStart = "p/prod/ttcell/n7/_r/";
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell", 7);
 
     private static EtcdKeys CreateKeys() => new(Prefix);
@@ -18,6 +20,21 @@ public sealed class EtcdKeysTests
     private static bool InRange(byte[] start, byte[] end, byte[] candidate) =>
         candidate.AsSpan().SequenceCompareTo(start) >= 0
         && candidate.AsSpan().SequenceCompareTo(end) < 0;
+
+    /// <summary>
+    /// Returns the encoding of one segment, as the name of a record key that holds only that segment ends.
+    /// </summary>
+    private static string EncodedSegment(KeySegment segment)
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey(segment);
+        var name = keys.ForKey(key, EtcdKeys.Records);
+        var text = Text(name);
+
+        Assert.StartsWith(RecordsStart, text, StringComparison.Ordinal);
+        Assert.EndsWith("/", text, StringComparison.Ordinal);
+        return text[RecordsStart.Length..^1];
+    }
 
     #region Constructor Tests
 
@@ -104,83 +121,6 @@ public sealed class EtcdKeysTests
 
     #endregion
 
-    #region EncodeSegment Tests
-
-    [Fact]
-    public void EncodeSegment_TextWithReservedCharacters_EscapesEachUtf8Byte()
-    {
-        var segment = KeySegment.FromString("aZ9-._ /~\u00e9");
-
-        var encoded = EtcdKeys.EncodeSegment(segment);
-
-        Assert.Equal("taZ9-._~20~2F~7E~C3~A9", encoded);
-    }
-
-    [Fact]
-    public void EncodeSegment_Text64Characters_StaysText()
-    {
-        var text = new string('a', 64);
-        var segment = KeySegment.FromString(text);
-
-        var encoded = EtcdKeys.EncodeSegment(segment);
-
-        Assert.Equal("t" + text, encoded);
-    }
-
-    [Fact]
-    public void EncodeSegment_Text65Characters_IsItsDigest()
-    {
-        var text = new string('a', 65);
-        var segment = KeySegment.FromString(text);
-
-        var encoded = EtcdKeys.EncodeSegment(segment);
-
-        Assert.Equal("hY1NhxIu56rFBmOduqKt_GkFoXWrWKqkUbTAdTxfrCuA", encoded);
-    }
-
-    [Fact]
-    public void EncodeSegment_EscapedTextOver64Characters_IsItsDigest()
-    {
-        var text = new string('\u20ac', 8);
-        var segment = KeySegment.FromString(text);
-
-        var encoded = EtcdKeys.EncodeSegment(segment);
-
-        // Python's base64.urlsafe_b64encode(hashlib.sha256(("\u20ac" * 8).encode()).digest()), without its "=".
-        Assert.Equal("ha3CFaTLz4gIs-UFySnI3SUr0iyQHpmJSUHTeMz2CkUY", encoded);
-    }
-
-    [Fact]
-    public void EncodeSegment_Number_IsNAndTheDecimal()
-    {
-        var segment = KeySegment.FromInt64(-42);
-
-        var encoded = EtcdKeys.EncodeSegment(segment);
-
-        Assert.Equal("n-42", encoded);
-    }
-
-    [Fact]
-    public void EncodeSegment_Uuid_IsUAndThirtyTwoHexDigits()
-    {
-        var guid = Guid.Parse("0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9");
-        var segment = KeySegment.FromGuid(guid);
-
-        var encoded = EtcdKeys.EncodeSegment(segment);
-
-        Assert.Equal("u0a1b2c3d4e5f60718293a4b5c6d7e8f9", encoded);
-    }
-
-    [Fact]
-    public void EncodeSegment_NullSegment_Throws()
-    {
-        var exception = Assert.Throws<ArgumentNullException>(() => EtcdKeys.EncodeSegment(null!));
-
-        Assert.Equal("segment", exception.ParamName);
-    }
-
-    #endregion
-
     #region ForKeyspace Tests
 
     [Fact]
@@ -258,6 +198,81 @@ public sealed class EtcdKeysTests
     #endregion
 
     #region ForKey Tests
+
+    [Fact]
+    public void ForKey_TextWithReservedCharacters_EscapesEachUtf8Byte()
+    {
+        var segment = KeySegment.FromString("aZ9-._ /~\u00e9");
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("taZ9-._~20~2F~7E~C3~A9", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Text64Characters_StaysText()
+    {
+        var text = new string('a', 64);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("t" + text, encoded);
+    }
+
+    [Fact]
+    public void ForKey_Text65Characters_IsItsDigest()
+    {
+        var text = new string('a', 65);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("hY1NhxIu56rFBmOduqKt_GkFoXWrWKqkUbTAdTxfrCuA", encoded);
+    }
+
+    [Fact]
+    public void ForKey_EscapedTextOver64Characters_IsItsDigest()
+    {
+        var text = new string('\u20ac', 8);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        // Python's base64.urlsafe_b64encode(hashlib.sha256(("\u20ac" * 8).encode()).digest()), without its "=".
+        Assert.Equal("ha3CFaTLz4gIs-UFySnI3SUr0iyQHpmJSUHTeMz2CkUY", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Number_IsNAndTheDecimal()
+    {
+        var segment = KeySegment.FromInt64(-42);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("n-42", encoded);
+    }
+
+    [Fact]
+    public void ForKey_LeastNumber_IsNAndTheDecimal()
+    {
+        var segment = KeySegment.FromInt64(long.MinValue);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("n-9223372036854775808", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Uuid_IsUAndThirtyTwoHexDigits()
+    {
+        var guid = Guid.Parse("0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9");
+        var segment = KeySegment.FromGuid(guid);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("u0a1b2c3d4e5f60718293a4b5c6d7e8f9", encoded);
+    }
 
     [Fact]
     public void ForKey_Key_AddsEachSegment()
