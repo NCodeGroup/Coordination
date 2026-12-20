@@ -127,6 +127,11 @@ internal sealed partial class EtcdKeys
     private static ReadOnlySpan<byte> Separator => "/"u8;
 
     /// <summary>
+    /// Gets the byte that follows a key's name where the keys a primitive keeps under that key start.
+    /// </summary>
+    private static ReadOnlySpan<byte> OwnMark => "_"u8;
+
+    /// <summary>
     /// Gets the hex digits that an escaped byte is written with, indexed by the value of each half of the byte.
     /// </summary>
     private static ReadOnlySpan<byte> HexDigits => "0123456789ABCDEF"u8;
@@ -243,6 +248,50 @@ internal sealed partial class EtcdKeys
 
         using var name = new EtcdPooledBuffer();
         WriteKey(name, key, tag);
+
+        return name.WrittenMemory.ToArray();
+    }
+
+    /// <summary>
+    /// Returns the start of the names of the keys that a primitive keeps under a key, such as a set's members.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <returns>The key's name and "_", as UTF-8.</returns>
+    /// <exception cref="ArgumentNullException">The key or the tag is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    public byte[] ForOwnKeys(CoordinationKey key, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ValidateTag(tag);
+
+        using var name = new EtcdPooledBuffer();
+        WriteKey(name, key, tag);
+        name.Write(OwnMark);
+
+        return name.WrittenMemory.ToArray();
+    }
+
+    /// <summary>
+    /// Returns the name of one of the keys that a primitive keeps under a key, such as a set's member.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <param name="segment">The segment that names the own key.</param>
+    /// <returns>The key's name, "_", the encoded segment and a "/", as UTF-8.</returns>
+    /// <exception cref="ArgumentNullException">The key, the tag or the segment is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid, or the segment holds no value for its kind.</exception>
+    public byte[] ForOwnKey(CoordinationKey key, string tag, KeySegment segment)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ValidateTag(tag);
+        ArgumentNullException.ThrowIfNull(segment);
+
+        using var name = new EtcdPooledBuffer();
+        WriteKey(name, key, tag);
+        name.Write(OwnMark);
+        WriteSegment(name, segment);
+        name.Write(Separator);
 
         return name.WrittenMemory.ToArray();
     }

@@ -351,9 +351,12 @@ public sealed class EtcdKeysTests
             .ToArray();
         var cluster = new string('c', Keyspace.MaxClusterLength);
         var keyspace = new Keyspace(cluster, keyspaceSegments);
-        var key = keyspace.CreateKey(keySegments);
+        var key = keyspace.CreateKey(keySegments) with
+        {
+            PartitionDepth = CoordinationKey.MaxSegments,
+        };
 
-        var name = keys.ForKey(key, EtcdKeys.Sessions);
+        var name = keys.ForOwnKey(key, EtcdKeys.Sets, KeySegment.FromString(long256));
 
         Assert.True(name.Length < 2048);
     }
@@ -396,6 +399,94 @@ public sealed class EtcdKeysTests
         Assert.True(childInRange);
         Assert.False(siblingInRange);
         Assert.False(otherPrimitiveInRange);
+    }
+
+    #endregion
+
+    #region ForOwnKeys Tests
+
+    [Fact]
+    public void ForOwnKeys_Key_AddsTheMark()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var name = keys.ForOwnKeys(key, EtcdKeys.Sets);
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_s/tset/_", text);
+    }
+
+    [Fact]
+    public void ForOwnKeys_RangeOfAKey_HoldsItsOwnKeysOnly()
+    {
+        var keys = CreateKeys();
+        var set = Keyspace.CreateKey("set");
+        var start = keys.ForOwnKeys(set, EtcdKeys.Sets);
+        var end = EtcdKeys.RangeEnd(start);
+        var member = KeySegment.FromString("m");
+
+        var own = keys.ForOwnKey(set, EtcdKeys.Sets, member);
+        var longerKey = keys.ForOwnKey(Keyspace.CreateKey("set", "x"), EtcdKeys.Sets, member);
+        var partitionedTwin = keys.ForOwnKey(
+            set with
+            {
+                PartitionDepth = 1,
+            },
+            EtcdKeys.Sets,
+            member
+        );
+
+        var ownInRange = InRange(start, end, own);
+        var longerKeyInRange = InRange(start, end, longerKey);
+        var partitionedTwinInRange = InRange(start, end, partitionedTwin);
+
+        Assert.True(ownInRange);
+        Assert.False(longerKeyInRange);
+        Assert.False(partitionedTwinInRange);
+    }
+
+    [Fact]
+    public void ForOwnKeys_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKeys(null!, EtcdKeys.Sets)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForOwnKey Tests
+
+    [Fact]
+    public void ForOwnKey_Segment_AddsTheMarkAndTheSegment()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var name = keys.ForOwnKey(key, EtcdKeys.Sets, KeySegment.FromString("m1"));
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_s/tset/_tm1/", text);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullSegment_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(key, EtcdKeys.Sets, null!)
+        );
+
+        Assert.Equal("segment", exception.ParamName);
     }
 
     #endregion
