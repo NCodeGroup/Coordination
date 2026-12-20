@@ -2,12 +2,59 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using NCode.Coordination.Etcd.Server;
 
 namespace NCode.Coordination.Etcd.Records.Tests;
 
 public sealed class EtcdRecordPagesTests
 {
     private static ReadOnlySpan<byte> PrefixKey => "p/prod/_r/tcfg/"u8;
+
+    #region LimitOf Tests
+
+    [Fact]
+    public void LimitOf_ThePageFitsInTheAnswer_IsThePageLimit()
+    {
+        const int pageLimit = 10;
+
+        var limit = EtcdRecordPages.LimitOf(pageLimit, EtcdSettings.DefaultMaxResponseBytes);
+
+        Assert.Equal(pageLimit, limit);
+    }
+
+    [Fact]
+    public void LimitOf_TheLargestPageAtTheDefaultMaxResponseBytes_IsTheRecordsThatFit()
+    {
+        var limit = EtcdRecordPages.LimitOf(
+            CoordinationLimits.MaxPageSize,
+            EtcdSettings.DefaultMaxResponseBytes
+        );
+
+        Assert.Equal(156, limit);
+    }
+
+    [Fact]
+    public void LimitOf_OneByteShortOfThreeRecords_IsTwo()
+    {
+        const int maxResponseBytes =
+            EtcdRecordPages.AnswerOverheadBytes + (3 * EtcdRecordPages.MaxListedRecordBytes) - 1;
+
+        var limit = EtcdRecordPages.LimitOf(CoordinationLimits.MaxPageSize, maxResponseBytes);
+
+        Assert.Equal(2, limit);
+    }
+
+    [Fact]
+    public void LimitOf_TheLeastMaxResponseBytes_IsOne()
+    {
+        const int maxResponseBytes = 1_024;
+
+        var limit = EtcdRecordPages.LimitOf(CoordinationLimits.MaxPageSize, maxResponseBytes);
+
+        Assert.Equal(1, limit);
+    }
+
+    #endregion
 
     #region TokenAfter Tests
 

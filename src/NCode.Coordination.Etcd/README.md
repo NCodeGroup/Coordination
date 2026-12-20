@@ -73,7 +73,10 @@ Records and transactions, each declaring the profile's consistency, `durability.
 
 - **Records**: create if absent, read, compare-and-swap and compare-and-delete on the revision, take, and listing
   under a prefix in pages, each one request. A record's revision is its key's modification revision, from etcd's
-  store-wide revision. A page holds the prefix's own record first, then the records below it in etcd's key order.
+  store-wide revision. A page holds the prefix's own record first, then the records below it in etcd's key order. A
+  page asks etcd for no more records than `MaxResponseBytes` holds at the largest size a record takes, 107,076 bytes
+  with its key, 156 at the default, so a page may hold fewer records than its limit and still carry a continuation
+  token.
 - **Transactions**: 0 to 64 conditions and two branches of up to 64 writes, as one etcd transaction, so a
   transaction also declares `atomicity.across-partitions`.
 

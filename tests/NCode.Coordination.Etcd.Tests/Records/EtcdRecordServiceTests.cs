@@ -31,9 +31,15 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         return new Keyspace("tests", id);
     }
 
-    private (EtcdServer Server, EtcdRecordService Service) CreateAt(ImmutableArray<Uri> endpoints)
+    private (EtcdServer Server, EtcdRecordService Service) CreateAt(
+        ImmutableArray<Uri> endpoints,
+        int maxResponseBytes = EtcdSettings.DefaultMaxResponseBytes
+    )
     {
-        var settings = new EtcdSettings(endpoints, KeyPrefix);
+        var settings = new EtcdSettings(endpoints, KeyPrefix)
+        {
+            MaxResponseBytes = maxResponseBytes,
+        };
         var transport = EtcdTransport.Create();
         var server = new EtcdServer(transport, settings, User);
         Scope.Own(server);
@@ -195,6 +201,48 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         Assert.Equal(prefix.Segments, firstRecord.Key.Segments);
         Assert.Equal("/", first.ContinuationToken);
         Assert.Equal(child.Segments, secondRecord.Key.Segments);
+        Assert.Null(second.ContinuationToken);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task ListAsync_TheLargestValuesPastMaxResponseBytes_GivesShortPagesThatContinue(
+        string release
+    )
+    {
+        const int maxResponseBytes =
+            EtcdRecordPages.AnswerOverheadBytes + (2 * EtcdRecordPages.MaxListedRecordBytes);
+        const int count = 3;
+        const int pageLimit = 10;
+        var single = servers.Single(release);
+        var (_, service) = CreateAt(single.Endpoints, maxResponseBytes);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var prefix = new CoordinationKey(Keyspace, "big");
+        var value = new byte[CoordinationLimits.MaxValueLength];
+        for (var index = 0; index < count; index++)
+        {
+            var key = new CoordinationKey(Keyspace, "big", index);
+            await service.CreateAsync(
+                key,
+                value,
+                RecordLifetime.Persistent,
+                null,
+                cancellationToken
+            );
+        }
+
+        var firstPage = new RecordPageRequest(pageLimit);
+        var first = await service.ListAsync(prefix, firstPage, null, cancellationToken);
+        var secondPage = new RecordPageRequest(pageLimit)
+        {
+            ContinuationToken = first.ContinuationToken,
+        };
+        var second = await service.ListAsync(prefix, secondPage, null, cancellationToken);
+
+        Assert.Equal(2, first.Records.Length);
+        Assert.NotNull(first.ContinuationToken);
+        Assert.Single(second.Records);
         Assert.Null(second.ContinuationToken);
     }
 

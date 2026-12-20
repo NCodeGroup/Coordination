@@ -244,11 +244,12 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
             throw new ArgumentException(ForeignTokenMessage, nameof(page));
         }
 
+        var limit = EtcdRecordPages.LimitOf(page.Limit, Server.Settings.MaxResponseBytes);
         var request = new EtcdRangeRequest
         {
             Key = start,
             RangeEnd = EtcdKeys.RangeEnd(prefixKey),
-            Limit = page.Limit,
+            Limit = limit,
         };
         var response = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
 

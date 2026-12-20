@@ -89,8 +89,12 @@ to live is an etcd lease measured on etcd's clock, shared by writes whose deadli
 4. **Revisions.** A record's revision is its key's `mod_revision`, a listing's the range's header `revision`: etcd's
    store-wide revision, which grows with every write and need not be consecutive, as ADR-1014 rule 1 allows. Restoring a
    snapshot is outside every profile's declarations, since a revision read before it can name another write after it.
-5. **Listing.** Each page is one linearizable range from after the token to the prefix's end, its `limit` the page size,
-   in etcd's key order, so the prefix's own record comes first. The continuation token is the last key's text from the
+5. **Listing.** Each page is one linearizable range from after the token to the prefix's end, in etcd's key order, so
+   the prefix's own record comes first. Its `limit` is the page size, or fewer: as many records as fit in
+   `MaxResponseBytes`, less 1,024 bytes for the answer's header, at the most a listed record takes, 107,076 bytes for
+   its key of up to 2,048 bytes and its envelope of up to 77,874 bytes in base64 and 512 bytes of other fields, and at
+   least 1, so 156 at the default 16 MiB. A page may so hold fewer records than its limit and still carry a
+   continuation token, as ADR-1014 rule 3 allows. The continuation token is the last key's text from the
    listing prefix's closing `/` on, so the prefix's own record gives `/`: at most 15 segments of 66 bytes and that `/`,
    991 characters. The page's revision is the range's, and a listed record's key is its envelope's segments, at
    partition depth 0.
