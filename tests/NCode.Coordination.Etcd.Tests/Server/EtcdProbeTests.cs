@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Net;
+using System.Text;
 using Moq;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
@@ -406,6 +407,8 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
     private sealed class AnsweringHandler(params string[] answers) : HttpMessageHandler
     {
+        private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
+
         private Queue<string> Answers { get; } = new(answers);
 
         public List<string> Bodies { get; } = [];
@@ -423,7 +426,7 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent(answer),
+                Content = new StringContent(answer, StrictUtf8, "application/json"),
             };
         }
     }

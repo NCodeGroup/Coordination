@@ -27,6 +27,8 @@ public sealed class EtcdServerTests : IDisposable
             + "Connection: close\r\n\r\n"u8
         ).ToArray();
 
+    private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
+
     private StubHandler Handler { get; } = new();
 
     private EtcdTestScope Scope { get; } = new();
@@ -44,7 +46,8 @@ public sealed class EtcdServerTests : IDisposable
     ) =>
         _ =>
         {
-            var response = new HttpResponseMessage(status) { Content = new StringContent(json) };
+            var content = new StringContent(json, StrictUtf8, "application/json");
+            var response = new HttpResponseMessage(status) { Content = content };
             return Task.FromResult(response);
         };
 

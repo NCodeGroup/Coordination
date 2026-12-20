@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Server;
@@ -19,27 +20,35 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
     private (EtcdServer Server, EtcdLeases Leases) Create(string release, TimeProvider? time = null)
     {
         var endpoints = servers.Single(release).Endpoints;
+
+        return CreateAt(endpoints, time ?? TimeProvider.System);
+    }
+
+    private EtcdLeases CreateUnreached()
+    {
+        var endpoint = new Uri("http://127.0.0.1:2379/");
+        var (_, leases) = CreateAt([endpoint], TimeProvider.System);
+
+        return leases;
+    }
+
+    /// <summary>
+    /// Creates the seam to the endpoints, as the test's user, and the lease layer over it.
+    /// </summary>
+    private (EtcdServer Server, EtcdLeases Leases) CreateAt(
+        ImmutableArray<Uri> endpoints,
+        TimeProvider time
+    )
+    {
         var settings = new EtcdSettings(endpoints, KeyPrefix);
         var transport = EtcdTransport.Create();
         var server = new EtcdServer(transport, settings, User);
         Scope.Own(server);
         Scope.Own(transport);
 
-        var leases = new EtcdLeases(server, time ?? TimeProvider.System);
+        var leases = new EtcdLeases(server, time);
 
         return (server, leases);
-    }
-
-    private EtcdLeases CreateUnreached()
-    {
-        var endpoint = new Uri("http://127.0.0.1:2379/");
-        var settings = new EtcdSettings([endpoint], KeyPrefix);
-        var transport = EtcdTransport.Create();
-        var server = new EtcdServer(transport, settings, User);
-        Scope.Own(server);
-        Scope.Own(transport);
-
-        return new EtcdLeases(server, TimeProvider.System);
     }
 
     private static Func<long, CancellationToken, ValueTask<long>> PutWith(
