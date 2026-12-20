@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
+using NCode.Coordination.Etcd.Transactions;
 using static NCode.Coordination.Etcd.Tests.Servers.EtcdTestScope;
 
 namespace NCode.Coordination.Etcd.Tests;
@@ -68,10 +69,31 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     }
 
     [Fact]
+    public void Declaration_ForTransactions_DeclaresAtomicityAcrossPartitionsToo()
+    {
+        using var provider = CreateProvider([ClosedEndpoint]);
+
+        var support = provider.Declaration.Primitives.Single(support =>
+            support.Primitive == Primitives.Transaction
+        );
+
+        Assert.True(support.IsSupported);
+        Assert.Equal<Guarantee>(
+            [
+                Guarantees.LinearizableAcrossFailover,
+                Guarantees.Durable,
+                Guarantees.ServerClock,
+                Guarantees.AtomicAcrossPartitions,
+            ],
+            support.Guarantees
+        );
+    }
+
+    [Fact]
     public void Declaration_ForAnUnbuiltPrimitive_DeclaresItUnsupported()
     {
         using var provider = CreateProvider([ClosedEndpoint]);
-        Primitive[] built = [Primitives.Record];
+        Primitive[] built = [Primitives.Record, Primitives.Transaction];
 
         var unbuilt = provider.Declaration.Primitives.Where(support =>
             !built.Contains(support.Primitive)
@@ -96,6 +118,16 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var service = provider.GetPrimitiveService(typeof(IRecordService));
 
         Assert.IsType<EtcdRecordService>(service);
+    }
+
+    [Fact]
+    public void GetPrimitiveService_ForTransactions_ReturnsTheTransactionService()
+    {
+        using var provider = CreateProvider([ClosedEndpoint]);
+
+        var service = provider.GetPrimitiveService(typeof(ITransactionService));
+
+        Assert.IsType<EtcdTransactionService>(service);
     }
 
     [Fact]

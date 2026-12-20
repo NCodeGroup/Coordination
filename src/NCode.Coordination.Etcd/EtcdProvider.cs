@@ -7,12 +7,13 @@ using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Transactions;
 
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records, and declares every other
-/// primitive unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records and transactions, and
+/// declares every other primitive unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -109,8 +110,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: records are supported, and each other primitive is
-    /// unsupported until its story lands.
+    /// Returns what the provider declares for every primitive: records and transactions are supported, and each other
+    /// primitive is unsupported until its story lands.
     /// </summary>
     /// <param name="profile">The profile whose consistency the supported primitives declare.</param>
     /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
@@ -131,15 +132,31 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// The primitive supported with the guarantees etcd gives, or unsupported with <see cref="NotBuiltReason"/>.
     /// </returns>
     // ADR-1047 rule 8 and ADR-1049 rule 7.
-    private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile) =>
-        primitive == Primitives.Record
-            ? PrimitiveSupport.Supported(
+    private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
+    {
+        if (primitive == Primitives.Record)
+        {
+            return PrimitiveSupport.Supported(
                 primitive,
                 profile.Consistency,
                 Guarantees.Durable,
                 Guarantees.ServerClock
-            )
-            : PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+            );
+        }
+
+        if (primitive == Primitives.Transaction)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock,
+                Guarantees.AtomicAcrossPartitions
+            );
+        }
+
+        return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+    }
 
     /// <inheritdoc />
     public object? GetPrimitiveService(Type serviceType)
@@ -158,6 +175,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         var services = new Dictionary<Type, object>
         {
             [typeof(IRecordService)] = new EtcdRecordService(Server, Leases, Keys),
+            [typeof(ITransactionService)] = new EtcdTransactionService(Server, Leases, Keys),
         };
 
         return services.ToFrozenDictionary();
