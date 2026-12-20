@@ -30,6 +30,18 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         return (server, leases);
     }
 
+    private EtcdLeases CreateUnreached()
+    {
+        var endpoint = new Uri("http://127.0.0.1:2379/");
+        var settings = new EtcdSettings([endpoint], KeyPrefix);
+        var transport = EtcdTransport.Create();
+        var server = new EtcdServer(transport, settings, User);
+        Scope.Own(server);
+        Scope.Own(transport);
+
+        return new EtcdLeases(server, TimeProvider.System);
+    }
+
     private static Func<long, CancellationToken, ValueTask<long>> PutWith(
         EtcdServer server,
         byte[] key
@@ -333,6 +345,35 @@ public sealed class EtcdLeasesTests(EtcdServers servers) : IDisposable
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdLeases.LeaseEndedMessage, exception.Message);
         Assert.IsType<EtcdLeaseNotFoundException>(exception.InnerException);
+    }
+
+    [Fact]
+    public async Task AttachAsync_NullTimeToLive_Throws()
+    {
+        var leases = CreateUnreached();
+        Func<long, CancellationToken, ValueTask<long>> write = (id, _) => ValueTask.FromResult(id);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            leases.AttachAsync(null!, write, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("timeToLive", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task AttachAsync_NullWrite_Throws()
+    {
+        var leases = CreateUnreached();
+        var sixteenSeconds = TimeSpan.FromSeconds(16);
+        var timeToLive = new TimeToLive(sixteenSeconds);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            leases
+                .AttachAsync<long>(timeToLive, null!, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("write", exception.ParamName);
     }
 
     #endregion

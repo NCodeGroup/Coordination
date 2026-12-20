@@ -25,6 +25,14 @@ public sealed class EtcdSecretBufferTests
         Assert.Equal("capacity", exception.ParamName);
     }
 
+    [Fact]
+    public void Constructor_NegativeCapacity_Throws()
+    {
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => new EtcdSecretBuffer(-1));
+
+        Assert.Equal("capacity", exception.ParamName);
+    }
+
     #endregion
 
     #region WrittenMemory Property Tests
@@ -66,6 +74,16 @@ public sealed class EtcdSecretBufferTests
         Assert.Equal(2, memory.Length);
     }
 
+    [Fact]
+    public void GetMemory_NegativeHint_Throws()
+    {
+        using var buffer = new EtcdSecretBuffer(8);
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => buffer.GetMemory(-1));
+
+        Assert.Equal("sizeHint", exception.ParamName);
+    }
+
     #endregion
 
     #region Advance Tests
@@ -76,6 +94,16 @@ public sealed class EtcdSecretBufferTests
         using var buffer = new EtcdSecretBuffer(4);
 
         var exception = Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Advance(5));
+
+        Assert.Equal("count", exception.ParamName);
+    }
+
+    [Fact]
+    public void Advance_Negative_Throws()
+    {
+        using var buffer = new EtcdSecretBuffer(4);
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => buffer.Advance(-1));
 
         Assert.Equal("count", exception.ParamName);
     }
@@ -108,6 +136,16 @@ public sealed class EtcdSecretBufferTests
         );
         Assert.NotNull(read);
         Assert.Equal(password, read.Password);
+    }
+
+    [Fact]
+    public void ForJson_NegativeCharacters_Throws()
+    {
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            EtcdSecretBuffer.ForJson(-1)
+        );
+
+        Assert.Equal("characters", exception.ParamName);
     }
 
     #endregion
