@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Runtime.ExceptionServices;
 using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
@@ -58,15 +59,40 @@ internal sealed class EtcdTestScope : IDisposable
     }
 
     /// <summary>
-    /// Disposes each disposable that the scope took, in the order it took them.
+    /// Disposes each disposable that the scope took, in the order it took them, each one even when one before it fails,
+    /// and forgets them all; then rethrows a failed disposal's exception as it was.
     /// </summary>
+    /// <exception cref="AggregateException">
+    /// More than one disposal failed: it holds each failed disposal's exception, in order.
+    /// </exception>
     public void Dispose()
     {
+        List<Exception>? failures = null;
         foreach (var disposable in Owned)
         {
-            disposable.Dispose();
+            try
+            {
+                disposable.Dispose();
+            }
+            catch (Exception exception)
+            {
+                failures ??= [];
+                failures.Add(exception);
+            }
         }
 
         Owned.Clear();
+
+        if (failures is null)
+        {
+            return;
+        }
+
+        if (failures.Count == 1)
+        {
+            ExceptionDispatchInfo.Throw(failures[0]);
+        }
+
+        throw new AggregateException(failures);
     }
 }
