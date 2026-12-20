@@ -10,7 +10,12 @@ namespace NCode.Coordination.Etcd.Server;
 /// A buffer of a fixed size for bytes that hold a secret: pinned, so the garbage collector never leaves a copy of it,
 /// and zeroed when it is disposed.
 /// </summary>
-// ADR-0156 rules 3 and 4.
+/// <remarks>
+/// Each buffer is a pinned array of its own rather than one rented from a pool of pinned arrays: only the
+/// authentication uses one, which is off the hot path, and its one owner zeroes it when it is disposed.
+/// </remarks>
+// ADR-0156 rules 3 and 4: off hot paths, a sensitive buffer may be a pinned array from GC.AllocateArray that one owner
+// zeroes, so this one needs no secure pool.
 internal sealed class EtcdSecretBuffer : IBufferWriter<byte>, IDisposable
 {
     /// <summary>

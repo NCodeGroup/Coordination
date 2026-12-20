@@ -35,6 +35,10 @@ and values exceed `MaxRequestBytes`, 1,572,864 by default as etcd's `--max-reque
 `limit-exceeded` without being sent; raise both together. An answer longer than `MaxResponseBytes`, 16,777,216 bytes
 by default, fails as `limit-exceeded`, its outcome unknown for a write.
 
+The password, which the options hold as a string, and etcd's token, which each request sends as a header's value, stay
+strings in the provider's memory for its lifetime, since .NET can't zero a string; the request body that carries the
+password and the answer that carries the token are zeroed once used.
+
 ## Profiles
 
 `Profile` is `EtcdProfiles.Cluster` by default. The provider's declaration names the profile; each primitive, once its

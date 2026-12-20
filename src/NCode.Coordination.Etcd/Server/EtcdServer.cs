@@ -39,6 +39,12 @@ internal sealed class EtcdServer(
     /// <summary>
     /// The token that the requests send, or null before the first authentication.
     /// </summary>
+    /// <remarks>
+    /// The token stays a string, which can't be zeroed, for the provider's lifetime: each request sends it as the
+    /// value of its Authorization header, which takes a string.
+    /// </remarks>
+    // ADR-0156 rules 6 and 7 keep a secret out of a string and a field; the request's headers take the token only as
+    // a string, so it is kept as one, and only the answer it is read from is zeroed.
     private string? token;
 
     /// <summary>
