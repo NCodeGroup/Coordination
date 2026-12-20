@@ -1,7 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-namespace NCode.Coordination.Etcd.Tests;
+namespace NCode.Coordination.Tests;
 
 public sealed class EtcdProfileTests
 {

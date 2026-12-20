@@ -1,12 +1,14 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using NCode.Coordination.Etcd;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
 
-namespace NCode.Coordination.Etcd.Tests;
+namespace NCode.Coordination.Tests;
 
 public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 {
@@ -37,6 +39,30 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
     }
 
     #region AddEtcdProvider Tests
+
+    [Fact]
+    public void AddEtcdProvider_NullBuilder_Throws()
+    {
+        ICoordinationBuilder builder = null!;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            builder.AddEtcdProvider(_ => { })
+        );
+
+        Assert.Equal("builder", exception.ParamName);
+    }
+
+    [Fact]
+    public void AddEtcdProvider_NullConfigure_Throws()
+    {
+        var builder = CreateBuilder();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            builder.Object.AddEtcdProvider(null!)
+        );
+
+        Assert.Equal("configure", exception.ParamName);
+    }
 
     [Fact]
     public void AddEtcdProvider_NoEndpoint_Throws()
@@ -137,6 +163,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 
     [Theory]
     [InlineData(0L)]
+    [InlineData(9_999L)]
     [InlineData(36_000_000_000L)]
     public void AddEtcdProvider_TimeoutOutOfRange_Throws(long ticks)
     {
@@ -182,6 +209,47 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         );
     }
 
+    [Theory]
+    [InlineData(10_000L)]
+    [InlineData(35_999_999_999L)]
+    public async Task AddEtcdProvider_TimeoutAtTheEndsOfItsRange_ReachesTheProvider(long ticks)
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        var value = TimeSpan.FromTicks(ticks);
+
+        builder.Object.AddEtcdProvider(options =>
+        {
+            options.Endpoints.Add(Endpoint);
+            options.RequestTimeout = value;
+        });
+
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
+        Assert.Equal(value, provider.Server.Settings.RequestTimeout);
+    }
+
+    [Fact]
+    public async Task AddEtcdProvider_LimitOf1024_ReachesTheProvider()
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+
+        builder.Object.AddEtcdProvider(options =>
+        {
+            options.Endpoints.Add(Endpoint);
+            options.MaxRequestBytes = 1_024;
+        });
+
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
+        Assert.Equal(1_024, provider.Server.Settings.MaxRequestBytes);
+    }
+
     [Fact]
     public async Task AddEtcdProvider_Defaults_AddsTheClusterProvider()
     {
@@ -210,7 +278,6 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
     [Fact]
     public async Task AddEtcdProvider_EverySetting_ReachesTheProvider()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
         Func<IServiceProvider, ICoordinationProvider>? factory = null;
         var builder = CreateBuilder(f => factory = f);
         await using var services = new ServiceCollection().BuildServiceProvider();
@@ -241,7 +308,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 
         Assert.NotNull(factory);
         var created = factory(services);
-        var provider = Assert.IsType<EtcdProvider>(created);
+        using var provider = Assert.IsType<EtcdProvider>(created);
         Assert.Same(services, received);
         Assert.Equal("etcd-single-member", provider.Declaration.Profile);
         Assert.Equal("tenant/", provider.Keys.Prefix);
@@ -253,10 +320,35 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(10 << 20, settings.MaxRequestBytes);
         Assert.True(settings.AllowUnencryptedConnections);
+    }
+
+    [Fact]
+    public async Task AddEtcdProvider_UserAndTwoEndpoints_ProbeAuthenticatesTheUserAtTheFirst()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        var handler = new RecordingHandler();
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var endpointA = new Uri("https://etcd-a.invalid:2379");
+        var endpointB = new Uri("https://etcd-b.invalid:2379/");
+        builder.Object.AddEtcdProvider(options =>
+        {
+            options.Endpoints.Add(endpointA);
+            options.Endpoints.Add(endpointB);
+            options.UserName = "etcd-user";
+            options.Password = "etcd-secret";
+            options.HttpClient = _ => client;
+        });
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
 
         await Assert.ThrowsAsync<CoordinationException>(() =>
             provider.ProbeAsync(cancellationToken).AsTask()
         );
+
         var expectedUri = new Uri("https://etcd-a.invalid:2379/v3/auth/authenticate");
         Assert.Equal(expectedUri, handler.Uris[0]);
         Assert.Contains("\"name\":\"etcd-user\"", handler.Bodies[0], StringComparison.Ordinal);
@@ -265,10 +357,29 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
             handler.Bodies[0],
             StringComparison.Ordinal
         );
+    }
+
+    [Fact]
+    public async Task AddEtcdProvider_HostClient_KeepsWorkingAfterTheProviderIsDisposed()
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+        var handler = new RecordingHandler();
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        builder.Object.AddEtcdProvider(options =>
+        {
+            options.Endpoints.Add(Endpoint);
+            options.HttpClient = _ => client;
+        });
+        Assert.NotNull(factory);
+        var created = factory(services);
+        var provider = Assert.IsType<EtcdProvider>(created);
 
         await provider.DisposeAsync();
 
-        client.CancelPendingRequests();
+        var exception = Record.Exception(client.CancelPendingRequests);
+        Assert.Null(exception);
     }
 
     [Fact]
@@ -327,6 +438,8 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 
     private sealed class RecordingHandler : HttpMessageHandler
     {
+        private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
+
         public List<Uri> Uris { get; } = [];
 
         public List<string> Bodies { get; } = [];
@@ -346,7 +459,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
-                Content = new StringContent("""{"token":"t"}"""),
+                Content = new StringContent("""{"token":"t"}""", StrictUtf8, "application/json"),
             };
         }
     }
