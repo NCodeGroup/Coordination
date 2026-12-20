@@ -20,6 +20,8 @@ NCode.Coordination.EtcdProviderOptions.HttpClient.get -> System.Func<System.ISer
 NCode.Coordination.EtcdProviderOptions.HttpClient.set -> void
 NCode.Coordination.EtcdProviderOptions.KeyPrefix.get -> string!
 NCode.Coordination.EtcdProviderOptions.KeyPrefix.set -> void
+NCode.Coordination.EtcdProviderOptions.MaxConflictAttempts.get -> int
+NCode.Coordination.EtcdProviderOptions.MaxConflictAttempts.set -> void
 NCode.Coordination.EtcdProviderOptions.MaxRequestBytes.get -> int
 NCode.Coordination.EtcdProviderOptions.MaxRequestBytes.set -> void
 NCode.Coordination.EtcdProviderOptions.MaxResponseBytes.get -> int
