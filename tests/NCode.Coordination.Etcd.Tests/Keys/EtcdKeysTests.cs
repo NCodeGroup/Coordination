@@ -101,6 +101,21 @@ public sealed class EtcdKeysTests
 
     #endregion
 
+    #region PrefixMessage Property Tests
+
+    [Fact]
+    public void PrefixMessage_Always_NamesTheLongestPrefix()
+    {
+        var message = EtcdKeys.PrefixMessage;
+
+        Assert.Equal(
+            "A key prefix is 1 to 128 letters, digits, '-', '_', '.' and '/', ending in '/'.",
+            message
+        );
+    }
+
+    #endregion
+
     #region IsValidPrefix Tests
 
     [Fact]

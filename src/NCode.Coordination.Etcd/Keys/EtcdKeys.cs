@@ -93,10 +93,9 @@ internal sealed partial class EtcdKeys
     public const string Sessions = "_a";
 
     /// <summary>
-    /// The message of the exception for a key prefix that is not valid.
+    /// The longest key prefix, in characters.
     /// </summary>
-    public const string PrefixMessage =
-        "A key prefix is 1 to 128 letters, digits, '-', '_', '.' and '/', ending in '/'.";
+    public const int MaxPrefixLength = 128;
 
     /// <summary>
     /// The longest escaped text, in characters, that a segment keeps as text before it is replaced by its digest.
@@ -134,9 +133,19 @@ internal sealed partial class EtcdKeys
     private static ReadOnlySpan<byte> HexDigits => "0123456789ABCDEF"u8;
 
     /// <summary>
-    /// Gets the pattern of a valid key prefix: 1 to 128 characters that end in "/".
+    /// Gets the message of the exception for a key prefix that is not valid.
     /// </summary>
-    [GeneratedRegex(@"^[A-Za-z0-9._/-]{0,127}/\z")]
+    public static string PrefixMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"A key prefix is 1 to {MaxPrefixLength} letters, digits, '-', '_', '.' and '/', ending in '/'."
+        );
+
+    /// <summary>
+    /// Gets the pattern of the characters of a valid key prefix: letters, digits, '-', '_', '.' and '/', ending in
+    /// "/". <see cref="IsValidPrefix"/> checks the length.
+    /// </summary>
+    [GeneratedRegex(@"^[A-Za-z0-9._/-]*/\z")]
     private static partial Regex PrefixPattern { get; }
 
     /// <summary>
@@ -174,7 +183,7 @@ internal sealed partial class EtcdKeys
     /// <param name="prefix">The text.</param>
     /// <returns>True for 1 to 128 letters, digits, '-', '_', '.' and '/' that end in '/'.</returns>
     public static bool IsValidPrefix(string? prefix) =>
-        prefix is not null && PrefixPattern.IsMatch(prefix);
+        prefix is not null && prefix.Length <= MaxPrefixLength && PrefixPattern.IsMatch(prefix);
 
     /// <summary>
     /// Returns the start of every key name of a keyspace.
