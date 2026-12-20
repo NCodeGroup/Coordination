@@ -79,15 +79,27 @@ public sealed class EtcdProfileTests
     #region Cluster Property Tests
 
     [Fact]
-    public void Cluster_Always_RequiresThreeVotingMembers()
+    public void Cluster_Always_IsNamedEtcdCluster()
     {
         var profile = EtcdProfiles.Cluster;
 
         Assert.Equal("etcd-cluster", profile.Name);
+    }
+
+    [Fact]
+    public void Cluster_Always_IsLinearizableAcrossFailover()
+    {
+        var profile = EtcdProfiles.Cluster;
+
         Assert.Equal(Guarantees.LinearizableAcrossFailover, profile.Consistency);
+    }
+
+    [Fact]
+    public void Cluster_Always_RequiresThreeVotingMembers()
+    {
+        var profile = EtcdProfiles.Cluster;
+
         Assert.Equal(3, profile.MinimumVotingMembers);
-        var text = profile.ToString();
-        Assert.Equal("etcd-cluster", text);
     }
 
     #endregion
@@ -95,13 +107,41 @@ public sealed class EtcdProfileTests
     #region SingleMember Property Tests
 
     [Fact]
-    public void SingleMember_Always_RequiresOneVotingMember()
+    public void SingleMember_Always_IsNamedEtcdSingleMember()
     {
         var profile = EtcdProfiles.SingleMember;
 
         Assert.Equal("etcd-single-member", profile.Name);
+    }
+
+    [Fact]
+    public void SingleMember_Always_IsLinearizableUntilFailover()
+    {
+        var profile = EtcdProfiles.SingleMember;
+
         Assert.Equal(Guarantees.LinearizableUntilFailover, profile.Consistency);
+    }
+
+    [Fact]
+    public void SingleMember_Always_RequiresOneVotingMember()
+    {
+        var profile = EtcdProfiles.SingleMember;
+
         Assert.Equal(1, profile.MinimumVotingMembers);
+    }
+
+    #endregion
+
+    #region ToString Tests
+
+    [Fact]
+    public void ToString_Always_ReturnsTheName()
+    {
+        var profile = EtcdProfiles.Cluster;
+
+        var text = profile.ToString();
+
+        Assert.Equal("etcd-cluster", text);
     }
 
     #endregion

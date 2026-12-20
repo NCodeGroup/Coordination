@@ -10,11 +10,18 @@ public sealed class EtcdTransportTests
     #region Create Tests
 
     [Fact]
-    public void Create_Always_OwnsAClientWithInfiniteTimeout()
+    public void Create_Always_OwnsTheClient()
     {
         using var transport = EtcdTransport.Create();
 
         Assert.True(transport.OwnsClient);
+    }
+
+    [Fact]
+    public void Create_Always_GivesTheClientNoTimeout()
+    {
+        using var transport = EtcdTransport.Create();
+
         Assert.Equal(Timeout.InfiniteTimeSpan, transport.Client.Timeout);
     }
 
@@ -54,12 +61,20 @@ public sealed class EtcdTransportTests
     #region FromHostClient Tests
 
     [Fact]
-    public void FromHostClient_Client_KeepsTheClientUnowned()
+    public void FromHostClient_Client_SendsThroughTheClient()
     {
         using var client = new HttpClient();
         using var transport = EtcdTransport.FromHostClient(client);
 
         Assert.Same(client, transport.Client);
+    }
+
+    [Fact]
+    public void FromHostClient_Client_DoesNotOwnTheClient()
+    {
+        using var client = new HttpClient();
+        using var transport = EtcdTransport.FromHostClient(client);
+
         Assert.False(transport.OwnsClient);
     }
 

@@ -28,8 +28,9 @@ public sealed class EtcdJsonContextTests
         Assert.False(response.More);
         var kv = Assert.Single(response.Kvs);
         var expectedKey = "a/"u8.ToArray();
+        byte[] expectedValue = [1, 2];
         Assert.Equal(expectedKey, kv.Key);
-        Assert.Equal(new byte[] { 1, 2 }, kv.Value);
+        Assert.Equal(expectedValue, kv.Value);
         Assert.Equal(3L, kv.CreateRevision);
         Assert.Equal(4L, kv.ModRevision);
         Assert.Equal(2L, kv.Version);

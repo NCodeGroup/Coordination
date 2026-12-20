@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Net;
 using System.Text;
 using System.Text.Json;
 
@@ -8,7 +9,7 @@ namespace NCode.Coordination.Etcd.Tests.Servers;
 
 public sealed class EtcdServersTests(EtcdServers servers)
 {
-    private static async ValueTask<(int Status, JsonElement Body)> PostAsync(
+    private static async ValueTask<(HttpStatusCode Status, JsonElement Body)> PostAsync(
         HttpClient client,
         Uri endpoint,
         string path,
@@ -25,7 +26,7 @@ public sealed class EtcdServersTests(EtcdServers servers)
             cancellationToken: cancellationToken
         );
 
-        return ((int)response.StatusCode, body);
+        return (response.StatusCode, body);
     }
 
     #region Single Tests
@@ -47,7 +48,7 @@ public sealed class EtcdServersTests(EtcdServers servers)
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(400, status);
+        Assert.Equal(HttpStatusCode.BadRequest, status);
     }
 
     [EtcdServerTheory]
@@ -69,7 +70,7 @@ public sealed class EtcdServersTests(EtcdServers servers)
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(200, status);
+        Assert.Equal(HttpStatusCode.OK, status);
         var token = body.GetProperty("token").GetString();
         var isTokenEmpty = string.IsNullOrEmpty(token);
         Assert.False(isTokenEmpty);
@@ -98,7 +99,7 @@ public sealed class EtcdServersTests(EtcdServers servers)
                 TestContext.Current.CancellationToken
             );
 
-            Assert.Equal(200, status);
+            Assert.Equal(HttpStatusCode.OK, status);
             var version = body.GetProperty("version").GetString();
             Assert.Equal(release, version);
         }
@@ -120,7 +121,7 @@ public sealed class EtcdServersTests(EtcdServers servers)
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(200, status);
+        Assert.Equal(HttpStatusCode.OK, status);
         var memberCount = body.GetProperty("members").GetArrayLength();
         Assert.Equal(3, memberCount);
     }
