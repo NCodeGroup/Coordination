@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -551,7 +552,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
                 : string.Empty;
             Bodies.Add(body);
 
-            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("""{"token":"t"}""", StrictUtf8, "application/json"),
             };

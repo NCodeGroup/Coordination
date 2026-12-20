@@ -228,14 +228,16 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     {
         var tokens = Mocks.Create<IEtcdTokens>();
         tokens.Setup(x => x.NextProbeToken()).Returns("0123456789abcdef").Verifiable();
-        var handler = new AnsweringHandler(
-            """{"version":"3.7.4","leader":"1"}""",
-            """{"members":[{"ID":"1"}]}""",
-            "{}",
-            "{}",
-            """{"ID":"5","TTL":"2"}""",
-            "{}"
-        );
+        Dictionary<string, string> answers = new(StringComparer.Ordinal)
+        {
+            ["/v3/maintenance/status"] = """{"version":"3.7.4","leader":"1"}""",
+            ["/v3/cluster/member/list"] = """{"members":[{"ID":"1"}]}""",
+            ["/v3/kv/put"] = "{}",
+            ["/v3/kv/deleterange"] = "{}",
+            ["/v3/lease/grant"] = """{"ID":"5","TTL":"2"}""",
+            ["/v3/lease/revoke"] = "{}",
+        };
+        var handler = new AnsweringHandler(answers);
         using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var transport = EtcdTransport.FromHostClient(client);
         ImmutableArray<Uri> endpoints = [new Uri("http://127.0.0.1:2379/")];
@@ -252,8 +254,10 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
         var expectedPut = $$"""{"key":"{{key}}","value":"AQ=="}""";
         var expectedDelete = $$"""{"key":"{{key}}"}""";
-        Assert.Equal(expectedPut, handler.Bodies[2]);
-        Assert.Equal(expectedDelete, handler.Bodies[3]);
+        var put = handler.Bodies["/v3/kv/put"];
+        var delete = handler.Bodies["/v3/kv/deleterange"];
+        Assert.Equal(expectedPut, put);
+        Assert.Equal(expectedDelete, delete);
     }
 
     #endregion
@@ -424,24 +428,36 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
 
     #endregion
 
-    private sealed class AnsweringHandler(params IEnumerable<string> answers) : HttpMessageHandler
+    /// <summary>
+    /// Answers each request with 200 and the JSON that the test gives for the request's path, and records each
+    /// request's body under its path.
+    /// </summary>
+    private sealed class AnsweringHandler(IReadOnlyDictionary<string, string> answers)
+        : HttpMessageHandler
     {
         private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
 
-        private Queue<string> Answers { get; } = new(answers);
+        private Dictionary<string, string> Answers { get; } = new(answers, StringComparer.Ordinal);
 
-        public List<string> Bodies { get; } = [];
+        public Dictionary<string, string> Bodies { get; } = new(StringComparer.Ordinal);
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken
         )
         {
+            var uri = request.RequestUri
+                ?? throw new InvalidOperationException("The request has no URI.");
+            var path = uri.AbsolutePath;
+            if (!Answers.TryGetValue(path, out var answer))
+            {
+                throw new InvalidOperationException($"The test gives no answer for {path}.");
+            }
+
             var body = request.Content is { } content
                 ? await content.ReadAsStringAsync(cancellationToken)
                 : string.Empty;
-            Bodies.Add(body);
-            var answer = Answers.Dequeue();
+            Bodies.Add(path, body);
 
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

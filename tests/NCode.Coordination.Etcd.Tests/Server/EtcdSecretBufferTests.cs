@@ -125,6 +125,17 @@ public sealed class EtcdSecretBufferTests
         Assert.Equal("count", exception.ParamName);
     }
 
+    [Fact]
+    public void Advance_ExactlyTheFreeBytes_CountsThemWritten()
+    {
+        using var buffer = new EtcdSecretBuffer(8);
+        Write(buffer, "secret"u8);
+
+        buffer.Advance(2);
+
+        Assert.Equal(8, buffer.WrittenCount);
+    }
+
     #endregion
 
     #region ForJson Tests

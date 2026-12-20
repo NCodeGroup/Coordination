@@ -307,19 +307,39 @@ public sealed class EtcdServerRequestTests(EtcdServers servers) : IDisposable
     [InlineData(EtcdImages.Release35)]
     public async Task TxnAsync_With128Ranges_AnswersEachRange(string release)
     {
+        const int count = 128;
         var cluster = servers.Cluster(release);
         var server = CreateServer(cluster.Endpoints, null);
-        var read = new EtcdRequestOp
+        var keys = new byte[count][];
+        var writes = new EtcdRequestOp[count];
+        var reads = new EtcdRequestOp[count];
+        for (var index = 0; index < count; index++)
         {
-            RequestRange = new EtcdRangeRequest { Key = NewKey("test") },
-        };
-        EtcdRequestOp[] reads = [.. Enumerable.Repeat(read, 128)];
+            var key = NewKey("test");
+            byte[] value = [(byte)index];
+            var put = new EtcdPutRequest { Key = key, Value = value };
+            var range = new EtcdRangeRequest { Key = key };
+            keys[index] = key;
+            writes[index] = new EtcdRequestOp { RequestPut = put };
+            reads[index] = new EtcdRequestOp { RequestRange = range };
+        }
+        var write = new EtcdTxnRequest { Success = writes };
         var txn = new EtcdTxnRequest { Success = reads };
+        await server.TxnAsync(write, TestContext.Current.CancellationToken);
 
         var response = await server.TxnAsync(txn, TestContext.Current.CancellationToken);
 
         Assert.True(response.Succeeded);
-        Assert.Equal(128, response.Responses.Length);
+        Assert.Equal(count, response.Responses.Length);
+        for (var index = 0; index < count; index++)
+        {
+            var answer = response.Responses[index].ResponseRange;
+            Assert.NotNull(answer);
+            var stored = Assert.Single(answer.Kvs);
+            byte[] expected = [(byte)index];
+            Assert.Equal(keys[index], stored.Key);
+            Assert.Equal(expected, stored.Value);
+        }
     }
 
     [EtcdServerTheory]
