@@ -106,9 +106,14 @@ public static class EtcdCoordinationBuilderExtensions
             var settings = new EtcdSettings(endpoints, options.KeyPrefix)
             {
                 RequestTimeout = CheckRequestTimeout(options.RequestTimeout, nameof(configure)),
-                MaxRequestBytes = CheckMaxRequestBytes(options.MaxRequestBytes, nameof(configure)),
-                MaxResponseBytes = CheckMaxResponseBytes(
+                MaxRequestBytes = CheckMaxBytes(
+                    options.MaxRequestBytes,
+                    MaxRequestBytesMessage,
+                    nameof(configure)
+                ),
+                MaxResponseBytes = CheckMaxBytes(
                     options.MaxResponseBytes,
+                    MaxResponseBytesMessage,
                     nameof(configure)
                 ),
                 AllowUnencryptedConnections = options.AllowUnencryptedConnections,
@@ -202,34 +207,18 @@ public static class EtcdCoordinationBuilderExtensions
     }
 
     /// <summary>
-    /// Checks that the request size limit is at least 1,024.
+    /// Checks that a size limit is at least 1,024.
     /// </summary>
     /// <param name="value">The limit.</param>
+    /// <param name="message">The message of the exception, which names the option.</param>
     /// <param name="paramName">The name of the argument to report.</param>
     /// <returns>The limit.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The limit is below its least value.</exception>
-    private static int CheckMaxRequestBytes(int value, string paramName)
+    private static int CheckMaxBytes(int value, string message, string paramName)
     {
         if (value < MinMaxBytes)
         {
-            throw new ArgumentOutOfRangeException(paramName, value, MaxRequestBytesMessage);
-        }
-
-        return value;
-    }
-
-    /// <summary>
-    /// Checks that the answer size limit is at least 1,024.
-    /// </summary>
-    /// <param name="value">The limit.</param>
-    /// <param name="paramName">The name of the argument to report.</param>
-    /// <returns>The limit.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The limit is below its least value.</exception>
-    private static int CheckMaxResponseBytes(int value, string paramName)
-    {
-        if (value < MinMaxBytes)
-        {
-            throw new ArgumentOutOfRangeException(paramName, value, MaxResponseBytesMessage);
+            throw new ArgumentOutOfRangeException(paramName, value, message);
         }
 
         return value;

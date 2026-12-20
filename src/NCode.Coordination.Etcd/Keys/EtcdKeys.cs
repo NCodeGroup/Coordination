@@ -26,6 +26,8 @@ internal sealed partial class EtcdKeys
     /// </summary>
     public const string DefaultPrefix = "ncode-coordination/";
 
+    // ADR-1049 rule 1 gives each primitive its tag. A tag that no code uses yet is reserved for its primitive's story,
+    // so that no two primitives ever share one.
     /// <summary>
     /// The tag of the records of a keyspace.
     /// </summary>

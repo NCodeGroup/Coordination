@@ -20,6 +20,11 @@ internal static class EtcdLeaseTerm
     public const long MaxReuseWindowSeconds = 60;
 
     /// <summary>
+    /// The divisor of a write's seconds that gives the reuse window: a granted lease may have an eighth more.
+    /// </summary>
+    public const long ReuseWindowDivisor = 8;
+
+    /// <summary>
     /// Returns the seconds of the lease for a time to live.
     /// </summary>
     /// <param name="timeToLive">The time to live.</param>
@@ -48,5 +53,5 @@ internal static class EtcdLeaseTerm
     /// <param name="seconds">The seconds the write asks for.</param>
     /// <returns>An eighth of the seconds, and at most <see cref="MaxReuseWindowSeconds"/>.</returns>
     public static long ReuseWindowSeconds(long seconds) =>
-        Math.Min(seconds / 8, MaxReuseWindowSeconds);
+        Math.Min(seconds / ReuseWindowDivisor, MaxReuseWindowSeconds);
 }
