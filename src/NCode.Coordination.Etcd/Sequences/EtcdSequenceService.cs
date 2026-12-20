@@ -111,7 +111,9 @@ internal sealed class EtcdSequenceService(EtcdServer server, EtcdKeys keys, Etcd
     /// <param name="amount">The amount to add.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>Whether the write held, and the value of the sequence after the addition.</returns>
-    /// <exception cref="CoordinationException">The request failed, or the value would pass <see cref="long.MaxValue"/>.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or the value would pass <see cref="long.MaxValue"/>.
+    /// </exception>
     private async ValueTask<(bool Done, long Result)> AddOnceAsync(
         CoordinationKey key,
         byte[] name,

@@ -177,11 +177,12 @@ internal sealed class EtcdCounterService(
             throw new ArgumentException(BatchSizeMessage, nameof(increments));
         }
 
-        CounterIncrement[] batch = [.. increments];
+        var batch = new CounterIncrement[increments.Count];
 
         Keyspace? keyspace = null;
-        foreach (var increment in batch)
+        for (var position = 0; position < batch.Length; position++)
         {
+            var increment = increments[position];
             if (increment is null)
             {
                 throw new ArgumentException(NullIncrementMessage, nameof(increments));
@@ -192,6 +193,8 @@ internal sealed class EtcdCounterService(
             {
                 throw new ArgumentException(OneKeyspaceMessage, nameof(increments));
             }
+
+            batch[position] = increment;
         }
 
         return batch;
@@ -203,14 +206,16 @@ internal sealed class EtcdCounterService(
     /// <param name="batch">The increments of the batch.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>Whether the write held, and the result of the batch.</returns>
-    /// <exception cref="CoordinationException">The request failed, or a sum would pass <see cref="long.MaxValue"/>.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or a sum would pass <see cref="long.MaxValue"/>.
+    /// </exception>
     private async ValueTask<(bool Done, CounterBatchResult Result)> ApplyOnceAsync(
         CounterIncrement[] batch,
         CancellationToken cancellationToken
     )
     {
-        var counters = new List<EtcdCounterWrite>();
-        var index = new Dictionary<CoordinationKey, EtcdCounterWrite>();
+        var counters = new List<EtcdCounterWrite>(batch.Length);
+        var index = new Dictionary<CoordinationKey, EtcdCounterWrite>(batch.Length);
         foreach (var increment in batch)
         {
             if (index.ContainsKey(increment.Key))
@@ -227,7 +232,7 @@ internal sealed class EtcdCounterService(
         await ReadCountersAsync(counters, cancellationToken).ConfigureAwait(false);
 
         var counts = new List<long>(batch.Length);
-        var written = new List<EtcdCounterWrite>();
+        var written = new List<EtcdCounterWrite>(batch.Length);
         int? exceeded = null;
 
         for (var position = 0; position < batch.Length; position++)

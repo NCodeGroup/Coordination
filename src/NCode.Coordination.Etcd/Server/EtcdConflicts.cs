@@ -51,7 +51,12 @@ internal sealed class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJit
     /// <returns>The ceiling, which doubles from 10 milliseconds up to 200.</returns>
     public static TimeSpan Ceiling(int attempts)
     {
-        var ceiling = FirstCeiling * (1 << Math.Min(attempts - 1, 5));
+        var ceiling = FirstCeiling;
+        for (var doubled = 1; doubled < attempts && ceiling < LastCeiling; doubled++)
+        {
+            ceiling *= 2;
+        }
+
         return ceiling < LastCeiling ? ceiling : LastCeiling;
     }
 
