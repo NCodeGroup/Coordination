@@ -3,6 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using Moq;
 using NCode.Coordination.Etcd.Keys;
@@ -85,8 +86,17 @@ public sealed class EtcdProbeTests(EtcdServers servers) : IDisposable
     public async Task RunAsync_OnTheClusterWithoutAUser_PassesAndLeavesNoProbeKey(string release)
     {
         var endpoints = servers.Cluster(release).Endpoints;
-        var (server, probe) = CreateProbe(endpoints, EtcdProfiles.Cluster, null);
-        var start = "ncode-coordination/_probe/"u8.ToArray();
+        // Other tests probe the same cluster at the same time, so the test counts only its own probe's key.
+        var token = RandomNumberGenerator.GetHexString(16, lowercase: true);
+        var tokens = Mocks.Create<IEtcdTokens>();
+        tokens.Setup(x => x.NextProbeToken()).Returns(token).Verifiable();
+        var (server, probe) = CreateProbe(
+            endpoints,
+            EtcdProfiles.Cluster,
+            null,
+            tokens: tokens.Object
+        );
+        var start = new EtcdKeys(KeyPrefix).ForProbe(token);
         var end = EtcdKeys.RangeEnd(start);
         var range = new EtcdRangeRequest
         {

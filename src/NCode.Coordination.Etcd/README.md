@@ -70,11 +70,19 @@ A set's members are keys of their own under the set's key and `_`.
 
 ## Primitives
 
-The provider serves occurrences, counters, sequences and sets; each other primitive arrives with its story under
-[#35](https://github.com/NCodeGroup/Coordination/issues/35), and until then the provider declares it unsupported. Each
-served primitive declares the profile's consistency and `durability.durable`, each but sequences `expiry.server-clock`,
-and counters `atomicity.across-partitions`.
+The provider serves records, transactions, occurrences, counters, sequences and sets; each other primitive arrives with
+its story under [#35](https://github.com/NCodeGroup/Coordination/issues/35), and until then the provider declares it
+unsupported. Each served primitive declares the profile's consistency and `durability.durable`, each but sequences
+`expiry.server-clock`, and counters and transactions `atomicity.across-partitions`.
 
+- **Records**: create if absent, read, compare-and-swap and compare-and-delete on the revision, take, and listing
+  under a prefix in pages, each one request. A record's revision is its key's modification revision, from etcd's
+  store-wide revision. A page holds the prefix's own record first, then the records below it in etcd's key order. A
+  page asks etcd for no more records than `MaxResponseBytes` holds at the largest size a record takes, 107,076 bytes
+  with its key, 156 at the default, so a page may hold fewer records than its limit and still carry a continuation
+  token.
+- **Transactions**: 0 to 64 conditions and two branches of up to 64 writes, as one etcd transaction, so a
+  transaction also declares `atomicity.across-partitions`.
 - **Occurrences**: one transaction that creates the key only when it is absent.
 - **Counters**: an increment reads the counter, then writes the sum in a transaction that holds only while no other
   writer changed it; its time to live applies when it creates the counter. A batch of up to 16 reads its counters in
@@ -87,8 +95,12 @@ An operation that reads, then writes, tries again when another writer changed wh
 `MaxConflictAttempts` times, 8 by default, each after a random delay of up to 10 ms, doubled after each try, at most
 200 ms; then it fails as `unavailable`, with nothing written.
 
-A time to live is an etcd lease of whole seconds, at least 2. Turn on etcd's auto-compaction: an uncompacted history
-fills etcd's space quota.
+A record bound to a session fails as `unsupported`, and every other primitive is declared unsupported until its story
+under [#35](https://github.com/NCodeGroup/Coordination/issues/35) lands. A time to live is an etcd lease of whole
+seconds, at least 2, which etcd ends; writes whose times to live end close together share one, so a record may outlive
+its time to live by an eighth of it, at most a minute. A transaction's values count toward `MaxRequestBytes`: raise it
+and etcd's `--max-request-bytes` together for transactions of many large values. Turn on etcd's auto-compaction: an
+uncompacted history fills etcd's space quota.
 
 ## Logging
 

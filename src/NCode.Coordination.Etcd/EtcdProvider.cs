@@ -7,15 +7,17 @@ using NCode.Coordination.Etcd.Counters;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Occurrences;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Sequences;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Sets;
+using NCode.Coordination.Etcd.Transactions;
 
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It serves occurrences, sets, counters and
-/// sequences, and declares every other primitive unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records, transactions, occurrences,
+/// sets, counters and sequences, and declares every other primitive unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -141,6 +143,27 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     // ADR-1047 rule 8, ADR-1048 rule 7 and ADR-1049 rule 7.
     private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
     {
+        if (primitive == Primitives.Record)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
+        if (primitive == Primitives.Transaction)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock,
+                Guarantees.AtomicAcrossPartitions
+            );
+        }
+
         if (primitive == Primitives.Occurrence)
         {
             return PrimitiveSupport.Supported(
@@ -188,22 +211,16 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         return Services.GetValueOrDefault(serviceType);
     }
 
-    /// <inheritdoc />
-    public async ValueTask ProbeAsync(CancellationToken cancellationToken)
-    {
-        await new EtcdProbe(Server, Leases, Keys, Profile, Tokens)
-            .RunAsync(cancellationToken)
-            .ConfigureAwait(false);
-    }
-
     /// <summary>
-    /// Creates the primitive services over the provider's seam to etcd.
+    /// Creates the primitive services over the provider's seam, lease layer and key encoding.
     /// </summary>
     /// <returns>The services by the interface that each implements.</returns>
     private FrozenDictionary<Type, object> CreateServices()
     {
         var services = new Dictionary<Type, object>
         {
+            [typeof(IRecordService)] = new EtcdRecordService(Server, Leases, Keys),
+            [typeof(ITransactionService)] = new EtcdTransactionService(Server, Leases, Keys),
             [typeof(IOccurrenceService)] = new EtcdOccurrenceService(Server, Leases, Keys),
             [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
             [typeof(ICounterService)] = new EtcdCounterService(Server, Leases, Keys, Conflicts),
@@ -211,6 +228,14 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         };
 
         return services.ToFrozenDictionary();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ProbeAsync(CancellationToken cancellationToken)
+    {
+        await new EtcdProbe(Server, Leases, Keys, Profile, Tokens)
+            .RunAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />

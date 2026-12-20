@@ -141,31 +141,91 @@ internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
         ArgumentNullException.ThrowIfNull(timeToLive);
         ArgumentNullException.ThrowIfNull(write);
 
+        // One time to live is the case of several that holds one, so the retry after an ended lease lives only in
+        // AttachEachAsync.
         var seconds = EtcdLeaseTerm.ToSeconds(timeToLive.Duration);
-        Pool.DropEnded();
-        if (!Pool.TryFind(seconds, out var lease))
+        TimeToLive[] timesToLive = [timeToLive];
+
+        return await AttachEachAsync(
+                timesToLive,
+                (leases, token) => write(leases[seconds], token),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Runs a write that attaches its keys to leases of several times to live, each lasting at least its time to live.
+    /// </summary>
+    /// <typeparam name="T">The type that the write returns.</typeparam>
+    /// <param name="timesToLive">The times to live of the keys that the write attaches, which may repeat.</param>
+    /// <param name="write">
+    /// The write, which takes the ID of the lease of each time to live, keyed by its whole seconds as
+    /// <see cref="EtcdLeaseTerm.ToSeconds"/> rounds it, and attaches each key to the lease of its time to live.
+    /// </param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>What the write returned.</returns>
+    /// <exception cref="ArgumentNullException">The times to live or the write is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// A request to grant a lease or the write failed, or a lease ended before the write reached it twice.
+    /// </exception>
+    public async ValueTask<T> AttachEachAsync<T>(
+        IReadOnlyCollection<TimeToLive> timesToLive,
+        Func<IReadOnlyDictionary<long, long>, CancellationToken, ValueTask<T>> write,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(timesToLive);
+        ArgumentNullException.ThrowIfNull(write);
+
+        var seconds = new SortedSet<long>();
+        foreach (var timeToLive in timesToLive)
         {
-            lease = await GrantForAsync(seconds, cancellationToken).ConfigureAwait(false);
+            ArgumentNullException.ThrowIfNull(timeToLive, nameof(timesToLive));
+            var timeToLiveSeconds = EtcdLeaseTerm.ToSeconds(timeToLive.Duration);
+            seconds.Add(timeToLiveSeconds);
+        }
+
+        Pool.DropEnded();
+        var leases = new Dictionary<long, long>(seconds.Count);
+        foreach (var term in seconds)
+        {
+            if (!Pool.TryFind(term, out var lease))
+            {
+                lease = await GrantForAsync(term, cancellationToken).ConfigureAwait(false);
+            }
+
+            leases[term] = lease.Id;
         }
 
         try
         {
-            return await write(lease.Id, cancellationToken).ConfigureAwait(false);
+            return await write(leases, cancellationToken).ConfigureAwait(false);
         }
         catch (EtcdLeaseNotFoundException)
         {
-            Pool.Drop(lease.Id);
+            foreach (var id in leases.Values)
+            {
+                Pool.Drop(id);
+            }
         }
 
-        lease = await GrantForAsync(seconds, cancellationToken).ConfigureAwait(false);
+        foreach (var term in seconds)
+        {
+            var lease = await GrantForAsync(term, cancellationToken).ConfigureAwait(false);
+            leases[term] = lease.Id;
+        }
 
         try
         {
-            return await write(lease.Id, cancellationToken).ConfigureAwait(false);
+            return await write(leases, cancellationToken).ConfigureAwait(false);
         }
         catch (EtcdLeaseNotFoundException exception)
         {
-            Pool.Drop(lease.Id);
+            foreach (var id in leases.Values)
+            {
+                Pool.Drop(id);
+            }
 
             throw new CoordinationException(
                 CoordinationErrorCodes.Unavailable,

@@ -44,6 +44,20 @@ internal sealed class EtcdTransport : IDisposable
     public static EtcdTransport Create()
     {
         var handler = CreateHandler();
+        return Create(handler);
+    }
+
+    /// <summary>
+    /// Creates a transport that owns a client of its own over a handler, with no timeout: the seam times each request
+    /// itself. Disposing the transport disposes the client and the handler.
+    /// </summary>
+    /// <param name="handler">The handler that the client sends its requests through.</param>
+    /// <returns>The transport.</returns>
+    /// <exception cref="ArgumentNullException">The handler is null.</exception>
+    public static EtcdTransport Create(HttpMessageHandler handler)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+
         var client = new HttpClient(handler, disposeHandler: true)
         {
             Timeout = Timeout.InfiniteTimeSpan,

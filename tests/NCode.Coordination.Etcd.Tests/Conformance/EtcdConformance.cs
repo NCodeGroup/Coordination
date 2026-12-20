@@ -8,11 +8,8 @@ using NCode.Coordination.Testing;
 
 namespace NCode.Coordination.Etcd.Tests.Conformance;
 
-/// <summary>
-/// Creates the targets that the conformance suites run against, over the etcd servers of the test run.
-/// </summary>
-// etcd's clock advances only by waiting, so the target's clock waits. Each contract test writes under a keyspace of its
-// own, so the tests share the servers.
+// etcd's clock advances only by waiting, so the target's clock waits (ADR-1050 rule 10).
+// The target drops only its own provider's connections, since every test shares the servers.
 internal static class EtcdConformance
 {
     /// <summary>
@@ -33,9 +30,13 @@ internal static class EtcdConformance
             $"Set {EtcdServers.EnvironmentVariable}=docker to run the tests against etcd in Docker."
         );
 
-        var endpoints = servers.Single(release).Endpoints;
-
-        return CreateTarget(endpoints, EtcdProfiles.SingleMember, EtcdTestScope.User);
+        var single = servers.Single(release);
+        return CreateTargetAsync(
+            single.Endpoints,
+            EtcdProfiles.SingleMember,
+            EtcdTestScope.User,
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -56,25 +57,29 @@ internal static class EtcdConformance
             $"Set {EtcdServers.EnvironmentVariable}=docker to run the tests against etcd in Docker."
         );
 
-        var endpoints = servers.Cluster(release).Endpoints;
-
-        return CreateTarget(endpoints, EtcdProfiles.Cluster, null);
+        var cluster = servers.Cluster(release);
+        return CreateTargetAsync(cluster.Endpoints, EtcdProfiles.Cluster, null, cancellationToken);
     }
 
     /// <summary>
-    /// Creates a provider over its own transport and wraps it in a target whose clock waits.
+    /// Creates a provider over its own connections, probes it as a host's start does, and wraps it in a target whose
+    /// clock waits and whose drop closes only the provider's connections.
     /// </summary>
     /// <param name="endpoints">The endpoints of the members.</param>
     /// <param name="profile">The profile of the provider under test.</param>
     /// <param name="credentials">The user that the provider authenticates with, or null when etcd needs none.</param>
+    /// <param name="cancellationToken">The token that cancels the creation.</param>
     /// <returns>The target of the test.</returns>
-    private static ValueTask<ConformanceTarget> CreateTarget(
+    private static async ValueTask<ConformanceTarget> CreateTargetAsync(
         ImmutableArray<Uri> endpoints,
         EtcdProfile profile,
-        EtcdCredentials? credentials
+        EtcdCredentials? credentials,
+        CancellationToken cancellationToken
     )
     {
-        var transport = EtcdTransport.Create();
+        var connections = new EtcdConnections();
+        var handler = connections.CreateHandler();
+        var transport = EtcdTransport.Create(handler);
         var settings = new EtcdSettings(endpoints, EtcdTestScope.KeyPrefix);
         var provider = new EtcdProvider(
             transport,
@@ -83,21 +88,27 @@ internal static class EtcdConformance
             credentials,
             TimeProvider.System
         );
-        var target = new ConformanceTarget(provider) { AdvanceClock = WaitAsync };
 
-        return ValueTask.FromResult(target);
+        try
+        {
+            await provider.ProbeAsync(cancellationToken);
+        }
+        catch
+        {
+            provider.Dispose();
+            throw;
+        }
+
+        return new ConformanceTarget(provider)
+        {
+            AdvanceClock = WaitAsync,
+            DropConnections = connections.DropAsync,
+        };
     }
 
-    /// <summary>
-    /// Advances the clock of the provider by waiting.
-    /// </summary>
-    /// <param name="duration">The time to wait.</param>
-    /// <param name="cancellationToken">The token that cancels the wait.</param>
-    /// <returns>A task that completes when the time has passed.</returns>
     private static ValueTask WaitAsync(TimeSpan duration, CancellationToken cancellationToken)
     {
         var delay = Task.Delay(duration, cancellationToken);
-
         return new ValueTask(delay);
     }
 }
