@@ -71,6 +71,21 @@ internal static class EtcdOperations
         };
 
     /// <summary>
+    /// Gets the transaction that only reads, with ranges in its branches and no write, so a failure after it was sent
+    /// leaves nothing in doubt.
+    /// </summary>
+    public static EtcdOperation<EtcdTxnRequest, EtcdTxnResponse> ReadTxn { get; } =
+        new()
+        {
+            Path = "v3/kv/txn",
+            RequestInfo = EtcdJsonContext.Default.EtcdTxnRequest,
+            ResponseInfo = EtcdJsonContext.Default.EtcdTxnResponse,
+            Write = false,
+            Measure = EtcdRequestSize.Of,
+            NamesLease = static _ => false,
+        };
+
+    /// <summary>
     /// Gets the grant of a lease, which names none.
     /// </summary>
     public static EtcdOperation<EtcdLeaseRequest, EtcdLeaseResponse> LeaseGrant { get; } =

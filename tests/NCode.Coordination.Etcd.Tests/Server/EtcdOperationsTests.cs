@@ -175,6 +175,44 @@ public sealed class EtcdOperationsTests
 
     #endregion
 
+    #region ReadTxn Property Tests
+
+    [Fact]
+    public void ReadTxn_Always_PostsToTheTxnPath()
+    {
+        Assert.Equal("v3/kv/txn", EtcdOperations.ReadTxn.Path);
+    }
+
+    [Fact]
+    public void ReadTxn_Always_IsARead()
+    {
+        Assert.False(EtcdOperations.ReadTxn.Write);
+    }
+
+    [Fact]
+    public void ReadTxn_RangeOfAKey_MeasuresTheKey()
+    {
+        var range = new EtcdRangeRequest { Key = new byte[3] };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestRange = range }] };
+
+        var measured = EtcdOperations.ReadTxn.Measure(request);
+
+        Assert.Equal(3, measured);
+    }
+
+    [Fact]
+    public void ReadTxn_Always_NamesNoLease()
+    {
+        var range = new EtcdRangeRequest { Key = new byte[3] };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestRange = range }] };
+
+        var namesLease = EtcdOperations.ReadTxn.NamesLease(request);
+
+        Assert.False(namesLease);
+    }
+
+    #endregion
+
     #region LeaseGrant Property Tests
 
     [Fact]
