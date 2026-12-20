@@ -24,7 +24,9 @@ public sealed class EtcdKeysTests
     [Fact]
     public void Constructor_NullPrefix_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new EtcdKeys(null!));
+        var exception = Assert.Throws<ArgumentNullException>(() => new EtcdKeys(null!));
+
+        Assert.Equal("prefix", exception.ParamName);
     }
 
     [Theory]
@@ -36,7 +38,8 @@ public sealed class EtcdKeysTests
     {
         var exception = Assert.Throws<ArgumentException>(() => new EtcdKeys(prefix));
 
-        Assert.Equal(EtcdKeys.PrefixMessage, exception.Message[..EtcdKeys.PrefixMessage.Length]);
+        Assert.Equal("prefix", exception.ParamName);
+        Assert.StartsWith(EtcdKeys.PrefixMessage, exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -44,7 +47,9 @@ public sealed class EtcdKeysTests
     {
         var prefix = new string('p', 128) + "/";
 
-        Assert.Throws<ArgumentException>(() => new EtcdKeys(prefix));
+        var exception = Assert.Throws<ArgumentException>(() => new EtcdKeys(prefix));
+
+        Assert.Equal("prefix", exception.ParamName);
     }
 
     [Fact]
@@ -169,7 +174,9 @@ public sealed class EtcdKeysTests
     [Fact]
     public void EncodeSegment_NullSegment_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => EtcdKeys.EncodeSegment(null!));
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdKeys.EncodeSegment(null!));
+
+        Assert.Equal("segment", exception.ParamName);
     }
 
     #endregion
@@ -311,7 +318,9 @@ public sealed class EtcdKeysTests
     {
         var keys = CreateKeys();
 
-        Assert.Throws<ArgumentException>(() => keys.ForProbe(token));
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForProbe(token));
+
+        Assert.Equal("token", exception.ParamName);
     }
 
     #endregion

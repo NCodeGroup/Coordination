@@ -90,7 +90,11 @@ public sealed class EtcdRequestSizeTests
     [Fact]
     public void Of_NullRequest_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => EtcdRequestSize.Of((EtcdTxnRequest)null!));
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRequestSize.Of((EtcdTxnRequest)null!)
+        );
+
+        Assert.Equal("request", exception.ParamName);
     }
 
     #endregion
