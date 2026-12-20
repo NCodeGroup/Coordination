@@ -28,7 +28,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         );
     }
 
-    #region Declaration Tests
+    #region Declaration Property Tests
 
     [Fact]
     public void Declaration_Always_NamesTheProviderAndTheProfile()
@@ -129,6 +129,10 @@ public sealed class EtcdProviderTests(EtcdServers servers)
 
         Assert.Throws<ObjectDisposedException>(() => transport.Client.CancelPendingRequests());
     }
+
+    #endregion
+
+    #region DisposeAsync Tests
 
     [Fact]
     public async Task DisposeAsync_HostClient_LeavesTheClientWorking()
