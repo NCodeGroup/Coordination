@@ -157,7 +157,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <param name="primitive">The primitive.</param>
     /// <param name="profile">The profile whose consistency the provider declares.</param>
     /// <returns>The support of the primitive.</returns>
-    // ADR-1047 rule 8, ADR-1048 rule 7 and ADR-1049 rule 7.
+    // ADR-1047 rule 8, ADR-1048 rule 7, ADR-1049 rule 7 and ADR-1050 rule 4.
     private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
     {
         if (
