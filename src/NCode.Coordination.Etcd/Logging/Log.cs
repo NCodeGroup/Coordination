@@ -1,0 +1,50 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using Microsoft.Extensions.Logging;
+
+namespace NCode.Coordination.Etcd.Logging;
+
+/// <summary>
+/// The etcd provider's source-generated log messages. No message carries a keyspace, key, segment, topic or endpoint,
+/// since they can name a tenant.
+/// </summary>
+// ADR-1035 rule 4.
+internal static partial class Log
+{
+    /// <summary>
+    /// Logs that a watch's stream failed, or could not be opened, and that the watch opens it again from the revision
+    /// after the last change it delivered.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.WatchStreamFailed,
+        Level = LogLevel.Warning,
+        Message = "A watch's stream to etcd failed; the watch opens it again from the revision after the last change it delivered."
+    )]
+    public static partial void WatchStreamFailed(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that a watch's periodic check could not read etcd and that the watch moves its stream to the next endpoint.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.WatchCheckFailed,
+        Level = LogLevel.Warning,
+        Message = "A watch's check could not read etcd; the watch moves its stream to the next endpoint."
+    )]
+    public static partial void WatchCheckFailed(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that a watch's stream fell behind etcd between two checks and that the watch moves it to the next endpoint.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    [LoggerMessage(
+        EventId = EventIds.WatchStreamStalled,
+        Level = LogLevel.Warning,
+        Message = "A watch's stream delivered no change up to the revision its last check found; the watch moves it to the next endpoint."
+    )]
+    public static partial void WatchStreamStalled(this ILogger logger);
+}
