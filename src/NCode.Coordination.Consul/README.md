@@ -6,3 +6,60 @@
 
 The Consul provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over Consul
 2.0 or later, through requests of its own to Consul's HTTP API.
+
+## Adding it
+
+```csharp
+services.AddCoordination(coordination => coordination
+    .AddConsulProvider(consul =>
+    {
+        consul.Address = new Uri("https://consul.internal:8501");
+        consul.Token = "...";
+    })
+    .Bind(new ProviderBinding(ConsulCoordinationBuilderExtensions.ProviderName)));
+```
+
+The provider builds and disposes an `HttpClient` that allows only TLS 1.2 and 1.3 and follows no redirect, or uses
+the host's, whose `Timeout` must be infinite or above 63.125 seconds, and never disposes it. The address uses
+`https` unless it is `localhost`, an address in 127.0.0.0/8 or `::1`, or the host's start fails as `unsupported`;
+`AllowUnencryptedConnections` allows plain http. The ACL `Token` goes only in the `X-Consul-Token` header.
+`Datacenter` names each request's datacenter, the agent's by default. `RequestTimeout`, 10 seconds by default,
+bounds each request; an answer over `MaxResponseBytes`, 16,777,216 bytes by default, and a transaction of more than
+64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
+
+## Profiles
+
+`Profile` is `ConsulProfiles.Cluster` by default. Both declare `durability.durable`; a host on a dev-mode agent,
+which keeps its state in memory, passes a `ConsulProfile` of its own that declares `durability.volatile`.
+
+- **Cluster** (`consul-cluster`): `consistency.linearizable-across-failover`, for three or more servers.
+- **SingleServer** (`consul-single-server`): `consistency.linearizable-until-failover`, for one server.
+
+The host's start fails on a release below 2.0, no leader, fewer servers than the profile needs, or a token that
+can't write under its prefix or create a session.
+
+## The ACL policy
+
+```hcl
+key_prefix "ncode-coordination/" { policy = "write" }
+session_prefix "" { policy = "write" }
+```
+
+## Keyspaces
+
+A key is a path of the prefix, the keyspace's cluster and segments, a tag such as `_r` for records, the key's
+segments and, past depth 0, `p` and its partition depth, each ending in `/`. A text segment is `t` and its UTF-8
+bytes, other than letters, digits, `-`, `.` and `_` as `~` and two hex digits, or `h` and a digest past 64
+characters; a number is `n` and its decimal; a UUID is `u` and its hex digits.
+
+## Primitives
+
+None yet: each arrives with its story under [#77](https://github.com/NCodeGroup/Coordination/issues/77), and until
+then the provider declares it unsupported. A time to live is a deadline on the host's clock that each read honors;
+a sweep deletes what is past it every `SweepInterval`, 5 seconds by default, or never with
+`Timeout.InfiniteTimeSpan`, which a large cluster sets on most nodes.
+
+## Logging
+
+Event ids 6000 to 6999: 6001 and 6003, Warning, when the expiry sweep or its pass of a keyspace fails, and 6002 and
+6004, Error, when they fail unexpectedly.
