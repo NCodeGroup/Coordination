@@ -225,6 +225,7 @@ public sealed class ConsulKeysTests
 
         var encoded = EncodedSegment(segment);
 
+        // "h" and Python's base64.urlsafe_b64encode(hashlib.sha256(("a" * 65).encode()).digest()), without its "=".
         Assert.Equal("hY1NhxIu56rFBmOduqKt_GkFoXWrWKqkUbTAdTxfrCuA", encoded);
     }
 
@@ -399,6 +400,16 @@ public sealed class ConsulKeysTests
         Assert.Equal("token", exception.ParamName);
     }
 
+    [Fact]
+    public void ForProbe_NullToken_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForProbe(null!));
+
+        Assert.Equal("token", exception.ParamName);
+    }
+
     #endregion
 
     #region ExpiryRegistry Property Tests
@@ -424,6 +435,8 @@ public sealed class ConsulKeysTests
 
         var path = keys.ForRegistration(KeyspacePath);
 
+        // The digest is Python's base64.urlsafe_b64encode(hashlib.sha256(b"p/prod/ttcell/n7/").digest()),
+        // without its "=".
         Assert.Equal("p/_x/X6JDFypXnN5ryV9YWpv6x8A7DEW0BzY-HsAkkf5CP9Q/", path);
     }
 
@@ -437,6 +450,16 @@ public sealed class ConsulKeysTests
         var path = ConsulKeys.ForExpiryBuckets(KeyspacePath);
 
         Assert.Equal("p/prod/ttcell/n7/_x/", path);
+    }
+
+    [Fact]
+    public void ForExpiryBuckets_NullKeyspacePath_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulKeys.ForExpiryBuckets(null!)
+        );
+
+        Assert.Equal("keyspacePath", exception.ParamName);
     }
 
     #endregion
@@ -464,6 +487,8 @@ public sealed class ConsulKeysTests
             "p/prod/ttcell/n7/_r/ta/n2/"
         );
 
+        // The digest is Python's base64.urlsafe_b64encode(hashlib.sha256(b"p/prod/ttcell/n7/_r/ta/n2/").digest()),
+        // without its "=".
         Assert.Equal(
             "p/prod/ttcell/n7/_x/1767225610/e-6-6utYht9kH-dAflLbRnjN1yAxgy98wysJozFy8aA/",
             path
