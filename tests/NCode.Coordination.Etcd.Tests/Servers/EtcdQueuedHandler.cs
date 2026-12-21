@@ -84,9 +84,10 @@ internal sealed class EtcdQueuedHandler : HttpMessageHandler
     )
     {
         Uris.Enqueue(request.RequestUri);
-        var body = request.Content is { } content
-            ? await content.ReadAsStringAsync(cancellationToken)
-            : string.Empty;
+        var bytes = request.Content is { } content
+            ? await content.ReadAsByteArrayAsync(cancellationToken)
+            : [];
+        var body = StrictUtf8.GetString(bytes);
         Bodies.Enqueue(body);
 
         if (!Answers.TryDequeue(out var answer))
