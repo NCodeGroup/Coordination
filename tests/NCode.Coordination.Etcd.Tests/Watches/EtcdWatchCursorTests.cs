@@ -1,10 +1,10 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Logging;
 using NCode.Coordination.Etcd.Server;
@@ -33,7 +33,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 
     private EtcdQueuedHandler Handler { get; } = new();
 
-    private RecordingLogger Logger { get; } = new();
+    private FakeLogger<EtcdWatches> Logger { get; } = new();
 
     private EtcdTestScope Scope { get; } = new();
 
@@ -43,6 +43,22 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
     {
         Scope.Dispose();
         Setup.Dispose();
+    }
+
+    private void AssertLogged(int eventId, string? code)
+    {
+        var records = Logger.Collector.GetSnapshot();
+        var record = Assert.Single(records);
+        Assert.Equal(eventId, record.Id.Id);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        if (code is null)
+        {
+            Assert.Null(record.Exception);
+            return;
+        }
+
+        var exception = Assert.IsType<CoordinationException>(record.Exception);
+        Assert.Equal(code, exception.Code);
     }
 
     private EtcdServer CreateServer(int maxResponseBytes = EtcdSettings.DefaultMaxResponseBytes)
@@ -152,7 +168,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
             body => Assert.Contains("\"start_revision\":\"5\"", body, StringComparison.Ordinal),
             body => Assert.Contains("\"start_revision\":\"6\"", body, StringComparison.Ordinal)
         );
-        Assert.Equal([EventIds.WatchStreamFailed], Logger.EventIds);
+        AssertLogged(EventIds.WatchStreamFailed, CoordinationErrorCodes.Unavailable);
     }
 
     [Fact]
@@ -198,7 +214,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 
         Assert.Same(EtcdWatchBatch.Resync, batch);
         Assert.Single(Handler.Uris);
-        Assert.Equal([EventIds.WatchResponseTooLong], Logger.EventIds);
+        AssertLogged(EventIds.WatchResponseTooLong, CoordinationErrorCodes.LimitExceeded);
     }
 
     [Theory]
@@ -214,7 +230,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 
         Assert.Single(Handler.Uris);
         Assert.Same(EtcdWatchBatch.Resync, batch);
-        Assert.Equal([EventIds.WatchEventUnreadable], Logger.EventIds);
+        AssertLogged(EventIds.WatchEventUnreadable, null);
     }
 
     [Fact]
@@ -270,7 +286,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         Assert.Equal(5L, change.Kv?.ModRevision);
         var resumed = Handler.Uris.Last();
         Assert.Equal("http://127.0.0.2:2379/v3/watch", resumed?.AbsoluteUri);
-        Assert.Equal([EventIds.WatchStreamFailed], Logger.EventIds);
+        AssertLogged(EventIds.WatchStreamFailed, CoordinationErrorCodes.Unavailable);
     }
 
     [Fact]
@@ -306,7 +322,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
             "{\"key\":\"ay8=\",\"limit\":\"1\",\"min_mod_revision\":\"5\",\"keys_only\":true,\"sort_order\":\"DESCEND\",\"sort_target\":\"MOD\"}",
             check
         );
-        Assert.Equal([EventIds.WatchStreamStalled], Logger.EventIds);
+        AssertLogged(EventIds.WatchStreamStalled, null);
     }
 
     [Fact]
@@ -332,7 +348,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         Assert.Equal(5L, change.Kv?.ModRevision);
         var resumed = Handler.Uris.Last();
         Assert.Equal("http://127.0.0.2:2379/v3/watch", resumed?.AbsoluteUri);
-        Assert.Equal([EventIds.WatchCheckFailed], Logger.EventIds);
+        AssertLogged(EventIds.WatchCheckFailed, CoordinationErrorCodes.Unavailable);
     }
 
     [Fact]
@@ -352,7 +368,8 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 
         Assert.False(next.IsCompleted);
         Assert.Equal(3, Handler.Uris.Count);
-        Assert.Empty(Logger.EventIds);
+        var records = Logger.Collector.GetSnapshot();
+        Assert.Empty(records);
     }
 
     [EtcdServerTheory]
@@ -382,7 +399,8 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         await time.StepAsync(TimeSpan.Zero, cancellationToken);
 
         Assert.False(next.IsCompleted);
-        Assert.Empty(Logger.EventIds);
+        var records = Logger.Collector.GetSnapshot();
+        Assert.Empty(records);
     }
 
     [Fact]
@@ -397,27 +415,4 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
     }
 
     #endregion
-
-    /// <summary>
-    /// Records the event id of each entry, from any thread.
-    /// </summary>
-    private sealed class RecordingLogger : ILogger
-    {
-        private ConcurrentQueue<int> Entries { get; } = new();
-
-        public int[] EventIds => [.. Entries];
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(
-            LogLevel logLevel,
-            EventId eventId,
-            TState state,
-            Exception? exception,
-            Func<TState, Exception?, string> formatter
-        ) => Entries.Enqueue(eventId.Id);
-    }
 }
