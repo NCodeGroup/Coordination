@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Ownership;
@@ -21,15 +20,6 @@ public sealed class EtcdElectionServiceTests : IDisposable
     private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
 
     private static EtcdPolling CreatePolling() => new(TimeProvider.System);
-
-    private static EtcdConflicts CreateConflicts()
-    {
-        var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
-        var time = new FakeTimeProvider(start);
-        var jitter = new EtcdRandomJitter();
-
-        return new EtcdConflicts(1, time, jitter);
-    }
 
     private static Leadership CreateLeadership()
     {
@@ -51,7 +41,7 @@ public sealed class EtcdElectionServiceTests : IDisposable
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = CreateKeys();
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         return new EtcdGrants(server, leases, keys, conflicts);
     }
@@ -258,7 +248,7 @@ public sealed class EtcdElectionServiceTests : IDisposable
         );
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = CreateKeys();
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
         var grants = new EtcdGrants(server, leases, keys, conflicts);
         var tokens = new EtcdRandomTokens();
         var time = new EtcdImmediateTime();
