@@ -72,10 +72,18 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         return ConsulDeadline.From(now, timeToLive);
     }
 
-    private static ValueTask WriteAsync(Setup setup, ulong deadline) =>
-        WriteAsync(setup, setup.KeyPath, deadline);
+    private static ValueTask WriteAsync(
+        Setup setup,
+        ulong deadline,
+        CancellationToken cancellationToken
+    ) => WriteAsync(setup, setup.KeyPath, deadline, cancellationToken);
 
-    private static async ValueTask WriteAsync(Setup setup, string keyPath, ulong deadline)
+    private static async ValueTask WriteAsync(
+        Setup setup,
+        string keyPath,
+        ulong deadline,
+        CancellationToken cancellationToken
+    )
     {
         var key = new ConsulTxnKv
         {
@@ -87,19 +95,21 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         List<ConsulTxnKv> operations = [key];
         setup.Index.AddEntries(operations, setup.KeyspacePath, keyPath, deadline);
 
-        var outcome = await setup.Server.TransactAsync(
-            operations,
-            TestContext.Current.CancellationToken
-        );
+        var outcome = await setup.Server.TransactAsync(operations, cancellationToken);
 
         Assert.True(outcome.Applied);
         setup.Index.MarkRegistered(setup.KeyspacePath);
     }
 
-    private static async ValueTask<int> CountAsync(Setup setup, string path, bool recurse)
+    private static async ValueTask<int> CountAsync(
+        Setup setup,
+        string path,
+        bool recurse,
+        CancellationToken cancellationToken
+    )
     {
         var read = new ConsulRead { Recurse = recurse, Consistent = true };
-        var found = await setup.Server.ReadAsync(path, read, TestContext.Current.CancellationToken);
+        var found = await setup.Server.ReadAsync(path, read, cancellationToken);
 
         return found.Entries.Length;
     }
@@ -116,6 +126,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var transport = ConsulTransport.FromHostClient(client);
         Scope.Own(transport);
+        Scope.Own(client);
         var address = new Uri("http://127.0.0.1:8500/");
         var settings = new ConsulSettings(address, "p/");
         var server = new ConsulServer(transport, settings);
@@ -196,14 +207,24 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var deadline = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, deadline);
+        await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         setup.Time.Advance(BeforeBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var entryPath = EntryPathOf(setup, deadline);
-        var keys = await CountAsync(setup, setup.KeyPath, recurse: false);
-        var entries = await CountAsync(setup, entryPath, recurse: false);
+        var keys = await CountAsync(
+            setup,
+            setup.KeyPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var entries = await CountAsync(
+            setup,
+            entryPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(1, keys);
         Assert.Equal(1, entries);
     }
@@ -217,15 +238,25 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var deadline = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, deadline);
+        await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         setup.Time.Advance(AfterBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var bucket = ConsulDeadline.BucketOf(deadline);
         var bucketPath = ConsulKeys.ForExpiryBucket(setup.KeyspacePath, bucket);
-        var keys = await CountAsync(setup, setup.KeyPath, recurse: false);
-        var entries = await CountAsync(setup, bucketPath, recurse: true);
+        var keys = await CountAsync(
+            setup,
+            setup.KeyPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var entries = await CountAsync(
+            setup,
+            bucketPath,
+            recurse: true,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(0, keys);
         Assert.Equal(0, entries);
     }
@@ -237,7 +268,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var deadline = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, deadline);
+        await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         var neighbor = setup.KeyPath + "neighbor/";
         byte[] value = [2];
         await setup.Server.PutAsync(neighbor, value, TestContext.Current.CancellationToken);
@@ -247,8 +278,18 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var entryPath = EntryPathOf(setup, deadline);
-        var entries = await CountAsync(setup, entryPath, recurse: false);
-        var neighbors = await CountAsync(setup, neighbor, recurse: false);
+        var entries = await CountAsync(
+            setup,
+            entryPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var neighbors = await CountAsync(
+            setup,
+            neighbor,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(0, entries);
         Assert.Equal(1, neighbors);
     }
@@ -262,7 +303,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var deadline = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, deadline);
+        await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         byte[] value = [3];
         await setup.Server.PutAsync(setup.KeyPath, value, TestContext.Current.CancellationToken);
         setup.Time.Advance(AfterBucket);
@@ -270,8 +311,18 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var entryPath = EntryPathOf(setup, deadline);
-        var keys = await CountAsync(setup, setup.KeyPath, recurse: false);
-        var entries = await CountAsync(setup, entryPath, recurse: false);
+        var keys = await CountAsync(
+            setup,
+            setup.KeyPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var entries = await CountAsync(
+            setup,
+            entryPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(1, keys);
         Assert.Equal(0, entries);
     }
@@ -283,18 +334,33 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var first = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, first);
+        await WriteAsync(setup, first, TestContext.Current.CancellationToken);
         var second = DeadlineAfter(setup, Long);
-        await WriteAsync(setup, second);
+        await WriteAsync(setup, second, TestContext.Current.CancellationToken);
         setup.Time.Advance(AfterBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var firstPath = EntryPathOf(setup, first);
         var secondPath = EntryPathOf(setup, second);
-        var keys = await CountAsync(setup, setup.KeyPath, recurse: false);
-        var firstEntries = await CountAsync(setup, firstPath, recurse: false);
-        var secondEntries = await CountAsync(setup, secondPath, recurse: false);
+        var keys = await CountAsync(
+            setup,
+            setup.KeyPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var firstEntries = await CountAsync(
+            setup,
+            firstPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var secondEntries = await CountAsync(
+            setup,
+            secondPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(1, keys);
         Assert.Equal(0, firstEntries);
         Assert.Equal(1, secondEntries);
@@ -314,7 +380,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         {
             var key = keyspace.CreateKey($"k{index}");
             var keyPath = setup.Keys.ForKey(key, ConsulKeys.Records);
-            await WriteAsync(setup, keyPath, deadline);
+            await WriteAsync(setup, keyPath, deadline, TestContext.Current.CancellationToken);
         }
 
         setup.Time.Advance(AfterBucket);
@@ -324,8 +390,18 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var recordsPath = setup.Keys.ForPrimitive(keyspace, ConsulKeys.Records);
         var bucket = ConsulDeadline.BucketOf(deadline);
         var bucketPath = ConsulKeys.ForExpiryBucket(setup.KeyspacePath, bucket);
-        var keys = await CountAsync(setup, recordsPath, recurse: true);
-        var entries = await CountAsync(setup, bucketPath, recurse: true);
+        var keys = await CountAsync(
+            setup,
+            recordsPath,
+            recurse: true,
+            TestContext.Current.CancellationToken
+        );
+        var entries = await CountAsync(
+            setup,
+            bucketPath,
+            recurse: true,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(0, keys);
         Assert.Equal(0, entries);
     }
@@ -339,7 +415,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var deadline = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, deadline);
+        await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         var liveKey = setup.KeyPath + "live/";
         byte[] liveValue = [2];
         await setup.Server.PutAsync(liveKey, liveValue, TestContext.Current.CancellationToken);
@@ -363,8 +439,18 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
-        var entries = await CountAsync(setup, bucketPath, recurse: true);
-        var live = await CountAsync(setup, liveKey, recurse: false);
+        var entries = await CountAsync(
+            setup,
+            bucketPath,
+            recurse: true,
+            TestContext.Current.CancellationToken
+        );
+        var live = await CountAsync(
+            setup,
+            liveKey,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(0, entries);
         Assert.Equal(1, live);
     }
@@ -378,7 +464,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var deadline = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, deadline);
+        await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         var bogusPath = setup.Keys.ExpiryRegistry + "bogus/";
         var bogusValue = "outside/"u8.ToArray();
         await setup.Server.PutAsync(bogusPath, bogusValue, TestContext.Current.CancellationToken);
@@ -393,9 +479,24 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
-        var keys = await CountAsync(setup, setup.KeyPath, recurse: false);
-        var bogus = await CountAsync(setup, bogusPath, recurse: false);
-        var mismatch = await CountAsync(setup, mismatchPath, recurse: false);
+        var keys = await CountAsync(
+            setup,
+            setup.KeyPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var bogus = await CountAsync(
+            setup,
+            bogusPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var mismatch = await CountAsync(
+            setup,
+            mismatchPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(0, keys);
         Assert.Equal(1, bogus);
         Assert.Equal(1, mismatch);
@@ -408,7 +509,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var setup = CreateSetup(release);
         var deadline = DeadlineAfter(setup, Short);
-        await WriteAsync(setup, deadline);
+        await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         var buckets = ConsulKeys.ForExpiryBuckets(setup.KeyspacePath);
         var strayPath = buckets + "abc/x/";
         byte[] strayValue = [3];
@@ -417,8 +518,18 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
 
-        var keys = await CountAsync(setup, setup.KeyPath, recurse: false);
-        var stray = await CountAsync(setup, strayPath, recurse: false);
+        var keys = await CountAsync(
+            setup,
+            setup.KeyPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
+        var stray = await CountAsync(
+            setup,
+            strayPath,
+            recurse: false,
+            TestContext.Current.CancellationToken
+        );
         Assert.Equal(0, keys);
         Assert.Equal(1, stray);
     }
