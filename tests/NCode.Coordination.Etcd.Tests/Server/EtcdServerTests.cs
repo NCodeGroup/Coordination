@@ -742,6 +742,33 @@ public sealed class EtcdServerTests : IDisposable
 
     #endregion
 
+    #region IsAbsentAsync Tests
+
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData("1", false)]
+    public async Task IsAbsentAsync_CountOfTheKey_IsAbsentOnlyWhenItIsZero(
+        string count,
+        bool expected
+    )
+    {
+        var server = CreateServer();
+        var answer = Respond(
+            HttpStatusCode.OK,
+            $$"""{"header":{"revision":"5"},"count":"{{count}}"}"""
+        );
+        Handler.Answers.Enqueue(answer);
+        var name = "k/"u8.ToArray();
+
+        var absent = await server.IsAbsentAsync(name, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, absent);
+        var body = Assert.Single(Handler.Bodies);
+        Assert.Contains("\"count_only\":true", body);
+    }
+
+    #endregion
+
     #region PutAsync Tests
 
     [Fact]
