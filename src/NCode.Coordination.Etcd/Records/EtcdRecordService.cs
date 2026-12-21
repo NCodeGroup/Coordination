@@ -70,7 +70,7 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
                 {
                     var request = new EtcdTxnRequest
                     {
-                        Compare = [EtcdRecordRequests.Absent(name)],
+                        Compare = [EtcdCompares.Absent(name)],
                         Success = [EtcdRecordRequests.Put(name, envelope, lease)],
                     };
                     var response = await Server.TxnAsync(request, token).ConfigureAwait(false);
@@ -136,7 +136,7 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
                 {
                     var request = new EtcdTxnRequest
                     {
-                        Compare = [EtcdRecordRequests.RevisionEquals(name, expected.Value)],
+                        Compare = [EtcdCompares.Unchanged(name, expected.Value)],
                         Success = [EtcdRecordRequests.Put(name, envelope, lease)],
                         Failure = [EtcdRecordRequests.Range(name)],
                     };
@@ -171,7 +171,7 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         var name = Keys.ForKey(key, EtcdKeys.Records);
         var request = new EtcdTxnRequest
         {
-            Compare = [EtcdRecordRequests.RevisionEquals(name, expected.Value)],
+            Compare = [EtcdCompares.Unchanged(name, expected.Value)],
             Success = [EtcdRecordRequests.Delete(name)],
             Failure = [EtcdRecordRequests.Range(name)],
         };
@@ -284,7 +284,7 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         var marker = Keys.ForSession(bound.Key.Keyspace, bound.Session.Value);
         var request = new EtcdTxnRequest
         {
-            Compare = [EtcdCompares.Present(marker), EtcdRecordRequests.Absent(bound.Name)],
+            Compare = [EtcdCompares.Present(marker), EtcdCompares.Absent(bound.Name)],
             Success = [EtcdRecordRequests.Put(bound.Name, bound.Envelope, lease)],
             Failure = [EtcdRecordRequests.Range(marker)],
         };
@@ -332,7 +332,7 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
             Compare =
             [
                 EtcdCompares.Present(marker),
-                EtcdRecordRequests.RevisionEquals(bound.Name, expected.Value),
+                EtcdCompares.Unchanged(bound.Name, expected.Value),
             ],
             Success = [EtcdRecordRequests.Put(bound.Name, bound.Envelope, lease)],
             Failure = [EtcdRecordRequests.Range(marker), EtcdRecordRequests.Range(bound.Name)],

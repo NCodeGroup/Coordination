@@ -259,9 +259,9 @@ internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases lease
         switch (condition.Kind)
         {
             case RecordConditionKind.Absent:
-                return EtcdRecordRequests.Absent(name);
+                return EtcdCompares.Absent(name);
             case RecordConditionKind.RevisionEquals when condition.Revision is { } revision:
-                return EtcdRecordRequests.RevisionEquals(name, revision.Value);
+                return EtcdCompares.Unchanged(name, revision.Value);
             case RecordConditionKind.ValueEquals:
                 var envelope = EtcdRecordEnvelope.Write(condition.Key, condition.Value);
                 return EtcdRecordRequests.ValueEquals(name, envelope);
