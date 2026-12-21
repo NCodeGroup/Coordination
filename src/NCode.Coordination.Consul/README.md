@@ -20,12 +20,12 @@ services.AddCoordination(coordination => coordination
 ```
 
 The provider builds and disposes an `HttpClient` that allows only TLS 1.2 and 1.3 and follows no redirect, or uses
-the host's, whose `Timeout` must be infinite or above 63.125 seconds, and never disposes it. The address uses
-`https` unless it is `localhost`, an address in 127.0.0.0/8 or `::1`, or the host's start fails as `unsupported`;
-`AllowUnencryptedConnections` allows plain http. The ACL `Token` goes only in the `X-Consul-Token` header.
-`Datacenter` names each request's datacenter, the agent's by default. `RequestTimeout`, 10 seconds by default,
-bounds each request; an answer over `MaxResponseBytes`, 16,777,216 bytes by default, and a transaction of more than
-64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
+the host's, whose `Timeout` must be infinite or longer than its longest request, 63.125 seconds with the default
+settings, and never disposes it. The address uses `https` unless it is `localhost`, an address in 127.0.0.0/8 or `::1`,
+or the host's start fails as `unsupported`; `AllowUnencryptedConnections` allows plain http. The ACL `Token` goes only
+in the `X-Consul-Token` header. `Datacenter` names each request's datacenter, the agent's by default. `RequestTimeout`,
+10 seconds by default, bounds each request; an answer over `MaxResponseBytes`, 16,777,216 bytes by default, and a
+transaction of more than 64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
 
 ## Profiles
 
