@@ -121,6 +121,24 @@ internal sealed class EtcdServer(
     }
 
     /// <summary>
+    /// Reads whether a key is absent, with a range that returns only the count of its keys.
+    /// </summary>
+    /// <param name="name">The etcd key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when etcd holds no key of the name.</returns>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<bool> IsAbsentAsync(byte[] name, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        var request = new EtcdRangeRequest { Key = name, CountOnly = true };
+        var response = await RangeAsync(request, cancellationToken).ConfigureAwait(false);
+
+        return response.Count == 0;
+    }
+
+    /// <summary>
     /// Writes a key.
     /// </summary>
     /// <param name="request">The request.</param>
@@ -174,6 +192,32 @@ internal sealed class EtcdServer(
         ArgumentNullException.ThrowIfNull(request);
 
         return SendAsync(EtcdOperations.Txn, request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a transaction that puts keys with a session's lease, and reads etcd's answer that the lease is gone as the
+    /// session's end.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The answer of etcd, or null when etcd answered that the session's lease is gone.</returns>
+    /// <exception cref="ArgumentNullException">The request is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<EtcdTxnResponse?> TxnBoundAsync(
+        EtcdTxnRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        try
+        {
+            return await TxnAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EtcdLeaseNotFoundException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

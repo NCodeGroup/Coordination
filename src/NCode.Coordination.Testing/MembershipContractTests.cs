@@ -364,9 +364,14 @@ public abstract class MembershipContractTests : ProviderContractTests
         var watch = Members.WatchAsync(group, null, TestCancellationToken);
         await using var stream = ContractStreams.Open(watch, TestCancellationToken);
         var first = await ContractStreams.NextAsync(stream, TestCancellationToken);
+        var after = await Members.ReadAsync(group, null, TestCancellationToken);
 
+        // A provider whose revision is its store's may count other keyspaces' writes between the reads and the watch's
+        // first view (ADR-1014 rule 1), so the first view's revision lies between the read before the watch and the
+        // read after its first view; where nothing else moves the revision, those two reads and the view share one.
         Assert.Equal(group, first.Group);
-        Assert.Equal(current.Revision, first.Revision);
+        Assert.True(first.Revision >= current.Revision);
+        Assert.True(first.Revision <= after.Revision);
         var listed = Assert.Single(first.Members);
         Assert.Equal("a", listed.NodeId);
     }

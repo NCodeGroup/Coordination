@@ -100,4 +100,33 @@ internal sealed class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJit
             ExhaustedMessage
         );
     }
+
+    /// <summary>
+    /// Runs an attempt that returns only whether it is done until it is done or the attempts are used up, waiting a
+    /// random time before each repeat.
+    /// </summary>
+    /// <param name="attempt">The attempt, which returns whether it is done.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>A task that completes once an attempt is done.</returns>
+    /// <exception cref="ArgumentNullException">The attempt is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// Every attempt met a change by another writer, so nothing was written, or an attempt failed.
+    /// </exception>
+    public async ValueTask RunAsync(
+        Func<CancellationToken, ValueTask<bool>> attempt,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(attempt);
+
+        await RunAsync(
+                async token =>
+                {
+                    var done = await attempt(token).ConfigureAwait(false);
+                    return (done, done);
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+    }
 }

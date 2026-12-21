@@ -742,6 +742,33 @@ public sealed class EtcdServerTests : IDisposable
 
     #endregion
 
+    #region IsAbsentAsync Tests
+
+    [Theory]
+    [InlineData("0", true)]
+    [InlineData("1", false)]
+    public async Task IsAbsentAsync_CountOfTheKey_IsAbsentOnlyWhenItIsZero(
+        string count,
+        bool expected
+    )
+    {
+        var server = CreateServer();
+        var answer = Respond(
+            HttpStatusCode.OK,
+            $$"""{"header":{"revision":"5"},"count":"{{count}}"}"""
+        );
+        Handler.Answers.Enqueue(answer);
+        var name = "k/"u8.ToArray();
+
+        var absent = await server.IsAbsentAsync(name, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, absent);
+        var body = Assert.Single(Handler.Bodies);
+        Assert.Contains("\"count_only\":true", body);
+    }
+
+    #endregion
+
     #region PutAsync Tests
 
     [Fact]
@@ -1120,6 +1147,54 @@ public sealed class EtcdServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
+    }
+
+    #endregion
+
+    #region TxnBoundAsync Tests
+
+    [Fact]
+    public async Task TxnBoundAsync_NullRequest_Throws()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.TxnBoundAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("request", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TxnBoundAsync_NotFoundWithAPutWithALease_ReturnsNull()
+    {
+        var server = CreateServer();
+        var notFound = Respond(
+            HttpStatusCode.NotFound,
+            """{"code":5,"message":"lease not found"}"""
+        );
+        Handler.Answers.Enqueue(notFound);
+        var put = new EtcdPutRequest { Key = "k/"u8.ToArray(), Lease = 7 };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestPut = put }] };
+
+        var response = await server.TxnBoundAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Null(response);
+    }
+
+    [Fact]
+    public async Task TxnBoundAsync_Succeeded_ReturnsTheAnswer()
+    {
+        var server = CreateServer();
+        var answer = Respond(HttpStatusCode.OK, """{"header":{"revision":"5"},"succeeded":true}""");
+        Handler.Answers.Enqueue(answer);
+        var put = new EtcdPutRequest { Key = "k/"u8.ToArray(), Lease = 7 };
+        var request = new EtcdTxnRequest { Success = [new EtcdRequestOp { RequestPut = put }] };
+
+        var response = await server.TxnBoundAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(response);
+        Assert.True(response.Succeeded);
     }
 
     #endregion

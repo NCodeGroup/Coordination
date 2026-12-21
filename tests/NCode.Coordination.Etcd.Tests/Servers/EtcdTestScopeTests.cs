@@ -5,6 +5,30 @@ namespace NCode.Coordination.Etcd.Tests.Servers;
 
 public sealed class EtcdTestScopeTests
 {
+    #region CreateConflicts Tests
+
+    [Fact]
+    public void CreateConflicts_Always_MakesOneAttempt()
+    {
+        var conflicts = EtcdTestScope.CreateConflicts();
+
+        Assert.Equal(1, conflicts.MaxAttempts);
+    }
+
+    #endregion
+
+    #region CreateKeys Tests
+
+    [Fact]
+    public void CreateKeys_Always_UsesTheKeyPrefix()
+    {
+        var keys = EtcdTestScope.CreateKeys();
+
+        Assert.Equal(EtcdTestScope.KeyPrefix, keys.Prefix);
+    }
+
+    #endregion
+
     #region Dispose Tests
 
     [Fact]
