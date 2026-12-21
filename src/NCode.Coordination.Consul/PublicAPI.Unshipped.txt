@@ -1,4 +1,8 @@
 #nullable enable
+const NCode.Coordination.ConsulCoordinationBuilderExtensions.ProviderName = "consul" -> string!
+NCode.Coordination.ConsulCoordinationBuilderExtensions
+NCode.Coordination.ConsulCoordinationBuilderExtensions.extension(NCode.Coordination.ICoordinationBuilder!)
+NCode.Coordination.ConsulCoordinationBuilderExtensions.extension(NCode.Coordination.ICoordinationBuilder!).AddConsulProvider(System.Action<NCode.Coordination.ConsulProviderOptions!>! configure) -> NCode.Coordination.ICoordinationBuilder!
 NCode.Coordination.ConsulProfile
 NCode.Coordination.ConsulProfile.<Clone>$() -> NCode.Coordination.ConsulProfile!
 NCode.Coordination.ConsulProfile.Consistency.get -> NCode.Coordination.Guarantee!
@@ -8,9 +12,32 @@ NCode.Coordination.ConsulProfile.Equals(NCode.Coordination.ConsulProfile? other)
 NCode.Coordination.ConsulProfile.MinimumServers.get -> int
 NCode.Coordination.ConsulProfile.Name.get -> string!
 NCode.Coordination.ConsulProfiles
+NCode.Coordination.ConsulProviderOptions
+NCode.Coordination.ConsulProviderOptions.Address.get -> System.Uri?
+NCode.Coordination.ConsulProviderOptions.Address.set -> void
+NCode.Coordination.ConsulProviderOptions.AllowUnencryptedConnections.get -> bool
+NCode.Coordination.ConsulProviderOptions.AllowUnencryptedConnections.set -> void
+NCode.Coordination.ConsulProviderOptions.ConsulProviderOptions() -> void
+NCode.Coordination.ConsulProviderOptions.Datacenter.get -> string?
+NCode.Coordination.ConsulProviderOptions.Datacenter.set -> void
+NCode.Coordination.ConsulProviderOptions.HttpClient.get -> System.Func<System.IServiceProvider!, System.Net.Http.HttpClient!>?
+NCode.Coordination.ConsulProviderOptions.HttpClient.set -> void
+NCode.Coordination.ConsulProviderOptions.KeyPrefix.get -> string!
+NCode.Coordination.ConsulProviderOptions.KeyPrefix.set -> void
+NCode.Coordination.ConsulProviderOptions.MaxResponseBytes.get -> int
+NCode.Coordination.ConsulProviderOptions.MaxResponseBytes.set -> void
+NCode.Coordination.ConsulProviderOptions.Profile.get -> NCode.Coordination.ConsulProfile!
+NCode.Coordination.ConsulProviderOptions.Profile.set -> void
+NCode.Coordination.ConsulProviderOptions.RequestTimeout.get -> System.TimeSpan
+NCode.Coordination.ConsulProviderOptions.RequestTimeout.set -> void
+NCode.Coordination.ConsulProviderOptions.SweepInterval.get -> System.TimeSpan
+NCode.Coordination.ConsulProviderOptions.SweepInterval.set -> void
+NCode.Coordination.ConsulProviderOptions.Token.get -> string?
+NCode.Coordination.ConsulProviderOptions.Token.set -> void
 override NCode.Coordination.ConsulProfile.Equals(object? obj) -> bool
 override NCode.Coordination.ConsulProfile.GetHashCode() -> int
 override NCode.Coordination.ConsulProfile.ToString() -> string!
+static NCode.Coordination.ConsulCoordinationBuilderExtensions.AddConsulProvider(this NCode.Coordination.ICoordinationBuilder! builder, System.Action<NCode.Coordination.ConsulProviderOptions!>! configure) -> NCode.Coordination.ICoordinationBuilder!
 static NCode.Coordination.ConsulProfile.operator !=(NCode.Coordination.ConsulProfile? left, NCode.Coordination.ConsulProfile? right) -> bool
 static NCode.Coordination.ConsulProfile.operator ==(NCode.Coordination.ConsulProfile? left, NCode.Coordination.ConsulProfile? right) -> bool
 static NCode.Coordination.ConsulProfiles.Cluster.get -> NCode.Coordination.ConsulProfile!
