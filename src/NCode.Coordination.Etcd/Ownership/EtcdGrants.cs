@@ -195,7 +195,8 @@ internal sealed class EtcdGrants(
     }
 
     /// <summary>
-    /// Reads whether a semaphore has a free slot: it holds no slot, or fewer than its holders' capacity.
+    /// Reads whether a semaphore has a free slot: it holds no slot, or fewer than its holders' capacity. One range
+    /// returns the count of the held slots and the first slot alone, whose value holds the capacity.
     /// </summary>
     /// <param name="resource">The semaphore.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
@@ -213,7 +214,12 @@ internal sealed class EtcdGrants(
 
         var start = Keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
         var end = EtcdKeys.RangeEnd(start);
-        var request = new EtcdRangeRequest { Key = start, RangeEnd = end };
+        var request = new EtcdRangeRequest
+        {
+            Key = start,
+            RangeEnd = end,
+            Limit = 1,
+        };
         var response = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.Kvs is not [var first, ..])
         {
@@ -222,7 +228,7 @@ internal sealed class EtcdGrants(
 
         var state = EtcdStates.Read(first.Value);
         var (_, capacity) = EtcdStates.ReadSlot(state);
-        return response.Kvs.Length < capacity;
+        return response.Count < capacity;
     }
 
     /// <summary>

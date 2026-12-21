@@ -248,6 +248,25 @@ public sealed class EtcdGrantsTests : IDisposable
         Assert.Equal("resource", exception.ParamName);
     }
 
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("2", false)]
+    public async Task HasFreeSlotAsync_CountOfTheHeldSlots_IsFreeOnlyBelowTheCapacity(
+        string count,
+        bool expected
+    )
+    {
+        var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":2}"""u8);
+        var grants = CreateGrants(
+            $$"""{"header":{"revision":"9"},"kvs":[{"key":"YQ==","value":"{{slot}}","create_revision":"7","mod_revision":"7","version":"1","lease":"0"}],"more":true,"count":"{{count}}"}"""
+        );
+        var resource = Keyspace.CreateKey("resource");
+
+        var free = await grants.HasFreeSlotAsync(resource, TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, free);
+    }
+
     #endregion
 
     #region ReadAsync Tests
