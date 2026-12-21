@@ -18,7 +18,14 @@ public sealed class EtcdMembershipServiceTests : IDisposable
 
     private EtcdMembershipService CreateService()
     {
-        var server = EtcdScriptedServers.Create(Scope);
+        var handler = new EtcdScriptedHandler();
+
+        return CreateService(handler);
+    }
+
+    private EtcdMembershipService CreateService(EtcdScriptedHandler handler)
+    {
+        var server = EtcdScriptedServers.Create(Scope, handler);
         var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
         var polling = EtcdTestScope.CreatePolling();
@@ -117,7 +124,8 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     [Fact]
     public async Task JoinAsync_SessionTheProviderNeverIssued_ReturnsSessionEndedWithoutARequest()
     {
-        var service = CreateService();
+        var handler = new EtcdScriptedHandler();
+        var service = CreateService(handler);
         var group = Keyspace.CreateKey("group");
         var member = new Member(Unissued, "a", "10.0.0.4:5000");
 
@@ -129,6 +137,7 @@ public sealed class EtcdMembershipServiceTests : IDisposable
         );
 
         Assert.Equal(MembershipJoinStatus.SessionEnded, status);
+        Assert.Empty(handler.Uris);
     }
 
     #endregion
@@ -165,10 +174,13 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     [Fact]
     public async Task LeaveAsync_SessionTheProviderNeverIssued_SendsNothing()
     {
-        var service = CreateService();
+        var handler = new EtcdScriptedHandler();
+        var service = CreateService(handler);
         var group = Keyspace.CreateKey("group");
 
         await service.LeaveAsync(group, Unissued, null, TestContext.Current.CancellationToken);
+
+        Assert.Empty(handler.Uris);
     }
 
     #endregion
