@@ -201,6 +201,21 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         Assert.Equal([EventIds.WatchResponseTooLong], Logger.EventIds);
     }
 
+    [Theory]
+    [InlineData("{\"type\":\"PUT\"}")]
+    [InlineData("{\"kv\":{\"mod_revision\":\"5\"}}")]
+    public async Task NextAsync_AChangeWithoutItsKey_LogsItAndReturnsCompacted(string change)
+    {
+        var response = $$$"""{"result":{"header":{"revision":"5"},"events":[{{{change}}}]}}""";
+        Handler.AnswerLines(Created, response);
+        await using var cursor = CreateCursor(TimeProvider.System);
+
+        var batch = await cursor.NextAsync(TestContext.Current.CancellationToken);
+
+        Assert.Single(Handler.Uris);
+        Assert.Same(EtcdWatchBatch.Compacted, batch);
+    }
+
     [Fact]
     public async Task NextAsync_ACancelThenACreation_ReadsTheChanges()
     {
