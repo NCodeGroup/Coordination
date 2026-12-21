@@ -17,6 +17,18 @@ public sealed class EtcdTestScopeTests
 
     #endregion
 
+    #region CreateKeys Tests
+
+    [Fact]
+    public void CreateKeys_Always_UsesTheKeyPrefix()
+    {
+        var keys = EtcdTestScope.CreateKeys();
+
+        Assert.Equal(EtcdTestScope.KeyPrefix, keys.Prefix);
+    }
+
+    #endregion
+
     #region Dispose Tests
 
     [Fact]

@@ -5,6 +5,8 @@ using System.Runtime.ExceptionServices;
 using System.Text;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
+using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Server;
 
 namespace NCode.Coordination.Etcd.Tests.Servers;
@@ -40,6 +42,18 @@ internal sealed class EtcdTestScope : IDisposable
     }
 
     /// <summary>
+    /// Creates the key encoding of a service under test, under <see cref="KeyPrefix"/>.
+    /// </summary>
+    /// <returns>The key encoding.</returns>
+    public static EtcdKeys CreateKeys() => new(KeyPrefix);
+
+    /// <summary>
+    /// Creates the reads that a wait or a watch of a service under test repeats, on the system clock.
+    /// </summary>
+    /// <returns>The reads.</returns>
+    public static EtcdPolling CreatePolling() => new(TimeProvider.System);
+
+    /// <summary>
     /// Gets the disposables that the scope disposes, in the order it took them.
     /// </summary>
     private List<IDisposable> Owned { get; } = [];
@@ -71,6 +85,21 @@ internal sealed class EtcdTestScope : IDisposable
         Owned.Add(disposable);
 
         return disposable;
+    }
+
+    /// <summary>
+    /// Creates the grants' keys of a service under test, over a seam whose script holds no answer, which the scope
+    /// disposes.
+    /// </summary>
+    /// <returns>The grants' keys.</returns>
+    public EtcdGrants CreateGrants()
+    {
+        var server = EtcdScriptedServers.Create(this);
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var keys = CreateKeys();
+        var conflicts = CreateConflicts();
+
+        return new EtcdGrants(server, leases, keys, conflicts);
     }
 
     /// <summary>
