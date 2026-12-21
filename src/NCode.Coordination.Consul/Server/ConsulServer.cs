@@ -55,6 +55,16 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     public const int FirstReadBytes = 16_384;
 
     /// <summary>
+    /// The path of the key-value store, which a key's path follows.
+    /// </summary>
+    private const string KvPath = "v1/kv/";
+
+    /// <summary>
+    /// The media type of a body of JSON.
+    /// </summary>
+    private const string JsonMediaType = "application/json";
+
+    /// <summary>
     /// Gets the settings.
     /// </summary>
     public ConsulSettings Settings { get; } = settings;
@@ -109,27 +119,10 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
             );
         }
 
-        var builder = new StringBuilder("v1/kv/");
-        builder.Append(path);
-        var hasQuery = false;
-        if (read.Recurse)
-        {
-            AddPart(builder, "recurse", ref hasQuery);
-        }
-
-        if (read.Consistent)
-        {
-            AddPart(builder, "consistent", ref hasQuery);
-        }
-
-        if (read.WaitIndex is { } waitIndex)
-        {
-            AddWait(builder, waitIndex, ref hasQuery);
-        }
-
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var recurse = read.Recurse ? "recurse" : null;
+        var consistent = read.Consistent ? "consistent" : null;
+        var (index, wait) = WaitParts(read.WaitIndex);
+        var requestPath = BuildPath(KvPath, path, recurse, consistent, index, wait);
         var request = new ConsulRequest(HttpMethod.Get, requestPath, write: false)
         {
             Blocking = read.WaitIndex is not null,
@@ -168,14 +161,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     {
         ArgumentNullException.ThrowIfNull(prefix);
 
-        var builder = new StringBuilder("v1/kv/");
-        builder.Append(prefix);
-        var hasQuery = false;
-        AddPart(builder, "keys", ref hasQuery);
-        AddPart(builder, "separator=/", ref hasQuery);
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath(KvPath, prefix, "keys", "separator=/");
         var request = new ConsulRequest(HttpMethod.Get, requestPath, write: false);
         var info = ConsulJsonContext.Default.StringArray;
         var (status, keys, _) = await SendAsync(
@@ -212,12 +198,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        var builder = new StringBuilder("v1/kv/");
-        builder.Append(path);
-        var hasQuery = false;
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath(KvPath, path);
         var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true)
         {
             Body = value,
@@ -248,12 +229,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        var builder = new StringBuilder("v1/kv/");
-        builder.Append(path);
-        var hasQuery = false;
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath(KvPath, path);
         var request = new ConsulRequest(HttpMethod.Delete, requestPath, write: true);
         var info = ConsulJsonContext.Default.Boolean;
         var (_, deleted, _) = await SendAsync(
@@ -276,11 +252,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     /// <exception cref="CoordinationException">The request failed.</exception>
     public async ValueTask<string> LeaderAsync(CancellationToken cancellationToken)
     {
-        var builder = new StringBuilder("v1/status/leader");
-        var hasQuery = false;
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath("v1/status/leader", null);
         var request = new ConsulRequest(HttpMethod.Get, requestPath, write: false);
         var info = ConsulJsonContext.Default.String;
         var (_, leader, _) = await SendAsync(
@@ -303,11 +275,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     /// <exception cref="CoordinationException">The request failed.</exception>
     public async ValueTask<ImmutableArray<string>> PeersAsync(CancellationToken cancellationToken)
     {
-        var builder = new StringBuilder("v1/status/peers");
-        var hasQuery = false;
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath("v1/status/peers", null);
         var request = new ConsulRequest(HttpMethod.Get, requestPath, write: false);
         var info = ConsulJsonContext.Default.StringArray;
         var (_, peers, _) = await SendAsync(
@@ -395,25 +363,17 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
             }
         }
 
-        var builder = new StringBuilder("v1/txn");
-        var hasQuery = false;
-        if (readOnly)
-        {
-            AddPart(builder, "consistent", ref hasQuery);
-        }
-
-        AddDatacenter(builder, ref hasQuery);
-
+        var consistent = readOnly ? "consistent" : null;
         var write = !readOnly;
         // The body holds no secret, as an answer doesn't, so it is written into an array from the shared pool, which
         // stays rented until the request is sent.
         using var body = new ConsulPooledBuffer();
         WriteJson(body, wire, ConsulJsonContext.Default.ConsulTxnOperationArray);
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath("v1/txn", null, consistent);
         var request = new ConsulRequest(HttpMethod.Put, requestPath, write)
         {
             Body = body.WrittenMemory,
-            ContentType = "application/json",
+            ContentType = JsonMediaType,
         };
         var info = ConsulJsonContext.Default.ConsulTxnResponse;
         var (status, answer, _) = await SendAsync(
@@ -468,17 +428,13 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     {
         ArgumentNullException.ThrowIfNull(create);
 
-        var builder = new StringBuilder("v1/session/create");
-        var hasQuery = false;
-        AddDatacenter(builder, ref hasQuery);
-
         using var body = new ConsulPooledBuffer();
         WriteJson(body, create, ConsulJsonContext.Default.ConsulSessionCreateRequest);
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath("v1/session/create", null);
         var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true)
         {
             Body = body.WrittenMemory,
-            ContentType = "application/json",
+            ContentType = JsonMediaType,
         };
         var info = ConsulJsonContext.Default.ConsulSessionCreateResponse;
         var (_, response, _) = await SendAsync(
@@ -515,12 +471,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     {
         EnsureSessionId(id);
 
-        var builder = new StringBuilder("v1/session/renew/");
-        builder.Append(id);
-        var hasQuery = false;
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath("v1/session/renew/", id);
         var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true);
         var info = ConsulJsonContext.Default.ConsulSessionArray;
         var (status, sessions, _) = await SendAsync(
@@ -553,12 +504,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     {
         EnsureSessionId(id);
 
-        var builder = new StringBuilder("v1/session/destroy/");
-        builder.Append(id);
-        var hasQuery = false;
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var requestPath = BuildPath("v1/session/destroy/", id);
         var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true);
         var info = ConsulJsonContext.Default.Boolean;
         var (_, destroyed, _) = await SendAsync(
@@ -591,17 +537,8 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     {
         EnsureSessionId(id);
 
-        var builder = new StringBuilder("v1/session/info/");
-        builder.Append(id);
-        var hasQuery = false;
-        if (waitIndex is { } index)
-        {
-            AddWait(builder, index, ref hasQuery);
-        }
-
-        AddDatacenter(builder, ref hasQuery);
-
-        var requestPath = builder.ToString();
+        var (index, wait) = WaitParts(waitIndex);
+        var requestPath = BuildPath("v1/session/info/", id, index, wait);
         var request = new ConsulRequest(HttpMethod.Get, requestPath, write: false)
         {
             Blocking = waitIndex is not null,
@@ -674,20 +611,48 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     }
 
     /// <summary>
-    /// Adds the parts that make a read block, which are the index to wait after and how long to wait.
+    /// Builds the path of a request: the API's path and what follows it, such as a key's path, then each query part
+    /// that is not null, in order, and last the datacenter when the settings name one, so that no request leaves it
+    /// out.
     /// </summary>
-    /// <param name="builder">The builder that holds the path.</param>
-    /// <param name="waitIndex">The index after which Consul answers, raised to 1 when it is lower.</param>
-    /// <param name="hasQuery">True when the builder already holds a query, which this call sets.</param>
-    private void AddWait(StringBuilder builder, ulong waitIndex, ref bool hasQuery)
+    /// <param name="api">The API's path, such as <c>v1/kv/</c>.</param>
+    /// <param name="tail">What follows the API's path, such as a key's path or a session's ID, or null.</param>
+    /// <param name="parts">The query parts, each null when the request leaves it out.</param>
+    /// <returns>The path, with its query.</returns>
+    private string BuildPath(string api, string? tail, params ReadOnlySpan<string?> parts)
     {
-        var index = Math.Max(waitIndex, 1UL);
-        var indexText = index.ToString(CultureInfo.InvariantCulture);
-        AddPart(builder, "index=" + indexText, ref hasQuery);
+        var builder = new StringBuilder(api);
+        builder.Append(tail);
+        var hasQuery = false;
+        foreach (var part in parts)
+        {
+            if (part is not null)
+            {
+                AddPart(builder, part, ref hasQuery);
+            }
+        }
 
+        AddDatacenter(builder, ref hasQuery);
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Returns the query parts that make a read block, which are the index to wait after and how long to wait.
+    /// </summary>
+    /// <param name="waitIndex">The index after which Consul answers, raised to 1 when it is lower, or null.</param>
+    /// <returns>The two parts, both null when the read does not block.</returns>
+    private (string? Index, string? Wait) WaitParts(ulong? waitIndex)
+    {
+        if (waitIndex is not { } value)
+        {
+            return (null, null);
+        }
+
+        var index = Math.Max(value, 1UL);
+        var indexText = index.ToString(CultureInfo.InvariantCulture);
         var milliseconds = (long)Settings.BlockingWait.TotalMilliseconds;
         var waitText = milliseconds.ToString(CultureInfo.InvariantCulture);
-        AddPart(builder, "wait=" + waitText + "ms", ref hasQuery);
+        return ("index=" + indexText, "wait=" + waitText + "ms");
     }
 
     /// <summary>
