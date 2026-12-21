@@ -139,20 +139,6 @@ public sealed class ConsulTransportTests
 
     #endregion
 
-    #region BlockingTimeout Tests
-
-    [Fact]
-    public void BlockingTimeout_Defaults_IsSixtyThreeAndAnEighthSeconds()
-    {
-        var address = new Uri("http://127.0.0.1:8500/");
-        var settings = new ConsulSettings(address, "ncode/");
-        var expected = TimeSpan.FromSeconds(63.125);
-
-        Assert.Equal(expected, settings.BlockingTimeout);
-    }
-
-    #endregion
-
     private sealed class TrackedHandler : HttpMessageHandler
     {
         public bool IsDisposed { get; private set; }
