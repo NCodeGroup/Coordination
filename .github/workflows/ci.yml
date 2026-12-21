@@ -55,11 +55,12 @@ jobs:
       # The Definition of Done builds, tests and, for a library, packs, as build/dod.ps1 says.
       - name: Definition of Done
         if: hashFiles('**/*.csproj', '**/*.sln', '**/*.slnx') != ''
-        # The RESP, PostgreSQL and etcd providers' tests start their servers in Docker, which the runner has.
+        # The RESP, PostgreSQL, etcd and Consul providers' tests start their servers in Docker, which the runner has.
         env:
           NCODE_COORDINATION_RESP_SERVERS: docker
           NCODE_COORDINATION_POSTGRESQL_SERVERS: docker
           NCODE_COORDINATION_ETCD_SERVERS: docker
+          NCODE_COORDINATION_CONSUL_SERVERS: docker
         run: ./build/dod.ps1
       # A TRX file per test project, kept after a failure too, to see which test failed.
       - name: Upload test results
