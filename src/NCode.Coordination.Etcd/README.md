@@ -108,12 +108,11 @@ An operation that reads, then writes, tries again when another writer changed wh
 200 ms; then it fails as `unavailable`, with nothing written.
 
 Until the watches story under [#35](https://github.com/NCodeGroup/Coordination/issues/35) lands, a wait for a session's
-end or a release, and a membership or election watch, reads etcd every 100 ms, so a watch may skip a change that a
-later one undid between two reads. A time to live is an etcd lease of whole
-seconds, at least 2, which etcd ends; writes whose times to live end close together share one, so a record may outlive
-its time to live by an eighth of it, at most a minute. A transaction's values count toward `MaxRequestBytes`: raise it
-and etcd's `--max-request-bytes` together for transactions of many large values. Turn on etcd's auto-compaction: an
-uncompacted history fills etcd's space quota.
+end or a release, and a membership or election watch, reads etcd every 100 ms, so a watch may skip a change that a later
+one undid between two reads. A time to live is an etcd lease of whole seconds, at least 2, which etcd ends; writes whose
+times to live end close together share one, so a record may outlive its time to live by an eighth of it, at most a
+minute. A transaction's values count toward `MaxRequestBytes`: raise it and etcd's `--max-request-bytes` together for
+transactions of many large values. Turn on etcd's auto-compaction: an uncompacted history fills etcd's space quota.
 
 ## Logging
 
