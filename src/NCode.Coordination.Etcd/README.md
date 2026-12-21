@@ -40,8 +40,8 @@ password and the answer that carries the token are zeroed once used.
 
 ## Profiles
 
-`Profile` is `EtcdProfiles.Cluster` by default. The provider's declaration names the profile; each primitive, once its
-story builds it, declares the profile's consistency and `durability.durable`.
+`Profile` is `EtcdProfiles.Cluster` by default. The provider's declaration names the profile, whose consistency each
+primitive but notifications declares.
 
 - **Cluster** (`etcd-cluster`): `consistency.linearizable-across-failover`, for three or more voting members.
 - **SingleMember** (`etcd-single-member`): `consistency.linearizable-until-failover`, for one member.
@@ -71,11 +71,10 @@ primitive's key and `_`. A session's marker is the tag `_a` and its lease's ID a
 
 ## Primitives
 
-The provider serves records, transactions, occurrences, counters, sequences, sets, sessions, membership, leases,
-semaphores, elections and claims; record watches and notifications arrive with their story under
-[#35](https://github.com/NCodeGroup/Coordination/issues/35), and until then the provider declares them unsupported.
-Each served primitive declares the profile's consistency and `durability.durable`, each but sequences
-`expiry.server-clock`, and counters and transactions `atomicity.across-partitions`.
+The provider serves every primitive. Record watches declare the profile's consistency and
+`delivery.at-most-once-with-gap-detection`, and notifications that delivery alone; every other primitive declares the
+profile's consistency and `durability.durable`, each but sequences `expiry.server-clock`, and counters and transactions
+`atomicity.across-partitions`.
 
 - **Records**: create if absent, read, compare-and-swap and compare-and-delete on the revision, take, and listing
   under a prefix in pages, each one request. A record's revision is its key's modification revision, from etcd's
@@ -83,6 +82,10 @@ Each served primitive declares the profile's consistency and `durability.durable
   page asks etcd for no more records than `MaxResponseBytes` holds at the largest size a record takes, 107,076 bytes
   with its key, 156 at the default, so a page may hold fewer records than its limit and still carry a continuation
   token.
+- **Record watches**: a watch of the record's key, or of the keys under the prefix that a listing reads, from the
+  revision after the one the subscriber names, which replays every change etcd's history still holds; without a
+  revision, or once etcd compacted the one to resume from, the watch resyncs at a read's revision. A deletion arrives
+  at its revision, an expiry or a session's end included.
 - **Transactions**: 0 to 64 conditions and two branches of up to 64 writes, as one etcd transaction, so a
   transaction also declares `atomicity.across-partitions`.
 - **Occurrences**: one transaction that creates the key only when it is absent.
@@ -96,27 +99,36 @@ Each served primitive declares the profile's consistency and `durability.durable
   keep-alive renews the lease and close revokes it, and when the lease ends etcd deletes every key bound to the
   session. A record, a member or a grant bound to a session is written only while its marker is present.
 - **Membership**: each member is a key under the group's key, for its node id, attached to its session's lease; a
-  session that joins again replaces its entry, and a view is one range of the group.
+  session that joins again replaces its entry, and a view is one range of the group. A watch yields the view first,
+  then a view at each change of the group's members.
 - **Leases, semaphores and elections**: a grant creates its key, or a semaphore slot's key, whose creation revision is
   the grant's fencing token, with an owner token that renewing and releasing it need. A grant bound to a session lives
   as its session does; one with a time to live takes a lease of that time.
 - **Claims**: one transaction that creates the window's key only when it is absent, with a lease of the claim's time
   to live.
+- **Notifications**: a topic is a key that holds the last message's payload, of at most 4,096 bytes, and the key's
+  version numbers the messages; a publish is one put. A subscription starts with a resync, then delivers each message
+  in order, and resyncs before a message that skips a number and once etcd compacted the revision it would resume
+  from.
 
 An operation that reads, then writes, tries again when another writer changed what it read, up to
 `MaxConflictAttempts` times, 8 by default, each after a random delay of up to 10 ms, doubled after each try, at most
 200 ms; then it fails as `unavailable`, with nothing written.
 
-Until the watches story under [#35](https://github.com/NCodeGroup/Coordination/issues/35) lands, a wait for a session's
-end or a release, and a membership or election watch, reads etcd every 100 ms, so a watch may skip a change that a later
-one undid between two reads. A time to live is an etcd lease of whole seconds, at least 2, which etcd ends; writes whose
+A wait for a session's end or a release reads etcd every 100 ms. Each subscription and each record, membership or
+election watch is one stream of etcd's watch, which opens again on the next endpoint from the revision after the last
+change it delivered when it breaks, and so misses nothing etcd's history still holds; every `WatchCheckInterval`, 30
+seconds by default, it reads from its member whether the stream missed a change, and moves the stream to the next
+endpoint when that read fails or the stream missed one. A time to live is an etcd lease of whole seconds, at least 2, which etcd ends; writes whose
 times to live end close together share one, so a record may outlive its time to live by an eighth of it, at most a
 minute. A transaction's values count toward `MaxRequestBytes`: raise it and etcd's `--max-request-bytes` together for
-transactions of many large values. Turn on etcd's auto-compaction: an uncompacted history fills etcd's space quota.
+transactions of many large values. Turn on etcd's auto-compaction: an uncompacted history fills etcd's space quota, and a
+watch further behind than the history etcd keeps resyncs.
 
 ## Logging
 
-Event ids 5000 to 5999 are reserved for the provider, for the failures that the primitives' background work catches
-once their stories build it, as
+The provider logs, at `Warning`, each failure that its watches go on from, with an event id from its band of 5000 to
+5999, as
 [ADR-1035](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
-says. The provider runs no background work yet, so it logs nothing.
+says: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, and 5003 when a
+stream falls behind its check. No entry carries a key, a topic or an endpoint.
