@@ -195,6 +195,32 @@ internal sealed class EtcdServer(
     }
 
     /// <summary>
+    /// Runs a transaction that puts keys with a session's lease, and reads etcd's answer that the lease is gone as the
+    /// session's end.
+    /// </summary>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The answer of etcd, or null when etcd answered that the session's lease is gone.</returns>
+    /// <exception cref="ArgumentNullException">The request is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<EtcdTxnResponse?> TxnBoundAsync(
+        EtcdTxnRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        try
+        {
+            return await TxnAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EtcdLeaseNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Runs a transaction that only reads: its branches hold ranges and no write.
     /// </summary>
     /// <param name="request">The request.</param>
