@@ -56,6 +56,14 @@ public sealed class ConsulServerTests : IDisposable
     private static Func<CancellationToken, Task<HttpResponseMessage>> Fault(Exception exception) =>
         _ => Task.FromException<HttpResponseMessage>(exception);
 
+    private static byte[] CreateEntryBody(int length)
+    {
+        // An answer of exactly length bytes: one entry whose key fills what the JSON around it leaves.
+        var key = new string('a', length - 12);
+        var json = "[{\"Key\":\"" + key + "\"}]";
+        return Encoding.UTF8.GetBytes(json);
+    }
+
     private ConsulServer CreateServer(ConsulSettings? settings = null)
     {
         var client = new HttpClient(Handler) { Timeout = Timeout.InfiniteTimeSpan };
@@ -193,10 +201,11 @@ public sealed class ConsulServerTests : IDisposable
         var server = CreateServer();
         var read = new ConsulRead { Consistent = true, WaitIndex = 3 };
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             server.ReadAsync("a/", read, TestContext.Current.CancellationToken).AsTask()
         );
 
+        Assert.Equal("read", exception.ParamName);
         Assert.Empty(Handler.Uris);
     }
 
@@ -303,6 +312,48 @@ public sealed class ConsulServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadAsync_BodyOfMaxResponseBytes_IsReadWhole(bool declared)
+    {
+        var settings = new ConsulSettings(Address, "p/") { MaxResponseBytes = 1_024 };
+        var server = CreateServer(settings);
+        var body = CreateEntryBody(1_024);
+        long? declaredLength = declared ? body.Length : null;
+        var content = new StubContent(body, declaredLength);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+
+        var result = await server.ReadAsync("a/", default, TestContext.Current.CancellationToken);
+
+        var entry = Assert.Single(result.Entries);
+        Assert.NotNull(entry.Key);
+        Assert.Equal(1_012, entry.Key.Length);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadAsync_BodyOneByteOverMaxResponseBytes_IsKnownLimitExceeded(bool declared)
+    {
+        var settings = new ConsulSettings(Address, "p/") { MaxResponseBytes = 1_024 };
+        var server = CreateServer(settings);
+        var body = CreateEntryBody(1_025);
+        long? declaredLength = declared ? body.Length : null;
+        var content = new StubContent(body, declaredLength);
+        var answer = RespondWith(content);
+        Handler.Answers.Enqueue(answer);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.ReadAsync("a/", default, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains("longer than the 1024 bytes", exception.Message);
     }
 
     [Fact]
@@ -813,10 +864,11 @@ public sealed class ConsulServerTests : IDisposable
         var server = CreateServer();
         List<ConsulTxnKv> operations = [];
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             server.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
         );
 
+        Assert.Equal("operations", exception.ParamName);
         Assert.Empty(Handler.Uris);
     }
 
@@ -1084,10 +1136,11 @@ public sealed class ConsulServerTests : IDisposable
     {
         var server = CreateServer();
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             server.RenewSessionAsync("../x", TestContext.Current.CancellationToken).AsTask()
         );
 
+        Assert.Equal("id", exception.ParamName);
         Assert.Empty(Handler.Uris);
     }
 
@@ -1120,10 +1173,11 @@ public sealed class ConsulServerTests : IDisposable
     {
         var server = CreateServer();
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             server.DestroySessionAsync("../x", TestContext.Current.CancellationToken).AsTask()
         );
 
+        Assert.Equal("id", exception.ParamName);
         Assert.Empty(Handler.Uris);
     }
 
@@ -1174,10 +1228,11 @@ public sealed class ConsulServerTests : IDisposable
     {
         var server = CreateServer();
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
             server.ReadSessionAsync("../x", null, TestContext.Current.CancellationToken).AsTask()
         );
 
+        Assert.Equal("id", exception.ParamName);
         Assert.Empty(Handler.Uris);
     }
 
