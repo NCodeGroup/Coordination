@@ -132,6 +132,7 @@ The provider logs, at `Warning`, each failure that its watches go on from, with 
 5999, as
 [ADR-1035](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
 says: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, 5003 when a
-stream falls behind its check, and 5004 when a stream carries a response longer than `MaxResponseBytes`. Each entry
-but 5003 carries the failure as its exception, whose message can name the endpoint that failed; no entry names a key
+stream falls behind its check, 5004 when a stream carries a response longer than `MaxResponseBytes`, and 5005 when a
+stream carries a change without its key, which makes the watch read its keys again and resync. Each entry but 5003
+and 5005 carries the failure as its exception, whose message can name the endpoint that failed; no entry names a key
 or a topic, since they can name a tenant.

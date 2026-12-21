@@ -96,8 +96,8 @@ revision to resume from was compacted.**
    (ADR-1014 rule 4), as
    [ADR-1037](1037-a-resp-subscription-resyncs-on-a-restored-connection-only-in-doubt-and-otherwise-checks-its-channel.md)
    reads it for the RESP provider. A resume from a compacted revision resyncs as rule 4 says, and so does a stream
-   that carries a response longer than `MaxResponseBytes`, which a long replay may give: the watch closes it and
-   reads its keys again.
+   that carries a response longer than `MaxResponseBytes`, which a long replay may give, or a change without its key,
+   which etcd never sends: the watch closes it and reads its keys again.
 6. **Membership watches.** A group's watch emits its current view first, from one range, then a view after each watch
    response whose events change its members, at that response's last revision
    ([ADR-1013](1013-ownership-is-granted-with-a-fencing-token-and-an-owner-token-and-bound-to-a-session-or-a-time-to-live.md)
@@ -115,9 +115,9 @@ revision to resume from was compacted.**
 11. **Compaction.** The provider never compacts. The readme asks operators to turn on etcd's auto-compaction, which is
     off by default, since an uncompacted history fills the space quota, whose alarm leaves etcd taking only reads and
     deletes; a subscriber further behind than the retention resyncs.
-12. **Logging.** A stream that fails or can't be opened, a check that fails, a stream that falls behind its check and
-    a response longer than the limit are logged at `Warning` as 5001 `WatchStreamFailed`, 5002 `WatchCheckFailed`,
-    5003 `WatchStreamStalled` and 5004 `WatchResponseTooLong`
+12. **Logging.** A stream that fails or can't be opened, a check that fails, a stream that falls behind its check, a
+    response longer than the limit and a change without its key are logged at `Warning` as 5001 `WatchStreamFailed`,
+    5002 `WatchCheckFailed`, 5003 `WatchStreamStalled`, 5004 `WatchResponseTooLong` and 5005 `WatchEventUnreadable`
     ([ADR-1035](1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)).
 
 ## Options considered
