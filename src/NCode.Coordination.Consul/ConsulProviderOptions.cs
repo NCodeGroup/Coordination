@@ -40,8 +40,9 @@ public sealed class ConsulProviderOptions
 
     /// <summary>
     /// Gets or sets a factory for the host's own <see cref="System.Net.Http.HttpClient"/>. When set, the provider
-    /// sends its requests with that client, which must have an infinite <c>Timeout</c> and which the provider never
-    /// disposes. When null, the provider creates a client of its own and disposes it.
+    /// sends its requests with that client, which must have an infinite <c>Timeout</c> or one longer than its longest
+    /// request, and which the provider never disposes. When null, the provider creates a client of its own and
+    /// disposes it.
     /// </summary>
     public Func<IServiceProvider, HttpClient>? HttpClient { get; set; }
 

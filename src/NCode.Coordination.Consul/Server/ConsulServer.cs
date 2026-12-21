@@ -353,8 +353,8 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     /// <param name="operations">The operations, in the order Consul makes them.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
-    /// Whether Consul committed the transaction, with the entries of the operations when it did, and the failures of the
-    /// operations when it rolled the transaction back.
+    /// Whether Consul committed the transaction, with the entries of the operations when it did, and the failures of
+    /// the operations when it rolled the transaction back.
     /// </returns>
     /// <exception cref="ArgumentNullException">The operations are null.</exception>
     /// <exception cref="ArgumentException">The transaction holds no operation.</exception>
