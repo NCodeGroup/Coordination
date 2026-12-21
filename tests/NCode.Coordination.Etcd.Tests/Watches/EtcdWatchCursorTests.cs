@@ -5,13 +5,15 @@ using System.Collections.Concurrent;
 using System.Net;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Logging;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
+using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Watches.Tests;
 
-public sealed class EtcdWatchCursorTests : IDisposable
+public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 {
     private const string Created =
         "{\"result\":{\"header\":{\"revision\":\"4\"},\"created\":true}}";
@@ -35,7 +37,13 @@ public sealed class EtcdWatchCursorTests : IDisposable
 
     private EtcdTestScope Scope { get; } = new();
 
-    public void Dispose() => Scope.Dispose();
+    private EtcdServiceSetup<EtcdServer> Setup { get; } = new(servers, (server, _, _) => server);
+
+    public void Dispose()
+    {
+        Scope.Dispose();
+        Setup.Dispose();
+    }
 
     private EtcdServer CreateServer(int maxResponseBytes = EtcdSettings.DefaultMaxResponseBytes)
     {
@@ -322,6 +330,36 @@ public sealed class EtcdWatchCursorTests : IDisposable
 
         Assert.False(next.IsCompleted);
         Assert.Equal(3, Handler.Uris.Count);
+        Assert.Empty(Logger.EventIds);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task NextAsync_AQuietRangeWhileOtherKeysChange_LeavesTheStreamOpen(string release)
+    {
+        var (server, _) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = new EtcdSteppedTime();
+        var prefix = EtcdTestScope.NewKey("cursor");
+        byte[] inside = [.. prefix, (byte)'a'];
+        var end = EtcdKeys.RangeEnd(prefix);
+        var outside = EtcdTestScope.NewKey("cursor");
+        var putInside = new EtcdPutRequest { Key = inside, Value = [1] };
+        var putOutside = new EtcdPutRequest { Key = outside, Value = [2] };
+        var written = await server.PutAsync(putInside, cancellationToken);
+        await server.PutAsync(putOutside, cancellationToken);
+        var revision = written.Header?.Revision ?? 0;
+        var range = new EtcdWatchRange(prefix, end);
+        var interval = server.Settings.WatchCheckInterval;
+        await using var cursor = new EtcdWatchCursor(server, time, Logger, range, revision + 1);
+
+        var next = cursor.NextAsync(cancellationToken).AsTask();
+        await time.StepAsync(interval, cancellationToken);
+        await time.StepAsync(interval, cancellationToken);
+        await time.StepAsync(TimeSpan.Zero, cancellationToken);
+
+        Assert.False(next.IsCompleted);
         Assert.Empty(Logger.EventIds);
     }
 
