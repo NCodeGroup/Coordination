@@ -7,6 +7,7 @@ using NCode.Coordination.Etcd.Counters;
 using NCode.Coordination.Etcd.Elections;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Membership;
 using NCode.Coordination.Etcd.Occurrences;
 using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Records;
@@ -255,6 +256,16 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
+        if (primitive == Primitives.Membership)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -284,6 +295,12 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
             [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Polling),
             [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Polling),
+            [typeof(IMembershipService)] = new EtcdMembershipService(
+                Server,
+                Keys,
+                Conflicts,
+                Polling
+            ),
         };
 
         return services.ToFrozenDictionary();
