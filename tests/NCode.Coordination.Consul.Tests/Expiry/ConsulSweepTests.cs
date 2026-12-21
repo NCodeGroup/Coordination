@@ -75,7 +75,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             Value = [1],
             Flags = deadline,
         };
-        var operations = new List<ConsulTxnKv> { key };
+        List<ConsulTxnKv> operations = [key];
         setup.Index.AddEntries(operations, setup.KeyspacePath, setup.KeyPath, deadline);
 
         var outcome = await setup.Server.TransactAsync(

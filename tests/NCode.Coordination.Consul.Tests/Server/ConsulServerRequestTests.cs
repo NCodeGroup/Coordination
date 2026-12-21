@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Diagnostics;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Wire;
 using static NCode.Coordination.Consul.Tests.Servers.ConsulTestScope;
@@ -136,16 +135,14 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         var absent = await server.ReadAsync(key, default, TestContext.Current.CancellationToken);
         var blocking = new ConsulRead { WaitIndex = absent.Index };
         var limit = TimeSpan.FromSeconds(10);
-        var stopwatch = Stopwatch.StartNew();
 
         var pending = server.ReadAsync(key, blocking, TestContext.Current.CancellationToken);
-        await Task.Delay(500, TestContext.Current.CancellationToken);
+        // The put may reach Consul before or after the blocking read does,
+        // and the read ends with the new index either way.
         await server.PutAsync(key, value, TestContext.Current.CancellationToken);
-        var answer = await pending;
-        stopwatch.Stop();
+        var answer = await pending.AsTask().WaitAsync(limit, TestContext.Current.CancellationToken);
 
         Assert.Empty(absent.Entries);
-        Assert.True(stopwatch.Elapsed < limit);
         Assert.True(answer.Index > absent.Index);
         var entry = Assert.Single(answer.Entries);
         Assert.Equal(value, entry.Value);

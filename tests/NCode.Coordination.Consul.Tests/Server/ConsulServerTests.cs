@@ -205,14 +205,15 @@ public sealed class ConsulServerTests : IDisposable
     {
         var settings = new ConsulSettings(Address, "p/")
         {
-            RequestTimeout = TimeSpan.FromMilliseconds(200),
-            BlockingWait = TimeSpan.FromSeconds(1),
+            RequestTimeout = TimeSpan.FromMilliseconds(50),
+            BlockingWait = TimeSpan.FromHours(1),
         };
         var server = CreateServer(settings);
         var ok = Respond(HttpStatusCode.OK, "[]");
         Handler.Answers.Enqueue(async cancellationToken =>
         {
-            await Task.Delay(400, cancellationToken);
+            // The answer comes after RequestTimeout, so only the blocking timeout lets it through.
+            await Task.Delay(200, cancellationToken);
             return await ok(cancellationToken);
         });
         var read = new ConsulRead { WaitIndex = 1 };
@@ -372,7 +373,7 @@ public sealed class ConsulServerTests : IDisposable
             uri.OriginalString
         );
         ImmutableArray<string> expected = ["p/_x/a/", "p/_x/b"];
-        Assert.Equal(expected, keys);
+        Assert.Equal<string>(expected, keys);
     }
 
     [Fact]
@@ -748,7 +749,7 @@ public sealed class ConsulServerTests : IDisposable
         var peers = await server.PeersAsync(TestContext.Current.CancellationToken);
 
         ImmutableArray<string> expected = ["10.0.0.1:8300", "10.0.0.2:8300"];
-        Assert.Equal(expected, peers);
+        Assert.Equal<string>(expected, peers);
         var uri = Assert.Single(Handler.Uris);
         Assert.Equal("http://127.0.0.1:8500/v1/status/peers?dc=dc2", uri.OriginalString);
     }
