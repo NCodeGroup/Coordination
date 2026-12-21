@@ -323,7 +323,11 @@ public sealed class ConsulServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Contains("longer than the 1024 bytes", exception.Message);
+        Assert.Equal(
+            ConsulFailures.FailedPrefix
+                + "the answer is longer than the 1024 bytes that MaxResponseBytes allows.",
+            exception.Message
+        );
     }
 
     [Fact]
@@ -542,6 +546,11 @@ public sealed class ConsulServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(
+            ConsulFailures.FailedPrefix
+                + "the request carries 524289 bytes, more than the 524288 that Consul accepts.",
+            exception.Message
+        );
         Assert.Empty(Handler.Uris);
     }
 
@@ -919,8 +928,11 @@ public sealed class ConsulServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Contains("65", exception.Message);
-        Assert.Contains("64", exception.Message);
+        Assert.Equal(
+            ConsulFailures.FailedPrefix
+                + "the transaction holds 65 operations, more than the 64 that Consul accepts.",
+            exception.Message
+        );
         Assert.Empty(Handler.Uris);
     }
 

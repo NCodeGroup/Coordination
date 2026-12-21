@@ -189,6 +189,10 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     /// <summary>
     /// Writes a key's value, as the raw bytes of the request's body.
     /// </summary>
+    /// <remarks>
+    /// The call reads <paramref name="value"/> until its task completes and keeps no reference to it after, so the
+    /// caller leaves the bytes unchanged until then and may reuse them once it completes.
+    /// </remarks>
     /// <param name="path">The path of the key.</param>
     /// <param name="value">The value.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
@@ -603,17 +607,21 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     /// <returns>A limit-exceeded failure whose outcome is known, since nothing was sent.</returns>
     private static CoordinationException TooManyOperations(int count)
     {
-        var held = count.ToString(CultureInfo.InvariantCulture);
-        var allowed = MaxOperations.ToString(CultureInfo.InvariantCulture);
-        var message =
-            ConsulFailures.FailedPrefix
-            + "the transaction holds "
-            + held
-            + " operations, more than the "
-            + allowed
-            + " that Consul accepts.";
-        return new CoordinationException(CoordinationErrorCodes.LimitExceeded, false, message);
+        var reason = string.Create(
+            CultureInfo.InvariantCulture,
+            $"the transaction holds {count} operations, more than the {MaxOperations} that Consul accepts."
+        );
+        return LimitExceeded(reason, write: false);
     }
+
+    /// <summary>
+    /// Creates the failure of a request or an answer that passes one of the seam's limits.
+    /// </summary>
+    /// <param name="reason">What passed the limit, which follows the prefix of every failure.</param>
+    /// <param name="write">True when the request writes and was sent, so it may have taken effect.</param>
+    /// <returns>A limit-exceeded failure.</returns>
+    private static CoordinationException LimitExceeded(string reason, bool write) =>
+        new(CoordinationErrorCodes.LimitExceeded, write, ConsulFailures.FailedPrefix + reason);
 
     /// <summary>
     /// Builds the path of a request: the API's path and what follows it, such as a key's path, then each query part
@@ -878,16 +886,11 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     /// <returns>A limit-exceeded failure whose outcome is known, since nothing was sent.</returns>
     private static CoordinationException BodyTooLarge(int length)
     {
-        var carried = length.ToString(CultureInfo.InvariantCulture);
-        var allowed = MaxBodyBytes.ToString(CultureInfo.InvariantCulture);
-        var message =
-            ConsulFailures.FailedPrefix
-            + "the request carries "
-            + carried
-            + " bytes, more than the "
-            + allowed
-            + " that Consul accepts.";
-        return new CoordinationException(CoordinationErrorCodes.LimitExceeded, false, message);
+        var reason = string.Create(
+            CultureInfo.InvariantCulture,
+            $"the request carries {length} bytes, more than the {MaxBodyBytes} that Consul accepts."
+        );
+        return LimitExceeded(reason, write: false);
     }
 
     /// <summary>
@@ -898,13 +901,11 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     /// <returns>A limit-exceeded failure whose outcome is unknown for a write.</returns>
     private static CoordinationException TooLarge(bool write, int limit)
     {
-        var allowed = limit.ToString(CultureInfo.InvariantCulture);
-        var message =
-            ConsulFailures.FailedPrefix
-            + "the answer is longer than the "
-            + allowed
-            + " bytes that MaxResponseBytes allows.";
-        return new CoordinationException(CoordinationErrorCodes.LimitExceeded, write, message);
+        var reason = string.Create(
+            CultureInfo.InvariantCulture,
+            $"the answer is longer than the {limit} bytes that MaxResponseBytes allows."
+        );
+        return LimitExceeded(reason, write);
     }
 
     /// <summary>
