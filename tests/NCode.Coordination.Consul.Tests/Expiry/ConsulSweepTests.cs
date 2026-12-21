@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -380,7 +381,8 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var deadline = DeadlineAfter(setup, Short);
         for (var index = 0; index < 40; index++)
         {
-            var key = keyspace.CreateKey($"k{index}");
+            var name = string.Create(CultureInfo.InvariantCulture, $"k{index}");
+            var key = keyspace.CreateKey(name);
             var keyPath = setup.Keys.ForKey(key, ConsulKeys.Records);
             await WriteAsync(setup, keyPath, deadline, TestContext.Current.CancellationToken);
         }
@@ -683,6 +685,66 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
         var records = logger.Collector.GetSnapshot();
         Assert.Empty(records);
+    }
+
+    [Fact]
+    public async Task SweepAsync_KeyReadFailsInAGroupOfReads_LogsSweepPassFailedAndSendsNoTransaction()
+    {
+        const string keyspacePath = "p/prod/";
+        const string firstKeyPath = "p/prod/_r/ta/";
+        const string secondKeyPath = "p/prod/_r/tb/";
+        const string firstRead = "/v1/kv/" + firstKeyPath + "?consistent";
+        const string secondRead = "/v1/kv/" + secondKeyPath + "?consistent";
+        var firstEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, firstKeyPath);
+        var secondEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, secondKeyPath);
+        var registryBody = RegistryBody(keyspacePath);
+        var namesBody = NamesBody("p/prod/_x/10/");
+        var firstEntry = Entry(firstEntryPath, firstKeyPath, 5);
+        var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
+        var bucketBody = EntriesBody([firstEntry, secondEntry]);
+        var boomBody = "boom"u8.ToArray();
+        var handler = new ScriptedHandler(request =>
+        {
+            var target = request.RequestUri?.PathAndQuery;
+            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            {
+                return Answer(registryBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            {
+                return Answer(namesBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
+            {
+                return Answer(bucketBody);
+            }
+
+            if (target == firstRead)
+            {
+                return Answer(boomBody, HttpStatusCode.InternalServerError);
+            }
+
+            if (target == secondRead)
+            {
+                throw new InvalidOperationException("boom");
+            }
+
+            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+        });
+        var logger = new FakeLogger<ConsulSweep>();
+        var sweep = CreateScriptedSweep(handler, logger);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var records = logger.Collector.GetSnapshot();
+        var record = Assert.Single(records);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        Assert.Equal(EventIds.SweepPassFailed, record.Id.Id);
+        Assert.IsType<CoordinationException>(record.Exception);
+        Assert.Contains(handler.Requests, seen => seen.PathAndQuery == secondRead);
+        Assert.DoesNotContain(handler.Requests, seen => seen.PathAndQuery == "/v1/txn");
     }
 
     [Fact]
