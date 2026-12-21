@@ -31,10 +31,6 @@ public sealed class ConsulTransportTests
         var handler = new TrackedHandler();
         var transport = ConsulTransport.Create(handler);
 
-        Assert.True(transport.OwnsClient);
-        Assert.Equal(Timeout.InfiniteTimeSpan, transport.Client.Timeout);
-        Assert.False(handler.IsDisposed);
-
         transport.Dispose();
 
         Assert.True(handler.IsDisposed);

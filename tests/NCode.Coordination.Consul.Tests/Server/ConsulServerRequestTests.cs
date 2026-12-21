@@ -15,6 +15,33 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
 
     public void Dispose() => Scope.Dispose();
 
+    private static ConsulTxnKv[] CheckNotExistsAndSet(string key)
+    {
+        var check = new ConsulTxnKv { Verb = ConsulTxnKv.Verbs.CheckNotExists, Key = key };
+        var set = new ConsulTxnKv
+        {
+            Verb = ConsulTxnKv.Verbs.Set,
+            Key = key,
+            Value = [1],
+        };
+        return [check, set];
+    }
+
+    private static async ValueTask<string> CreateLiveSessionAsync(
+        ConsulServer server,
+        CancellationToken cancellationToken
+    )
+    {
+        var create = new ConsulSessionCreateRequest
+        {
+            Ttl = "10s",
+            Behavior = "delete",
+            LockDelay = "0s",
+            NodeChecks = [],
+        };
+        return await server.CreateSessionAsync(create, cancellationToken);
+    }
+
     private ConsulServer CreateServer(
         Uri address,
         string? token,
@@ -40,7 +67,7 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
     [InlineData(ConsulImages.Release20)]
-    public async Task PutAsync_NewKey_RoundTripsItsValueAndDeletesIt(string release)
+    public async Task PutAsync_NewKey_StoresItsValue(string release)
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Address, ConsulCluster.Token);
@@ -50,8 +77,6 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
 
         var put = await server.PutAsync(key, value, TestContext.Current.CancellationToken);
         var stored = await server.ReadAsync(key, read, TestContext.Current.CancellationToken);
-        var deleted = await server.DeleteAsync(key, TestContext.Current.CancellationToken);
-        var after = await server.ReadAsync(key, read, TestContext.Current.CancellationToken);
 
         Assert.True(put);
         var entry = Assert.Single(stored.Entries);
@@ -59,8 +84,6 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         Assert.Equal(value, entry.Value);
         Assert.Equal(entry.ModifyIndex, entry.CreateIndex);
         Assert.True(stored.Index >= entry.ModifyIndex);
-        Assert.True(deleted);
-        Assert.Empty(after.Entries);
     }
 
     [ConsulServerTheory]
@@ -80,6 +103,29 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
 
         Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
         Assert.False(exception.OutcomeUnknown);
+    }
+
+    #endregion
+
+    #region DeleteAsync Tests
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task DeleteAsync_StoredKey_DeletesIt(string release)
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Address, ConsulCluster.Token);
+        var key = NewKey("seam");
+        byte[] value = [1, 2];
+        var read = new ConsulRead { Consistent = true };
+        await server.PutAsync(key, value, TestContext.Current.CancellationToken);
+
+        var deleted = await server.DeleteAsync(key, TestContext.Current.CancellationToken);
+        var after = await server.ReadAsync(key, read, TestContext.Current.CancellationToken);
+
+        Assert.True(deleted);
+        Assert.Empty(after.Entries);
     }
 
     #endregion
@@ -178,27 +224,37 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
     [InlineData(ConsulImages.Release20)]
-    public async Task TransactAsync_CheckNotExistsAndSet_AppliesOnceAndThenIsRefused(string release)
+    public async Task TransactAsync_CheckNotExistsAndSetOnAnAbsentKey_Applies(string release)
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Address, ConsulCluster.Token);
         var key = NewKey("seam");
-        var check = new ConsulTxnKv { Verb = ConsulTxnKv.Verbs.CheckNotExists, Key = key };
-        var set = new ConsulTxnKv
-        {
-            Verb = ConsulTxnKv.Verbs.Set,
-            Key = key,
-            Value = [1],
-        };
-        ConsulTxnKv[] operations = [check, set];
+        var operations = CheckNotExistsAndSet(key);
 
-        var first = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
-        var second = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
+        var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
 
-        Assert.True(first.Applied);
-        Assert.Empty(first.Errors);
-        Assert.False(second.Applied);
-        var error = Assert.Single(second.Errors);
+        Assert.True(outcome.Applied);
+        Assert.Empty(outcome.Errors);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task TransactAsync_CheckNotExistsAndSetOnAStoredKey_IsRefusedAtTheCheck(
+        string release
+    )
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Address, ConsulCluster.Token);
+        var key = NewKey("seam");
+        var operations = CheckNotExistsAndSet(key);
+        byte[] stored = [2];
+        await server.PutAsync(key, stored, TestContext.Current.CancellationToken);
+
+        var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.False(outcome.Applied);
+        var error = Assert.Single(outcome.Errors);
         Assert.Equal(0, error.OpIndex);
     }
 
@@ -254,39 +310,62 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
     [InlineData(ConsulImages.Release20)]
-    public async Task CreateSessionAsync_NewSession_RenewsReadsAndIsDestroyed(string release)
+    public async Task ReadSessionAsync_LiveSession_ReadsIt(string release)
     {
         var single = servers.Single(release);
         var server = CreateServer(single.Address, ConsulCluster.Token);
-        var create = new ConsulSessionCreateRequest
-        {
-            Ttl = "10s",
-            Behavior = "delete",
-            LockDelay = "0s",
-            NodeChecks = [],
-        };
+        var id = await CreateLiveSessionAsync(server, TestContext.Current.CancellationToken);
 
-        var id = await server.CreateSessionAsync(create, TestContext.Current.CancellationToken);
-        var renewed = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
         var read = await server.ReadSessionAsync(id, null, TestContext.Current.CancellationToken);
-        var destroyed = await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
-        var renewedAfter = await server.RenewSessionAsync(
-            id,
-            TestContext.Current.CancellationToken
-        );
-        var readAfter = await server.ReadSessionAsync(
-            id,
-            null,
-            TestContext.Current.CancellationToken
-        );
+
+        Assert.NotNull(read.Session);
+        Assert.Equal(id, read.Session.Id);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task RenewSessionAsync_LiveSession_ReadsItsTimeToLive(string release)
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Address, ConsulCluster.Token);
+        var id = await CreateLiveSessionAsync(server, TestContext.Current.CancellationToken);
+
+        var renewed = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
 
         Assert.NotNull(renewed);
         Assert.Equal("10s", renewed.Ttl);
-        Assert.NotNull(read.Session);
-        Assert.Equal(id, read.Session.Id);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task DestroySessionAsync_LiveSession_DestroysIt(string release)
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Address, ConsulCluster.Token);
+        var id = await CreateLiveSessionAsync(server, TestContext.Current.CancellationToken);
+
+        var destroyed = await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
+        var read = await server.ReadSessionAsync(id, null, TestContext.Current.CancellationToken);
+
         Assert.True(destroyed);
-        Assert.Null(renewedAfter);
-        Assert.Null(readAfter.Session);
+        Assert.Null(read.Session);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task RenewSessionAsync_DestroyedSession_IsNull(string release)
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Address, ConsulCluster.Token);
+        var id = await CreateLiveSessionAsync(server, TestContext.Current.CancellationToken);
+        await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
+
+        var renewed = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
+
+        Assert.Null(renewed);
     }
 
     #endregion
