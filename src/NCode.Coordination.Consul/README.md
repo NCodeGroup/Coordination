@@ -57,10 +57,12 @@ characters; a number is `n` and its decimal; a UUID is `u` and its hex digits.
 
 ## Primitives
 
-None yet: each arrives with its story under [#77](https://github.com/NCodeGroup/Coordination/issues/77), and until
-then the provider declares it unsupported. A time to live is a deadline on the host's clock, and a sweep deletes what is
-past it every `SweepInterval`, 5 seconds by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster
-sets on most nodes.
+None yet: each arrives with its story under [#77](https://github.com/NCodeGroup/Coordination/issues/77), and until then
+the provider declares it unsupported. A time to live is a deadline on the host's clock, and a sweep deletes what is past
+it every `SweepInterval`, 5 seconds by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster sets on
+most nodes. Each sweep reads which keyspaces have held a key with a time to live and lists the expiry index of each, a
+request for each keyspace even when no key has expired; each key past its deadline then costs a read of its own, eight
+at once, and its delete shares a transaction with up to 31 others.
 
 ## Logging
 

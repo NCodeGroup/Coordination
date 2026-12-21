@@ -73,8 +73,11 @@ public sealed class ConsulProviderOptions
     public int MaxResponseBytes { get; set; } = ConsulSettings.DefaultMaxResponseBytes;
 
     /// <summary>
-    /// Gets or sets the time between two sweeps that delete the expired keys. It is at least one second and at most
-    /// one hour, or <see cref="Timeout.InfiniteTimeSpan"/> to turn the sweep off, and 5 seconds by default.
+    /// Gets or sets the time between two sweeps that delete the expired keys. Each sweep reads which keyspaces have
+    /// held a key with a time to live and lists the expiry index of each, a request for each keyspace even when no key
+    /// has expired; each key past its deadline then costs a read of its own, eight at once, and its delete shares a
+    /// transaction with up to 31 others. It is at least one second and at most one hour, or
+    /// <see cref="Timeout.InfiniteTimeSpan"/> to turn the sweep off, and 5 seconds by default.
     /// </summary>
     public TimeSpan SweepInterval { get; set; } = ConsulSettings.DefaultSweepInterval;
 }
