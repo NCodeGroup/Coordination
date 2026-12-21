@@ -1,10 +1,15 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Net;
 using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Keys;
+using NCode.Coordination.Consul.Logging;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Wire;
@@ -104,6 +109,82 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var bucket = ConsulDeadline.BucketOf(deadline);
 
         return ConsulKeys.ForExpiryEntry(setup.KeyspacePath, bucket, setup.KeyPath);
+    }
+
+    private ConsulSweep CreateScriptedSweep(ScriptedHandler handler, ILogger<ConsulSweep> logger)
+    {
+        var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
+        var transport = ConsulTransport.FromHostClient(client);
+        Scope.Own(transport);
+        var address = new Uri("http://127.0.0.1:8500/");
+        var settings = new ConsulSettings(address, "p/");
+        var server = new ConsulServer(transport, settings);
+        var keys = new ConsulKeys("p/");
+        var time = new FakeTimeProvider(Start);
+
+        return new ConsulSweep(server, keys, time, logger);
+    }
+
+    private static HttpResponseMessage Answer(
+        byte[] body,
+        HttpStatusCode status = HttpStatusCode.OK
+    )
+    {
+        var content = new ByteArrayContent(body);
+
+        return new HttpResponseMessage(status) { Content = content };
+    }
+
+    private static ConsulKvEntry Entry(string key, string value, ulong modifyIndex)
+    {
+        var bytes = Encoding.UTF8.GetBytes(value);
+
+        return new ConsulKvEntry
+        {
+            Key = key,
+            Value = bytes,
+            ModifyIndex = modifyIndex,
+        };
+    }
+
+    private static byte[] EntriesBody(List<ConsulKvEntry> entries)
+    {
+        var array = entries.ToArray();
+
+        return JsonSerializer.SerializeToUtf8Bytes(
+            array,
+            ConsulJsonContext.Default.ConsulKvEntryArray
+        );
+    }
+
+    private static byte[] RegistryBody(params string[] keyspacePaths)
+    {
+        var keys = new ConsulKeys("p/");
+        var entries = new List<ConsulKvEntry>(keyspacePaths.Length);
+        foreach (var keyspacePath in keyspacePaths)
+        {
+            var registration = keys.ForRegistration(keyspacePath);
+            var entry = Entry(registration, keyspacePath, 1);
+            entries.Add(entry);
+        }
+
+        return EntriesBody(entries);
+    }
+
+    private static byte[] NamesBody(string name)
+    {
+        string[] names = [name];
+
+        return JsonSerializer.SerializeToUtf8Bytes(names, ConsulJsonContext.Default.StringArray);
+    }
+
+    private static ConsulTxnOperation[] ReadOperations(byte[] body)
+    {
+        var info = ConsulJsonContext.Default.ConsulTxnOperationArray;
+        var operations = JsonSerializer.Deserialize(body, info);
+
+        return operations
+            ?? throw new InvalidOperationException("The request holds no operations.");
     }
 
     #region SweepAsync Tests
@@ -342,5 +423,187 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         Assert.Equal(1, stray);
     }
 
+    [Fact]
+    public async Task SweepAsync_RefusedBatch_SendsEachEntryAlone()
+    {
+        const string keyspacePath = "p/prod/";
+        const string firstKeyPath = "p/prod/_r/ta/";
+        const string secondKeyPath = "p/prod/_r/tb/";
+        var firstEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, firstKeyPath);
+        var secondEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, secondKeyPath);
+        var registryBody = RegistryBody(keyspacePath);
+        var namesBody = NamesBody("p/prod/_x/10/");
+        var firstEntry = Entry(firstEntryPath, firstKeyPath, 5);
+        var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
+        var bucketBody = EntriesBody([firstEntry, secondEntry]);
+        var refusedBody =
+            """{"Results":null,"Errors":[{"OpIndex":1,"What":"failed"}]}"""u8.ToArray();
+        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
+        var transactions = 0;
+        var handler = new ScriptedHandler(request =>
+        {
+            var target = request.RequestUri?.PathAndQuery;
+            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            {
+                return Answer(registryBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            {
+                return Answer(namesBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
+            {
+                return Answer(bucketBody);
+            }
+
+            if (
+                target == $"/v1/kv/{firstKeyPath}?consistent"
+                || target == $"/v1/kv/{secondKeyPath}?consistent"
+            )
+            {
+                return Answer([], HttpStatusCode.NotFound);
+            }
+
+            if (target == "/v1/txn")
+            {
+                transactions++;
+                return transactions == 1
+                    ? Answer(refusedBody, HttpStatusCode.Conflict)
+                    : Answer(appliedBody);
+            }
+
+            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+        });
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var sent = handler.Requests.Where(seen => seen.PathAndQuery == "/v1/txn").ToList();
+        Assert.Equal(3, sent.Count);
+        Assert.All(sent, seen => Assert.Equal(HttpMethod.Put, seen.Method));
+        var batch = ReadOperations(sent[0].Body);
+        var first = ReadOperations(sent[1].Body);
+        var second = ReadOperations(sent[2].Body);
+        Assert.Equal(4, batch.Length);
+        Assert.Equal(2, first.Length);
+        Assert.Equal(2, second.Length);
+        var firstDelete = first[1].Kv;
+        var secondDelete = second[1].Kv;
+        Assert.NotNull(firstDelete);
+        Assert.NotNull(secondDelete);
+        Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, firstDelete.Verb);
+        Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, secondDelete.Verb);
+        Assert.Equal(firstEntryPath, firstDelete.Key);
+        Assert.Equal(secondEntryPath, secondDelete.Key);
+    }
+
+    [Fact]
+    public async Task SweepAsync_PassFailsWithCoordinationException_LogsSweepPassFailedAndSweepsTheNextKeyspace()
+    {
+        var registryBody = RegistryBody("p/prod/", "p/test/");
+        var boomBody = "boom"u8.ToArray();
+        var handler = new ScriptedHandler(request =>
+        {
+            var target = request.RequestUri?.PathAndQuery;
+            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            {
+                return Answer(registryBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            {
+                return Answer(boomBody, HttpStatusCode.InternalServerError);
+            }
+
+            if (target == "/v1/kv/p/test/_x/?keys&separator=/")
+            {
+                return Answer([], HttpStatusCode.NotFound);
+            }
+
+            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+        });
+        var logger = new FakeLogger<ConsulSweep>();
+        var sweep = CreateScriptedSweep(handler, logger);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var records = logger.Collector.GetSnapshot();
+        var record = Assert.Single(records);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        Assert.Equal(EventIds.SweepPassFailed, record.Id.Id);
+        Assert.IsType<CoordinationException>(record.Exception);
+        Assert.Contains(handler.Requests, seen =>
+            seen.PathAndQuery == "/v1/kv/p/test/_x/?keys&separator=/"
+        );
+    }
+
+    [Fact]
+    public async Task SweepAsync_PassFailsUnexpectedly_LogsSweepPassFaultedAndSweepsTheNextKeyspace()
+    {
+        var registryBody = RegistryBody("p/prod/", "p/test/");
+        var handler = new ScriptedHandler(request =>
+        {
+            var target = request.RequestUri?.PathAndQuery;
+            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            {
+                return Answer(registryBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            {
+                throw new InvalidOperationException("boom");
+            }
+
+            if (target == "/v1/kv/p/test/_x/?keys&separator=/")
+            {
+                return Answer([], HttpStatusCode.NotFound);
+            }
+
+            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+        });
+        var logger = new FakeLogger<ConsulSweep>();
+        var sweep = CreateScriptedSweep(handler, logger);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var records = logger.Collector.GetSnapshot();
+        var record = Assert.Single(records);
+        Assert.Equal(LogLevel.Error, record.Level);
+        Assert.Equal(EventIds.SweepPassFaulted, record.Id.Id);
+        Assert.IsType<InvalidOperationException>(record.Exception);
+        Assert.Contains(handler.Requests, seen =>
+            seen.PathAndQuery == "/v1/kv/p/test/_x/?keys&separator=/"
+        );
+    }
+
     #endregion
+
+    private sealed record SeenRequest(HttpMethod Method, string PathAndQuery, byte[] Body);
+
+    private sealed class ScriptedHandler(Func<HttpRequestMessage, HttpResponseMessage> answer)
+        : HttpMessageHandler
+    {
+        public List<SeenRequest> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            var uri = request.RequestUri
+                ?? throw new InvalidOperationException("The request has no URI.");
+            byte[] body = [];
+            if (request.Content is { } content)
+            {
+                body = await content.ReadAsByteArrayAsync(cancellationToken);
+            }
+
+            var seen = new SeenRequest(request.Method, uri.PathAndQuery, body);
+            Requests.Add(seen);
+
+            return answer(request);
+        }
+    }
 }
