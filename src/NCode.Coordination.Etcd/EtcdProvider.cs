@@ -234,6 +234,16 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
+        if (primitive == Primitives.Semaphore)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -261,6 +271,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
             [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Polling),
             [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
+            [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Polling),
         };
 
         return services.ToFrozenDictionary();

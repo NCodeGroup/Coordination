@@ -27,6 +27,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             typeof(ISequenceService),
             typeof(ISessionService),
             typeof(ILeaseService),
+            typeof(ISemaphoreService),
         ];
 
     private static EtcdProvider CreateProvider(
@@ -118,6 +119,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             Primitives.Sequence,
             Primitives.Session,
             Primitives.Lease,
+            Primitives.Semaphore,
         ];
 
         var unbuilt = provider.Declaration.Primitives.Where(support =>
@@ -171,6 +173,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var sequence = Support(Primitives.Sequence);
         var session = Support(Primitives.Session);
         var lease = Support(Primitives.Lease);
+        var semaphore = Support(Primitives.Semaphore);
 
         Assert.Equal<Guarantee>(expiring, record.Guarantees);
         Assert.Equal<Guarantee>(counting, transaction.Guarantees);
@@ -180,6 +183,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         Assert.Equal<Guarantee>(sequencing, sequence.Guarantees);
         Assert.Equal<Guarantee>(expiring, session.Guarantees);
         Assert.Equal<Guarantee>(expiring, lease.Guarantees);
+        Assert.Equal<Guarantee>(expiring, semaphore.Guarantees);
     }
 
     #endregion
