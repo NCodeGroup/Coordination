@@ -173,7 +173,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
     }
 
     [Fact]
-    public async Task NextAsync_ACompactedRevision_ReturnsCompacted()
+    public async Task NextAsync_ACompactedRevision_ReturnsResync()
     {
         Handler.AnswerLines(
             Created,
@@ -183,12 +183,12 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 
         var batch = await cursor.NextAsync(TestContext.Current.CancellationToken);
 
-        Assert.Same(EtcdWatchBatch.Compacted, batch);
+        Assert.Same(EtcdWatchBatch.Resync, batch);
         Assert.Single(Handler.Uris);
     }
 
     [Fact]
-    public async Task NextAsync_AResponseOverTheLimit_LogsItAndReturnsCompacted()
+    public async Task NextAsync_AResponseOverTheLimit_LogsItAndReturnsResync()
     {
         var oversized = "{\"result\":{\"cancel_reason\":\"" + new string('x', 2_000) + "\"}}";
         Handler.AnswerLines(Created, oversized);
@@ -196,7 +196,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 
         var batch = await cursor.NextAsync(TestContext.Current.CancellationToken);
 
-        Assert.Same(EtcdWatchBatch.Compacted, batch);
+        Assert.Same(EtcdWatchBatch.Resync, batch);
         Assert.Single(Handler.Uris);
         Assert.Equal([EventIds.WatchResponseTooLong], Logger.EventIds);
     }
@@ -204,7 +204,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
     [Theory]
     [InlineData("{\"type\":\"PUT\"}")]
     [InlineData("{\"kv\":{\"mod_revision\":\"5\"}}")]
-    public async Task NextAsync_AChangeWithoutItsKey_LogsItAndReturnsCompacted(string change)
+    public async Task NextAsync_AChangeWithoutItsKey_LogsItAndReturnsResync(string change)
     {
         var response = $$$"""{"result":{"header":{"revision":"5"},"events":[{{{change}}}]}}""";
         Handler.AnswerLines(Created, response);
@@ -213,7 +213,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         var batch = await cursor.NextAsync(TestContext.Current.CancellationToken);
 
         Assert.Single(Handler.Uris);
-        Assert.Same(EtcdWatchBatch.Compacted, batch);
+        Assert.Same(EtcdWatchBatch.Resync, batch);
         Assert.Equal([EventIds.WatchEventUnreadable], Logger.EventIds);
     }
 

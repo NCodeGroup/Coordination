@@ -121,7 +121,7 @@ internal sealed class EtcdWatchCursor(
     /// </summary>
     /// <param name="cancellationToken">The token that cancels the read, the same for every read.</param>
     /// <returns>
-    /// The changes of the next response that holds any, or <see cref="EtcdWatchBatch.Compacted"/> when etcd compacted
+    /// The changes of the next response that holds any, or <see cref="EtcdWatchBatch.Resync"/> when etcd compacted
     /// the revision the stream starts from, a response was longer than the limit or a change came without its key,
     /// after which the watch reads nothing more.
     /// </returns>
@@ -166,7 +166,7 @@ internal sealed class EtcdWatchCursor(
                 // after a compaction, and its next stream starts from that read's revision.
                 Logger.WatchResponseTooLong(exception);
                 await CloseAsync(false).ConfigureAwait(false);
-                return EtcdWatchBatch.Compacted;
+                return EtcdWatchBatch.Resync;
             }
 
             Pausing = false;
@@ -176,7 +176,7 @@ internal sealed class EtcdWatchCursor(
                 await CloseAsync(false).ConfigureAwait(false);
                 if (response.CompactRevision > 0)
                 {
-                    return EtcdWatchBatch.Compacted;
+                    return EtcdWatchBatch.Resync;
                 }
 
                 if (Renewed)
@@ -207,7 +207,7 @@ internal sealed class EtcdWatchCursor(
                     // its keys again and resyncs, as it does after a compaction.
                     Logger.WatchEventUnreadable();
                     await CloseAsync(false).ConfigureAwait(false);
-                    return EtcdWatchBatch.Compacted;
+                    return EtcdWatchBatch.Resync;
                 }
 
                 var delivered = last.Kv?.ModRevision ?? 0;

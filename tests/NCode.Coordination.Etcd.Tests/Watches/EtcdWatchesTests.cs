@@ -90,7 +90,7 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
     }
 
     [Fact]
-    public async Task WatchAsync_ACompactedRevision_EndsAfterCompacted()
+    public async Task WatchAsync_ACompactedRevision_EndsAfterResync()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var server = EtcdScriptedServers.Create(
@@ -106,7 +106,7 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         }
 
         var only = Assert.Single(batches);
-        Assert.True(only.IsCompacted);
+        Assert.True(only.IsResync);
     }
 
     [EtcdServerTheory]

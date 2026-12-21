@@ -7,14 +7,14 @@ namespace NCode.Coordination.Etcd.Watches.Tests;
 
 public sealed class EtcdWatchBatchTests
 {
-    #region Compacted Property Tests
+    #region Resync Property Tests
 
     [Fact]
-    public void Compacted_Always_IsCompactedWithNoChange()
+    public void Resync_Always_IsResyncWithNoChange()
     {
-        var batch = EtcdWatchBatch.Compacted;
+        var batch = EtcdWatchBatch.Resync;
 
-        Assert.True(batch.IsCompacted);
+        Assert.True(batch.IsResync);
         Assert.Empty(batch.Events);
     }
 
@@ -23,14 +23,14 @@ public sealed class EtcdWatchBatchTests
     #region Of Tests
 
     [Fact]
-    public void Of_Changes_HoldsThemAndIsNotCompacted()
+    public void Of_Changes_HoldsThemAndIsNotResync()
     {
         var change = new EtcdWatchEvent();
         EtcdWatchEvent[] events = [change];
 
         var batch = EtcdWatchBatch.Of(events);
 
-        Assert.False(batch.IsCompacted);
+        Assert.False(batch.IsResync);
         Assert.Same(events, batch.Events);
     }
 

@@ -182,7 +182,7 @@ internal sealed class EtcdRecordWatchService(EtcdKeys keys, EtcdWatches watches)
             var batches = Watches.WatchAsync(range, floor + 1, cancellationToken);
             await foreach (var batch in batches.ConfigureAwait(false))
             {
-                if (batch.IsCompacted)
+                if (batch.IsResync)
                 {
                     break;
                 }
@@ -206,9 +206,9 @@ internal sealed class EtcdRecordWatchService(EtcdKeys keys, EtcdWatches watches)
                 }
             }
 
-            var compacted = await ReadRevisionAsync(range, cancellationToken).ConfigureAwait(false);
-            floor = compacted.Value;
-            yield return RecordChange.Resync(compacted);
+            var reread = await ReadRevisionAsync(range, cancellationToken).ConfigureAwait(false);
+            floor = reread.Value;
+            yield return RecordChange.Resync(reread);
         }
     }
 

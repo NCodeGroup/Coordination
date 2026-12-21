@@ -129,7 +129,7 @@ internal sealed class EtcdNotificationService(EtcdServer server, EtcdKeys keys, 
             var changes = Watches.WatchAsync(range, revision.Value + 1, cancellationToken);
             await foreach (var batch in changes.ConfigureAwait(false))
             {
-                if (batch.IsCompacted)
+                if (batch.IsResync)
                 {
                     break;
                 }

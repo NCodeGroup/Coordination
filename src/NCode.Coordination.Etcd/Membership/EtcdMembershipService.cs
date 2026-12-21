@@ -458,7 +458,7 @@ internal sealed class EtcdMembershipService(
             var batches = Watches.WatchAsync(range, revision.Value + 1, cancellationToken);
             await foreach (var batch in batches.ConfigureAwait(false))
             {
-                if (batch.IsCompacted)
+                if (batch.IsResync)
                 {
                     break;
                 }

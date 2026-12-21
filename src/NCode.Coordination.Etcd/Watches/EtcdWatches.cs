@@ -43,8 +43,8 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
     /// <param name="cancellationToken">The token that ends the watch.</param>
     /// <returns>
     /// The changes, a batch per response of etcd, in revision order; the stream ends after
-    /// <see cref="EtcdWatchBatch.Compacted"/>, when etcd compacted the revision it would resume from or a response
-    /// was longer than the limit.
+    /// <see cref="EtcdWatchBatch.Resync"/>, when etcd compacted the revision it would resume from, a response was
+    /// longer than the limit or a change came without its key.
     /// </returns>
     /// <exception cref="ArgumentNullException">The range is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The revision is below 1.</exception>
@@ -108,7 +108,7 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
             var batch = await cursor.NextAsync(cancellationToken).ConfigureAwait(false);
             yield return batch;
 
-            if (batch.IsCompacted)
+            if (batch.IsResync)
             {
                 yield break;
             }
