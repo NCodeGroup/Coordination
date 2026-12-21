@@ -37,13 +37,14 @@ public sealed class EtcdWatchCursorTests : IDisposable
 
     public void Dispose() => Scope.Dispose();
 
-    private EtcdServer CreateServer()
+    private EtcdServer CreateServer(int maxResponseBytes = EtcdSettings.DefaultMaxResponseBytes)
     {
         var client = new HttpClient(Handler) { Timeout = Timeout.InfiniteTimeSpan };
         var transport = EtcdTransport.FromHostClient(client);
         var settings = new EtcdSettings([First, Second], EtcdTestScope.KeyPrefix)
         {
             WatchCheckInterval = CheckInterval,
+            MaxResponseBytes = maxResponseBytes,
         };
         var server = new EtcdServer(transport, settings, null);
         Scope.Own(server);
@@ -52,9 +53,13 @@ public sealed class EtcdWatchCursorTests : IDisposable
         return server;
     }
 
-    private EtcdWatchCursor CreateCursor(TimeProvider time, long start = 5)
+    private EtcdWatchCursor CreateCursor(
+        TimeProvider time,
+        long start = 5,
+        int maxResponseBytes = EtcdSettings.DefaultMaxResponseBytes
+    )
     {
-        var server = CreateServer();
+        var server = CreateServer(maxResponseBytes);
 
         return new EtcdWatchCursor(server, time, Logger, Range, start);
     }
@@ -172,6 +177,20 @@ public sealed class EtcdWatchCursorTests : IDisposable
 
         Assert.Same(EtcdWatchBatch.Compacted, batch);
         Assert.Single(Handler.Uris);
+    }
+
+    [Fact]
+    public async Task NextAsync_AResponseOverTheLimit_LogsItAndReturnsCompacted()
+    {
+        var oversized = "{\"result\":{\"cancel_reason\":\"" + new string('x', 2_000) + "\"}}";
+        Handler.AnswerLines(Created, oversized);
+        await using var cursor = CreateCursor(TimeProvider.System, maxResponseBytes: 1_024);
+
+        var batch = await cursor.NextAsync(TestContext.Current.CancellationToken);
+
+        Assert.Same(EtcdWatchBatch.Compacted, batch);
+        Assert.Single(Handler.Uris);
+        Assert.Equal([EventIds.WatchResponseTooLong], Logger.EventIds);
     }
 
     [Fact]

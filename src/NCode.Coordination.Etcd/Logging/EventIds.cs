@@ -29,4 +29,9 @@ internal static class EventIds
     /// next endpoint.
     /// </summary>
     public const int WatchStreamStalled = Base + 3;
+
+    /// <summary>
+    /// A watch's stream carried a response longer than the limit, so the watch reads its keys again and resyncs.
+    /// </summary>
+    public const int WatchResponseTooLong = Base + 4;
 }

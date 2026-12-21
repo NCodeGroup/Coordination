@@ -6,13 +6,14 @@ using NCode.Coordination.Etcd.Wire;
 namespace NCode.Coordination.Etcd.Watches;
 
 /// <summary>
-/// What a watch hands its reader: the changes of one response of etcd, in revision order, or the news that etcd
-/// compacted the revision the watch would resume from, which ends the watch.
+/// What a watch hands its reader: the changes of one response of etcd, in revision order, or the news that the watch
+/// can't go on from its revision, since etcd compacted it or a response was longer than the limit, which ends the
+/// watch.
 /// </summary>
 internal sealed class EtcdWatchBatch
 {
     /// <summary>
-    /// Gets the batch that tells that etcd compacted the revision the watch would resume from.
+    /// Gets the batch that tells that the watch can't go on from its revision.
     /// </summary>
     public static EtcdWatchBatch Compacted { get; } = new([], true);
 
@@ -39,7 +40,7 @@ internal sealed class EtcdWatchBatch
     /// Creates a batch.
     /// </summary>
     /// <param name="events">The changes.</param>
-    /// <param name="isCompacted">True when etcd compacted the revision the watch would resume from.</param>
+    /// <param name="isCompacted">True when the watch can't go on from its revision.</param>
     private EtcdWatchBatch(EtcdWatchEvent[] events, bool isCompacted)
     {
         Events = events;
@@ -52,8 +53,8 @@ internal sealed class EtcdWatchBatch
     public EtcdWatchEvent[] Events { get; }
 
     /// <summary>
-    /// Gets a value indicating whether etcd compacted the revision the watch would resume from, so the reader reads the
-    /// keys again and starts a new watch.
+    /// Gets a value indicating whether the watch can't go on from its revision, since etcd compacted it or a response
+    /// was longer than the limit, so the reader reads the keys again and starts a new watch.
     /// </summary>
     public bool IsCompacted { get; }
 }

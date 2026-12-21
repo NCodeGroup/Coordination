@@ -47,4 +47,17 @@ internal static partial class Log
         Message = "A watch's stream delivered no change up to the revision its last check found; the watch moves it to the next endpoint."
     )]
     public static partial void WatchStreamStalled(this ILogger logger);
+
+    /// <summary>
+    /// Logs that a watch's stream carried a response longer than the limit and that the watch reads its keys again
+    /// and resyncs.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.WatchResponseTooLong,
+        Level = LogLevel.Warning,
+        Message = "A watch's stream carried a response longer than the limit; the watch reads its keys again and resyncs."
+    )]
+    public static partial void WatchResponseTooLong(this ILogger logger, Exception exception);
 }

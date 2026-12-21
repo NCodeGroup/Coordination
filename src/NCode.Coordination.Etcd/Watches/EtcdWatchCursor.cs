@@ -104,7 +104,8 @@ internal sealed class EtcdWatchCursor(
     /// <param name="cancellationToken">The token that cancels the read, the same for every read.</param>
     /// <returns>
     /// The changes of the next response that holds any, or <see cref="EtcdWatchBatch.Compacted"/> when etcd compacted
-    /// the revision the stream starts from, after which the watch reads nothing more.
+    /// the revision the stream starts from or a response was longer than the limit, after which the watch reads
+    /// nothing more.
     /// </returns>
     /// <exception cref="CoordinationException">
     /// etcd ended the watch twice in a row, or refused it with a failure other than <c>unavailable</c>.
@@ -139,6 +140,15 @@ internal sealed class EtcdWatchCursor(
                 Logger.WatchStreamFailed(exception);
                 await CloseAsync(true).ConfigureAwait(false);
                 continue;
+            }
+            catch (CoordinationException exception)
+                when (exception.Code == CoordinationErrorCodes.LimitExceeded)
+            {
+                // A response over the limit can't be read, so the reader reads its keys again and resyncs, as it does
+                // after a compaction, and its next stream starts from that read's revision.
+                Logger.WatchResponseTooLong(exception);
+                await CloseAsync(false).ConfigureAwait(false);
+                return EtcdWatchBatch.Compacted;
             }
 
             Pausing = false;
