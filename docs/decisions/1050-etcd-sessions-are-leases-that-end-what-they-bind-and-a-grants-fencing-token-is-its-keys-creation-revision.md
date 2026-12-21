@@ -96,10 +96,11 @@ grant's fencing token.**
    token.
 7. **Elections.** The key `_e/<role>/` holds the leader's value, up to 65,536 bytes, and the term is its creation
    revision. Resigning deletes the key with a `Txn` comparing that revision after the owner check.
-8. **Membership.** A member is `_g/<group>/<node id>/`, attached to its session's lease, and holds the node id, address
-   and metadata. A join reads the member and the marker: a key another session's lease holds is node id taken, and
-   otherwise a `Txn` compares the marker and the member's `MOD`, or `CREATE` 0, and puts it. A view is one linearizable
-   range of the group at its revision.
+8. **Membership.** A member is `_g/<group>/_<node id>/`, attached to its session's lease, and holds the node id,
+   address and metadata. A join reads the group's members: a member key another session's lease holds is node id
+   taken, and otherwise a `Txn` compares the marker, the member's `MOD`, or `CREATE` 0, and the `MOD` of each other key
+   of the session's lease in the group, deletes those keys, since a session that joins again replaces its entry, and
+   puts the member. A view is one linearizable range of the group at its revision.
 9. **Claims.** `_k/<name>/_<window start in Unix milliseconds>/` is created with a `Txn` comparing `CREATE` 0, with a
    pooled lease of the window's time to live (ADR-1013 rule 7,
    [ADR-1015](1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md)
