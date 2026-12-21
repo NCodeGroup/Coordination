@@ -46,7 +46,7 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
     [InlineData(ConsulImages.Release20)]
-    public async Task RunAsync_OnTheClusterWithoutATokenAndTheClusterProfile_PassesAndLeavesNoProbeKey(
+    public async Task RunAsync_OnTheClusterWithoutATokenAndTheClusterProfile_LeavesNoProbeKey(
         string release
     )
     {

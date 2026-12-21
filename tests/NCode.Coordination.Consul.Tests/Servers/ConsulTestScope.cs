@@ -57,6 +57,8 @@ internal sealed class ConsulTestScope : IDisposable
     /// </exception>
     public void Dispose()
     {
+        // ConsulDisposal.DisposeEachAsync disposes the servers in the same order and hides no failure either, but it
+        // wraps even one failure, with the failure it follows first; a test's one failure keeps its own type here.
         List<Exception>? failures = null;
         foreach (var disposable in Owned)
         {

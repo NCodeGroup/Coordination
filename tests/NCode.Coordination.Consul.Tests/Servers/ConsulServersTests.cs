@@ -85,6 +85,7 @@ public sealed class ConsulServersTests(ConsulServers servers)
         using var client = new HttpClient();
         var addresses = servers.Cluster(release).Addresses;
 
+        // The seam's own test reads the peers from one node; this one asks each node, so every node sees all three.
         foreach (var address in addresses)
         {
             var requestUri = new Uri(address, "v1/status/peers");
