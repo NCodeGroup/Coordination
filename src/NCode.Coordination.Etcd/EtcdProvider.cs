@@ -10,6 +10,7 @@ using NCode.Coordination.Etcd.Elections;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Membership;
+using NCode.Coordination.Etcd.Notifications;
 using NCode.Coordination.Etcd.Occurrences;
 using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Records;
@@ -23,8 +24,7 @@ using NCode.Coordination.Etcd.Watches;
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It serves every primitive but record watches
-/// and notifications, which it declares unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves every primitive.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -33,12 +33,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// The name that the provider declares.
     /// </summary>
     internal const string Name = "etcd";
-
-    /// <summary>
-    /// The reason that the provider gives for every primitive it declares unsupported.
-    /// </summary>
-    internal const string NotBuiltReason =
-        "The etcd provider doesn't serve this primitive yet: its story under https://github.com/NCodeGroup/Coordination/issues/35 hasn't landed.";
 
     /// <summary>
     /// Creates the provider and the services that share its seam to etcd.
@@ -150,8 +144,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: the primitives it serves with the profile's guarantees,
-    /// and the others unsupported.
+    /// Returns what the provider declares for every primitive, each of which it serves.
     /// </summary>
     /// <param name="profile">The profile whose consistency the provider declares.</param>
     /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
@@ -164,12 +157,13 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     }
 
     /// <summary>
-    /// Describes one primitive: the guarantees of a primitive the provider serves, or the reason it doesn't.
+    /// Describes one primitive: the guarantees that the provider declares for it.
     /// </summary>
     /// <param name="primitive">The primitive.</param>
     /// <param name="profile">The profile whose consistency the provider declares.</param>
     /// <returns>The support of the primitive.</returns>
-    // ADR-1047 rule 8, ADR-1048 rule 7, ADR-1049 rule 7 and ADR-1050 rule 4.
+    /// <exception cref="ArgumentOutOfRangeException">The primitive is none of <see cref="Primitives.All"/>.</exception>
+    // ADR-1047 rule 8, ADR-1048 rule 7, ADR-1049 rule 7, ADR-1050 rule 4 and ADR-1051 rule 10.
     private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
     {
         if (
@@ -208,7 +202,25 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             return PrimitiveSupport.Supported(primitive, profile.Consistency, Guarantees.Durable);
         }
 
-        return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+        if (primitive == Primitives.RecordWatch)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.AtMostOnceWithGapDetection
+            );
+        }
+
+        if (primitive == Primitives.Notification)
+        {
+            return PrimitiveSupport.Supported(primitive, Guarantees.AtMostOnceWithGapDetection);
+        }
+
+        throw new ArgumentOutOfRangeException(
+            nameof(primitive),
+            primitive,
+            "The etcd provider has no declaration for the primitive."
+        );
     }
 
     /// <inheritdoc />
@@ -228,6 +240,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         var services = new Dictionary<Type, object>
         {
             [typeof(IRecordService)] = new EtcdRecordService(Server, Leases, Keys),
+            [typeof(IRecordWatchService)] = new EtcdRecordWatchService(Keys, Watches),
             [typeof(ITransactionService)] = new EtcdTransactionService(Server, Leases, Keys),
             [typeof(IOccurrenceService)] = new EtcdOccurrenceService(Server, Leases, Keys),
             [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
@@ -244,6 +257,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
                 Polling
             ),
             [typeof(IClaimService)] = new EtcdClaimService(Server, Leases, Keys),
+            [typeof(INotificationService)] = new EtcdNotificationService(Server, Keys, Watches),
         };
 
         return services.ToFrozenDictionary();

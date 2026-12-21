@@ -32,6 +32,8 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             typeof(IElectionService),
             typeof(IMembershipService),
             typeof(IClaimService),
+            typeof(IRecordWatchService),
+            typeof(INotificationService),
         ];
 
     private static EtcdProvider CreateProvider(
@@ -135,34 +137,11 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     }
 
     [Fact]
-    public void Declaration_ForAnUnbuiltPrimitive_DeclaresItUnsupported()
+    public void Declaration_Always_DeclaresEveryPrimitiveSupported()
     {
         using var provider = CreateProvider([ClosedEndpoint]);
-        Primitive[] built =
-        [
-            Primitives.Record,
-            Primitives.Transaction,
-            Primitives.Occurrence,
-            Primitives.Set,
-            Primitives.Counter,
-            Primitives.Sequence,
-            Primitives.Session,
-            Primitives.Lease,
-            Primitives.Semaphore,
-            Primitives.Election,
-            Primitives.Membership,
-            Primitives.Claim,
-        ];
 
-        var unbuilt = provider.Declaration.Primitives.Where(support =>
-            !built.Contains(support.Primitive)
-        );
-
-        Assert.All(unbuilt, support =>
-        {
-            Assert.False(support.IsSupported);
-            Assert.Equal(EtcdProvider.NotBuiltReason, support.UnsupportedReason);
-        });
+        Assert.All(provider.Declaration.Primitives, support => Assert.True(support.IsSupported));
     }
 
     #endregion
@@ -179,7 +158,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
 
     [Theory]
     [MemberData(nameof(Profiles))]
-    public void Declare_Profile_DeclaresTheServedPrimitivesWithItsConsistency(EtcdProfile profile)
+    public void Declare_Profile_DeclaresEachPrimitiveWithItsGuarantees(EtcdProfile profile)
     {
         var primitives = EtcdProvider.Declare(profile);
 
@@ -193,6 +172,8 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             Guarantees.AtomicAcrossPartitions,
         ];
         Guarantee[] sequencing = [consistency, Guarantees.Durable];
+        Guarantee[] watching = [consistency, Guarantees.AtMostOnceWithGapDetection];
+        Guarantee[] notifying = [Guarantees.AtMostOnceWithGapDetection];
 
         PrimitiveSupport Support(Primitive primitive) =>
             primitives.Single(support => support.Primitive == primitive);
@@ -209,6 +190,8 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var election = Support(Primitives.Election);
         var membership = Support(Primitives.Membership);
         var claim = Support(Primitives.Claim);
+        var recordWatch = Support(Primitives.RecordWatch);
+        var notification = Support(Primitives.Notification);
 
         Assert.Equal<Guarantee>(expiring, record.Guarantees);
         Assert.Equal<Guarantee>(counting, transaction.Guarantees);
@@ -222,6 +205,8 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         Assert.Equal<Guarantee>(expiring, election.Guarantees);
         Assert.Equal<Guarantee>(expiring, membership.Guarantees);
         Assert.Equal<Guarantee>(expiring, claim.Guarantees);
+        Assert.Equal<Guarantee>(watching, recordWatch.Guarantees);
+        Assert.Equal<Guarantee>(notifying, notification.Guarantees);
     }
 
     #endregion
@@ -249,11 +234,11 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     }
 
     [Fact]
-    public void GetPrimitiveService_ForAnUnbuiltPrimitive_IsNull()
+    public void GetPrimitiveService_ForATypeThatIsNoService_IsNull()
     {
         using var provider = CreateProvider([ClosedEndpoint]);
 
-        var service = provider.GetPrimitiveService(typeof(INotificationService));
+        var service = provider.GetPrimitiveService(typeof(string));
 
         Assert.Null(service);
     }
