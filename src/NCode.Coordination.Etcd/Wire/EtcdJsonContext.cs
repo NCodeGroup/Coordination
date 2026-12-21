@@ -46,4 +46,5 @@ namespace NCode.Coordination.Etcd.Wire;
 [JsonSerializable(typeof(EtcdAuthenticateResponse))]
 [JsonSerializable(typeof(EtcdMemberListRequest))]
 [JsonSerializable(typeof(EtcdMemberListResponse))]
+[JsonSerializable(typeof(EtcdWatchRequest))]
 internal sealed partial class EtcdJsonContext : JsonSerializerContext;

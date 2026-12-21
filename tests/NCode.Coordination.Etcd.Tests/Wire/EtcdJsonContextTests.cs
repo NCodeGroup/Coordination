@@ -256,6 +256,38 @@ public sealed class EtcdJsonContextTests
     }
 
     [Fact]
+    public void Write_WatchRequest_WritesTheCreationWithStringRevisions()
+    {
+        var create = new EtcdWatchCreateRequest
+        {
+            Key = "a/"u8.ToArray(),
+            RangeEnd = "a0"u8.ToArray(),
+            StartRevision = 7,
+            ProgressNotify = true,
+            PrevKv = true,
+        };
+        var request = new EtcdWatchRequest { CreateRequest = create };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdWatchRequest);
+
+        Assert.Equal(
+            "{\"create_request\":{\"key\":\"YS8=\",\"range_end\":\"YTA=\",\"start_revision\":\"7\",\"progress_notify\":true,\"prev_kv\":true}}",
+            json
+        );
+    }
+
+    [Fact]
+    public void Write_WatchRequestOfOneKey_OmitsTheRangeEnd()
+    {
+        var create = new EtcdWatchCreateRequest { Key = "a/"u8.ToArray(), StartRevision = 1 };
+        var request = new EtcdWatchRequest { CreateRequest = create };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdWatchRequest);
+
+        Assert.Equal("{\"create_request\":{\"key\":\"YS8=\",\"start_revision\":\"1\"}}", json);
+    }
+
+    [Fact]
     public void Write_RangeRequestWithALeastModification_WritesItAsString()
     {
         var request = new EtcdRangeRequest
