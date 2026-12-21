@@ -1,0 +1,498 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Text;
+
+namespace NCode.Coordination.Consul.Keys.Tests;
+
+public sealed class ConsulKeysTests
+{
+    private const string Prefix = "p/";
+
+    private const string RecordsStart = "p/prod/ttcell/n7/_r/";
+
+    private const string KeyspacePath = "p/prod/ttcell/n7/";
+
+    private static Keyspace Keyspace { get; } = new("prod", "tcell", 7L);
+
+    private static ConsulKeys CreateKeys() => new(Prefix);
+
+    /// <summary>
+    /// Returns the encoding of one segment, as the path of a record key that holds only that segment ends.
+    /// </summary>
+    private static string EncodedSegment(KeySegment segment)
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey(segment);
+        var path = keys.ForKey(key, ConsulKeys.Records);
+
+        Assert.StartsWith(RecordsStart, path, StringComparison.Ordinal);
+        Assert.EndsWith("/", path, StringComparison.Ordinal);
+        return path[RecordsStart.Length..^1];
+    }
+
+    #region Constructor Tests
+
+    [Fact]
+    public void Constructor_NullPrefix_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => new ConsulKeys(null!));
+
+        Assert.Equal("prefix", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/")]
+    [InlineData("p")]
+    [InlineData("/p/")]
+    [InlineData("a//")]
+    [InlineData("./")]
+    [InlineData("a/../")]
+    [InlineData("a b/")]
+    public void Constructor_InvalidPrefix_Throws(string prefix)
+    {
+        var exception = Assert.Throws<ArgumentException>(() => new ConsulKeys(prefix));
+
+        Assert.Equal("prefix", exception.ParamName);
+        Assert.StartsWith(ConsulKeys.PrefixMessage, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Constructor_PrefixOf129Characters_Throws()
+    {
+        var prefix = new string('p', 128) + "/";
+
+        var exception = Assert.Throws<ArgumentException>(() => new ConsulKeys(prefix));
+
+        Assert.Equal("prefix", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_PrefixOf128Characters_IsKept()
+    {
+        var prefix = new string('p', 127) + "/";
+
+        var keys = new ConsulKeys(prefix);
+
+        Assert.Equal(prefix, keys.Prefix);
+    }
+
+    [Theory]
+    [InlineData("p/")]
+    [InlineData("..a/")]
+    public void Constructor_ValidPrefix_IsKept(string prefix)
+    {
+        var keys = new ConsulKeys(prefix);
+
+        Assert.Equal(prefix, keys.Prefix);
+    }
+
+    #endregion
+
+    #region DefaultPrefix Property Tests
+
+    [Fact]
+    public void DefaultPrefix_Always_IsValid()
+    {
+        var isValid = ConsulKeys.IsValidPrefix(ConsulKeys.DefaultPrefix);
+
+        Assert.True(isValid);
+    }
+
+    #endregion
+
+    #region IsValidPrefix Tests
+
+    [Fact]
+    public void IsValidPrefix_Null_ReturnsFalse()
+    {
+        var isValid = ConsulKeys.IsValidPrefix(null);
+
+        Assert.False(isValid);
+    }
+
+    [Fact]
+    public void IsValidPrefix_TrailingNewline_ReturnsFalse()
+    {
+        var isValid = ConsulKeys.IsValidPrefix("p/\n");
+
+        Assert.False(isValid);
+    }
+
+    #endregion
+
+    #region ForKeyspace Tests
+
+    [Fact]
+    public void ForKeyspace_Keyspace_IsPrefixClusterAndSegments()
+    {
+        var keys = CreateKeys();
+
+        var path = keys.ForKeyspace(Keyspace);
+
+        Assert.Equal(KeyspacePath, path);
+    }
+
+    [Fact]
+    public void ForKeyspace_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForKeyspace(null!));
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForPrimitive Tests
+
+    [Fact]
+    public void ForPrimitive_Tag_AddsTheTag()
+    {
+        var keys = CreateKeys();
+
+        var path = keys.ForPrimitive(Keyspace, ConsulKeys.Records);
+
+        Assert.Equal(RecordsStart, path);
+    }
+
+    [Fact]
+    public void ForPrimitive_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForPrimitive(Keyspace, "r"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForPrimitive_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForPrimitive(null!, ConsulKeys.Records)
+        );
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForPrimitive_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForPrimitive(Keyspace, null!)
+        );
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForKey Tests
+
+    [Fact]
+    public void ForKey_TextWithReservedCharacters_EscapesEachUtf8Byte()
+    {
+        var segment = KeySegment.FromString("aZ9-._ /~\u00e9");
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("taZ9-._~20~2F~7E~C3~A9", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Text64Characters_StaysText()
+    {
+        var text = new string('a', 64);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("t" + text, encoded);
+    }
+
+    [Fact]
+    public void ForKey_Text65Characters_IsItsDigest()
+    {
+        var text = new string('a', 65);
+        var segment = KeySegment.FromString(text);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("hY1NhxIu56rFBmOduqKt_GkFoXWrWKqkUbTAdTxfrCuA", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Number_IsNAndTheDecimal()
+    {
+        var segment = KeySegment.FromInt64(-42L);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("n-42", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Uuid_IsUAndThirtyTwoHexDigits()
+    {
+        var guid = Guid.Parse("0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9");
+        var segment = KeySegment.FromGuid(guid);
+
+        var encoded = EncodedSegment(segment);
+
+        Assert.Equal("u0a1b2c3d4e5f60718293a4b5c6d7e8f9", encoded);
+    }
+
+    [Fact]
+    public void ForKey_Key_AddsEachSegment()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("a", 2L);
+
+        var path = keys.ForKey(key, ConsulKeys.Records);
+
+        Assert.Equal("p/prod/ttcell/n7/_r/ta/n2/", path);
+    }
+
+    [Fact]
+    public void ForKey_PartitionDepth_AddsItsPart()
+    {
+        var keys = CreateKeys();
+        var unpartitioned = Keyspace.CreateKey("a", "b");
+        var partitioned = unpartitioned with { PartitionDepth = 1 };
+
+        var first = keys.ForKey(unpartitioned, ConsulKeys.Records);
+        var second = keys.ForKey(partitioned, ConsulKeys.Records);
+
+        Assert.NotEqual(first, second);
+        Assert.Equal("p/prod/ttcell/n7/_r/ta/tb/p1/", second);
+    }
+
+    [Fact]
+    public void ForKey_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("a");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForKey(key, "r"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForKey(null!, ConsulKeys.Records)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("a");
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForKey(key, null!));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForKey_LongestKey_IsUnder2048Bytes()
+    {
+        var prefix = new string('p', 127) + "/";
+        var keys = new ConsulKeys(prefix);
+        var long256 = new string('\u20ac', 256);
+        var keyspaceSegments = Enumerable
+            .Range(0, Keyspace.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256));
+        var keySegments = Enumerable
+            .Range(0, CoordinationKey.MaxSegments)
+            .Select(_ => KeySegment.FromString(long256))
+            .ToArray();
+        var cluster = new string('c', Keyspace.MaxClusterLength);
+        var keyspace = new Keyspace(cluster, keyspaceSegments);
+        var key = keyspace.CreateKey(keySegments) with
+        {
+            PartitionDepth = CoordinationKey.MaxSegments,
+        };
+
+        var path = keys.ForKey(key, ConsulKeys.Sets);
+
+        var bytes = Encoding.UTF8.GetByteCount(path);
+        Assert.True(bytes < 2048);
+    }
+
+    #endregion
+
+    #region ForOwnKeys Tests
+
+    [Fact]
+    public void ForOwnKeys_Key_AddsTheMark()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var path = keys.ForOwnKeys(key, ConsulKeys.Sets);
+
+        Assert.Equal("p/prod/ttcell/n7/_s/tset/_", path);
+    }
+
+    [Fact]
+    public void ForOwnKeys_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKeys(null!, ConsulKeys.Sets)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKeys_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForOwnKeys(key, "s"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForProbe Tests
+
+    [Fact]
+    public void ForProbe_HexToken_IsPrefixProbeAndToken()
+    {
+        var keys = CreateKeys();
+
+        var path = keys.ForProbe("0af");
+
+        Assert.Equal("p/_probe/0af/", path);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0AF")]
+    [InlineData("xyz")]
+    public void ForProbe_InvalidToken_Throws(string token)
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForProbe(token));
+
+        Assert.Equal("token", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ExpiryRegistry Property Tests
+
+    [Fact]
+    public void ExpiryRegistry_Always_IsPrefixAndTheExpiryTag()
+    {
+        var keys = CreateKeys();
+
+        var registry = keys.ExpiryRegistry;
+
+        Assert.Equal("p/_x/", registry);
+    }
+
+    #endregion
+
+    #region ForRegistration Tests
+
+    [Fact]
+    public void ForRegistration_KeyspacePath_IsRegistryAndDigest()
+    {
+        var keys = CreateKeys();
+
+        var path = keys.ForRegistration(KeyspacePath);
+
+        Assert.Equal("p/_x/X6JDFypXnN5ryV9YWpv6x8A7DEW0BzY-HsAkkf5CP9Q/", path);
+    }
+
+    #endregion
+
+    #region ForExpiryBuckets Tests
+
+    [Fact]
+    public void ForExpiryBuckets_KeyspacePath_AddsTheExpiryTag()
+    {
+        var path = ConsulKeys.ForExpiryBuckets(KeyspacePath);
+
+        Assert.Equal("p/prod/ttcell/n7/_x/", path);
+    }
+
+    #endregion
+
+    #region ForExpiryBucket Tests
+
+    [Fact]
+    public void ForExpiryBucket_Bucket_AddsTheBucket()
+    {
+        var path = ConsulKeys.ForExpiryBucket(KeyspacePath, 1767225610L);
+
+        Assert.Equal("p/prod/ttcell/n7/_x/1767225610/", path);
+    }
+
+    #endregion
+
+    #region ForExpiryEntry Tests
+
+    [Fact]
+    public void ForExpiryEntry_KeyPath_AddsTheDigestOfTheKeyPath()
+    {
+        var path = ConsulKeys.ForExpiryEntry(
+            KeyspacePath,
+            1767225610L,
+            "p/prod/ttcell/n7/_r/ta/n2/"
+        );
+
+        Assert.Equal(
+            "p/prod/ttcell/n7/_x/1767225610/e-6-6utYht9kH-dAflLbRnjN1yAxgy98wysJozFy8aA/",
+            path
+        );
+    }
+
+    #endregion
+
+    #region Digest Tests
+
+    [Fact]
+    public void Digest_NullPath_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => ConsulKeys.Digest(null!));
+
+        Assert.Equal("path", exception.ParamName);
+    }
+
+    #endregion
+
+    #region EncodeSegment Tests
+
+    [Fact]
+    public void EncodeSegment_NullSegment_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => ConsulKeys.EncodeSegment(null!));
+
+        Assert.Equal("segment", exception.ParamName);
+    }
+
+    #endregion
+}

@@ -1,0 +1,527 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Buffers.Text;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace NCode.Coordination.Consul.Keys;
+
+/// <summary>
+/// Encodes keyspaces and keys as Consul key paths under one configured prefix, so the keys of one keyspace, of one
+/// primitive and of one key prefix each form a contiguous range.
+/// </summary>
+/// <remarks>
+/// A key path is the prefix, the cluster and each keyspace segment, a primitive's tag and each key segment, every part
+/// followed by "/". A segment is escaped so it holds no "/", which keeps one key's paths from falling in another's
+/// range.
+/// </remarks>
+// ADR-1041 rules 1, 2 and 7.
+internal sealed partial class ConsulKeys
+{
+    /// <summary>
+    /// The key prefix when the options set none.
+    /// </summary>
+    public const string DefaultPrefix = "ncode-coordination/";
+
+    // ADR-1041 rule 1 gives each primitive its tag. A tag that no code uses yet is reserved for its primitive's story,
+    // so that no two primitives ever share one.
+    /// <summary>
+    /// The tag of the records of a keyspace.
+    /// </summary>
+    public const string Records = "_r";
+
+    /// <summary>
+    /// The tag of the occurrences of a keyspace.
+    /// </summary>
+    public const string Occurrences = "_o";
+
+    /// <summary>
+    /// The tag of the counters of a keyspace.
+    /// </summary>
+    public const string Counters = "_c";
+
+    /// <summary>
+    /// The tag of the sequences of a keyspace.
+    /// </summary>
+    public const string Sequences = "_q";
+
+    /// <summary>
+    /// The tag of the sets of a keyspace.
+    /// </summary>
+    public const string Sets = "_s";
+
+    /// <summary>
+    /// The tag of the leases of a keyspace.
+    /// </summary>
+    public const string Leases = "_l";
+
+    /// <summary>
+    /// The tag of the semaphores of a keyspace.
+    /// </summary>
+    public const string Semaphores = "_m";
+
+    /// <summary>
+    /// The tag of the elections of a keyspace.
+    /// </summary>
+    public const string Elections = "_e";
+
+    /// <summary>
+    /// The tag of the claims of a keyspace.
+    /// </summary>
+    public const string Claims = "_k";
+
+    /// <summary>
+    /// The tag of the groups of a keyspace.
+    /// </summary>
+    public const string Groups = "_g";
+
+    /// <summary>
+    /// The tag of the topics of a keyspace.
+    /// </summary>
+    public const string Topics = "_n";
+
+    /// <summary>
+    /// The tag of the sessions of a keyspace.
+    /// </summary>
+    public const string Sessions = "_a";
+
+    /// <summary>
+    /// The tag of the expiry layer: its registry under the prefix and its buckets under a keyspace.
+    /// </summary>
+    public const string Expiry = "_x";
+
+    /// <summary>
+    /// The longest key prefix, in characters.
+    /// </summary>
+    public const int MaxPrefixLength = 128;
+
+    /// <summary>
+    /// The message of the exception for a key prefix that is not valid.
+    /// </summary>
+    public const string PrefixMessage =
+        "A key prefix is up to 128 letters, digits, '-', '_', '.' and '/', in parts that each end in '/' and are neither empty, '.' nor '..'.";
+
+    /// <summary>
+    /// The longest escaped text, in characters, that a segment keeps as text before it is replaced by its digest.
+    /// </summary>
+    private const int MaxEscapedLength = 64;
+
+    /// <summary>
+    /// The most UTF-8 bytes of a text segment: 3 for each of its UTF-16 characters.
+    /// </summary>
+    private const int MaxTextBytes = KeySegment.MaxTextLength * 3;
+
+    /// <summary>
+    /// The letter that starts the part of a key path that holds the key's partition depth.
+    /// </summary>
+    private const char DepthMark = 'p';
+
+    /// <summary>
+    /// The part, and its "/", that follows the prefix in the key paths that a startup probe writes.
+    /// </summary>
+    private const string ProbePart = "_probe/";
+
+    /// <summary>
+    /// The hex digits that an escaped byte is written with, indexed by the value of each half of the byte.
+    /// </summary>
+    private const string HexDigits = "0123456789ABCDEF";
+
+    /// <summary>
+    /// Gets the pattern of a valid key prefix: one or more parts of letters, digits, '-', '_' and '.', each followed
+    /// by "/", none of them "." or "..". <see cref="IsValidPrefix"/> checks the length.
+    /// </summary>
+    [GeneratedRegex(@"^(?:(?!\.\.?/)[A-Za-z0-9._-]+/)+\z")]
+    private static partial Regex PrefixPattern { get; }
+
+    /// <summary>
+    /// Gets the pattern of a valid primitive tag: "_" and 1 or more lowercase letters.
+    /// </summary>
+    [GeneratedRegex(@"^_[a-z]+\z")]
+    private static partial Regex TagPattern { get; }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ConsulKeys"/> class.
+    /// </summary>
+    /// <param name="prefix">
+    /// The key prefix: up to 128 letters, digits, '-', '_', '.' and '/', in parts that each end in '/' and are neither
+    /// empty, '.' nor '..'.
+    /// </param>
+    /// <exception cref="ArgumentNullException">The prefix is null.</exception>
+    /// <exception cref="ArgumentException">The prefix is not valid.</exception>
+    public ConsulKeys(string prefix)
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+
+        if (!IsValidPrefix(prefix))
+        {
+            throw new ArgumentException(PrefixMessage, nameof(prefix));
+        }
+
+        Prefix = prefix;
+    }
+
+    /// <summary>
+    /// Gets the key prefix every key path starts with.
+    /// </summary>
+    public string Prefix { get; }
+
+    /// <summary>
+    /// Gets the path under which the expiry layer registers each keyspace: the prefix, "_x" and a "/".
+    /// </summary>
+    public string ExpiryRegistry => Prefix + Expiry + "/";
+
+    /// <summary>
+    /// Determines whether a text is a valid key prefix.
+    /// </summary>
+    /// <param name="prefix">The text.</param>
+    /// <returns>
+    /// True for up to 128 letters, digits, '-', '_', '.' and '/' in parts that each end in '/' and are neither empty,
+    /// '.' nor '..'.
+    /// </returns>
+    public static bool IsValidPrefix(string? prefix) =>
+        prefix is not null && prefix.Length <= MaxPrefixLength && PrefixPattern.IsMatch(prefix);
+
+    /// <summary>
+    /// Returns the start of every key path of a keyspace.
+    /// </summary>
+    /// <param name="keyspace">The keyspace.</param>
+    /// <returns>The prefix, the cluster and each encoded segment, each followed by "/".</returns>
+    /// <exception cref="ArgumentNullException">The keyspace is null.</exception>
+    public string ForKeyspace(Keyspace keyspace)
+    {
+        ArgumentNullException.ThrowIfNull(keyspace);
+
+        var path = new StringBuilder();
+        WriteKeyspace(path, keyspace);
+
+        return path.ToString();
+    }
+
+    /// <summary>
+    /// Returns the start of every key path of one primitive in a keyspace.
+    /// </summary>
+    /// <param name="keyspace">The keyspace.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <returns>The keyspace's start, the tag and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The keyspace or the tag is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    public string ForPrimitive(Keyspace keyspace, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(keyspace);
+        ValidateTag(tag);
+
+        var path = new StringBuilder();
+        WriteKeyspace(path, keyspace);
+        WritePart(path, tag);
+
+        return path.ToString();
+    }
+
+    /// <summary>
+    /// Returns the key path of one key, or the start of the paths under it.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <returns>
+    /// The primitive's start and each encoded key segment, each followed by "/", and, for a partition depth above 0,
+    /// "p" and the depth, followed by "/".
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The key or the tag is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    public string ForKey(CoordinationKey key, string tag)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ValidateTag(tag);
+
+        var path = new StringBuilder();
+        WriteKey(path, key, tag);
+
+        return path.ToString();
+    }
+
+    /// <summary>
+    /// Returns the start of the paths of the keys that a primitive keeps under a key, such as a set's members.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <returns>The key's path and "_".</returns>
+    /// <exception cref="ArgumentNullException">The key or the tag is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    public string ForOwnKeys(CoordinationKey key, string tag)
+    {
+        var path = ForKey(key, tag);
+
+        return path + "_";
+    }
+
+    /// <summary>
+    /// Returns the start of the key paths that one startup probe writes.
+    /// </summary>
+    /// <param name="token">The probe's token: 1 or more lowercase hex digits.</param>
+    /// <returns>The prefix, "_probe/", the token and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The token is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The token is empty or has a character that is not a lowercase hex digit.
+    /// </exception>
+    public string ForProbe(string token)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(token);
+
+        foreach (var character in token)
+        {
+            if (character is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
+            {
+                throw new ArgumentException(
+                    $"'{token}' is not a probe token: use 1 or more lowercase hex digits.",
+                    nameof(token)
+                );
+            }
+        }
+
+        return Prefix + ProbePart + token + "/";
+    }
+
+    /// <summary>
+    /// Returns the path under which the expiry layer registers one keyspace.
+    /// </summary>
+    /// <param name="keyspacePath">The keyspace's path, as <see cref="ForKeyspace"/> returns it.</param>
+    /// <returns>The registry's path, the digest of the keyspace's path and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The keyspace's path is null.</exception>
+    public string ForRegistration(string keyspacePath)
+    {
+        var digest = Digest(keyspacePath);
+
+        return ExpiryRegistry + digest + "/";
+    }
+
+    /// <summary>
+    /// Returns the start of the expiry buckets of a keyspace.
+    /// </summary>
+    /// <param name="keyspacePath">The keyspace's path, as <see cref="ForKeyspace"/> returns it.</param>
+    /// <returns>The keyspace's path, "_x" and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The keyspace's path is null.</exception>
+    public static string ForExpiryBuckets(string keyspacePath)
+    {
+        ArgumentNullException.ThrowIfNull(keyspacePath);
+
+        return keyspacePath + Expiry + "/";
+    }
+
+    /// <summary>
+    /// Returns the start of the entries of one expiry bucket of a keyspace.
+    /// </summary>
+    /// <param name="keyspacePath">The keyspace's path, as <see cref="ForKeyspace"/> returns it.</param>
+    /// <param name="bucket">The bucket, as the second of the unix time that its entries expire in.</param>
+    /// <returns>The start of the keyspace's buckets, the bucket in decimal and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The keyspace's path is null.</exception>
+    public static string ForExpiryBucket(string keyspacePath, long bucket)
+    {
+        var buckets = ForExpiryBuckets(keyspacePath);
+
+        return string.Create(CultureInfo.InvariantCulture, $"{buckets}{bucket}/");
+    }
+
+    /// <summary>
+    /// Returns the path of the expiry entry of one key.
+    /// </summary>
+    /// <param name="keyspacePath">The keyspace's path, as <see cref="ForKeyspace"/> returns it.</param>
+    /// <param name="bucket">The bucket, as the second of the unix time that the entry expires in.</param>
+    /// <param name="keyPath">The key's path, as <see cref="ForKey"/> returns it.</param>
+    /// <returns>The bucket's start, the digest of the key's path and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The keyspace's path or the key's path is null.</exception>
+    public static string ForExpiryEntry(string keyspacePath, long bucket, string keyPath)
+    {
+        var start = ForExpiryBucket(keyspacePath, bucket);
+        var digest = Digest(keyPath);
+
+        return start + digest + "/";
+    }
+
+    /// <summary>
+    /// Returns the digest that names a path inside an expiry path.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The unpadded Base64Url of the SHA-256 of the path's UTF-8.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    public static string Digest(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        var bytes = Encoding.UTF8.GetBytes(path);
+
+        return DigestOf(bytes);
+    }
+
+    /// <summary>
+    /// Encodes one segment as a letter for its kind and its value: "t" and the escaped text, or "h" and the digest of
+    /// a long text, "n" and the invariant decimal, or "u" and the 32 hex digits of the UUID.
+    /// </summary>
+    /// <param name="segment">The segment.</param>
+    /// <returns>The encoded segment, without a "/".</returns>
+    /// <exception cref="ArgumentNullException">The segment is null.</exception>
+    /// <exception cref="ArgumentException">The segment holds no value for its kind.</exception>
+    public static string EncodeSegment(KeySegment segment)
+    {
+        ArgumentNullException.ThrowIfNull(segment);
+
+        switch (segment)
+        {
+            case { Kind: KeySegmentKind.Text, Text: { } text }:
+                return EncodeText(text);
+            case { Kind: KeySegmentKind.Number, Number: { } number }:
+                return string.Create(CultureInfo.InvariantCulture, $"n{number}");
+            case { Kind: KeySegmentKind.Uuid, Uuid: { } uuid }:
+                return string.Create(CultureInfo.InvariantCulture, $"u{uuid:N}");
+            default:
+                throw new ArgumentException(
+                    "The segment holds no value for its kind.",
+                    nameof(segment)
+                );
+        }
+    }
+
+    /// <summary>
+    /// Writes the start of every key path of a keyspace: the prefix, the cluster and each encoded segment, each
+    /// followed by "/".
+    /// </summary>
+    /// <param name="destination">The builder that the path is written to.</param>
+    /// <param name="keyspace">The keyspace.</param>
+    private void WriteKeyspace(StringBuilder destination, Keyspace keyspace)
+    {
+        destination.Append(Prefix);
+        WritePart(destination, keyspace.Cluster);
+        WriteSegments(destination, keyspace.Segments);
+    }
+
+    /// <summary>
+    /// Writes the path of a key: the keyspace's start, the tag, each encoded segment and, for a partition depth above
+    /// 0, "p" and the depth, each followed by "/".
+    /// </summary>
+    /// <param name="destination">The builder that the path is written to.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag.</param>
+    private void WriteKey(StringBuilder destination, CoordinationKey key, string tag)
+    {
+        WriteKeyspace(destination, key.Keyspace);
+        WritePart(destination, tag);
+        WriteSegments(destination, key.Segments);
+
+        // A partition depth is part of a key's identity. "p" starts no encoded segment and no tag, and a depth of 0
+        // adds nothing.
+        if (key.PartitionDepth > 0)
+        {
+            destination.Append(CultureInfo.InvariantCulture, $"{DepthMark}{key.PartitionDepth}/");
+        }
+    }
+
+    /// <summary>
+    /// Writes a part of a key path that needs no escaping, such as a cluster or a tag, and the "/" that follows it.
+    /// </summary>
+    /// <param name="destination">The builder that the part is written to.</param>
+    /// <param name="part">The part, which holds only ASCII letters, digits, '-' and '_'.</param>
+    private static void WritePart(StringBuilder destination, string part)
+    {
+        destination.Append(part);
+        destination.Append('/');
+    }
+
+    /// <summary>
+    /// Writes each segment, encoded, and the "/" that follows it.
+    /// </summary>
+    /// <param name="destination">The builder that the segments are written to.</param>
+    /// <param name="segments">The segments.</param>
+    private static void WriteSegments(StringBuilder destination, IEnumerable<KeySegment> segments)
+    {
+        foreach (var segment in segments)
+        {
+            var encoded = EncodeSegment(segment);
+            WritePart(destination, encoded);
+        }
+    }
+
+    /// <summary>
+    /// Encodes the text of a segment: "t" and the text's ASCII letters, digits, '-', '.' and '_' as they are and every
+    /// other UTF-8 byte as '~' and two uppercase hex digits; or, once that passes 64 characters, "h" and the digest.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <returns>The encoded text.</returns>
+    private static string EncodeText(string text)
+    {
+        Span<byte> buffer = stackalloc byte[MaxTextBytes];
+        var length = Encoding.UTF8.GetBytes(text, buffer);
+        var bytes = buffer[..length];
+
+        var escapedLength = 0;
+        foreach (var value in bytes)
+        {
+            escapedLength += IsUnreserved((char)value) ? 1 : 3;
+        }
+
+        if (escapedLength > MaxEscapedLength)
+        {
+            return "h" + DigestOf(bytes);
+        }
+
+        var escaped = new StringBuilder(escapedLength + 1);
+        escaped.Append('t');
+        foreach (var value in bytes)
+        {
+            if (IsUnreserved((char)value))
+            {
+                escaped.Append((char)value);
+            }
+            else
+            {
+                escaped.Append('~');
+                escaped.Append(HexDigits[value >> 4]);
+                escaped.Append(HexDigits[value & 0xF]);
+            }
+        }
+
+        return escaped.ToString();
+    }
+
+    /// <summary>
+    /// Returns the unpadded Base64Url of the SHA-256 of some bytes.
+    /// </summary>
+    /// <param name="bytes">The bytes.</param>
+    /// <returns>The 43 characters of the hash.</returns>
+    private static string DigestOf(ReadOnlySpan<byte> bytes)
+    {
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(bytes, hash);
+
+        return Base64Url.EncodeToString(hash);
+    }
+
+    /// <summary>
+    /// Determines whether the escaped text of a segment keeps a character as it is.
+    /// </summary>
+    /// <param name="character">The character, from one UTF-8 byte.</param>
+    /// <returns>True for an ASCII letter or digit, '-', '.' and '_'.</returns>
+    private static bool IsUnreserved(char character) =>
+        character is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9')
+        || character is '-' or '.' or '_';
+
+    /// <summary>
+    /// Checks that a tag is "_" and 1 or more lowercase letters.
+    /// </summary>
+    /// <param name="tag">The tag.</param>
+    /// <exception cref="ArgumentNullException">The tag is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    private static void ValidateTag(string tag)
+    {
+        ArgumentNullException.ThrowIfNull(tag);
+
+        if (!TagPattern.IsMatch(tag))
+        {
+            throw new ArgumentException(
+                $"'{tag}' is not a tag: use \"_\" and 1 or more lowercase letters.",
+                nameof(tag)
+            );
+        }
+    }
+}
