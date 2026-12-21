@@ -362,6 +362,141 @@ internal sealed class EtcdServer(
     }
 
     /// <summary>
+    /// Opens a watch stream on the current endpoint.
+    /// </summary>
+    /// <remarks>
+    /// The request's timeout bounds the wait for the answer's status; the stream then stays open, with no timeout, until
+    /// its connection is disposed. etcd answers a watch it refuses, such as one with a token it no longer accepts, with
+    /// a response that ends the watch, which the caller reads from the stream.
+    /// </remarks>
+    /// <param name="request">The request that creates the watch.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The open stream, which the caller disposes.</returns>
+    /// <exception cref="ArgumentNullException">The request is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or etcd answered with a status other than 200; a watch writes nothing, so the outcome is
+    /// known.
+    /// </exception>
+    // ADR-1047 rules 3 and 7, and ADR-1051 rule 2.
+    public async ValueTask<EtcdWatchConnection> OpenWatchAsync(
+        EtcdWatchCreateRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        EnsureAllowed();
+
+        var watch = new EtcdWatchRequest { CreateRequest = request };
+        var body = JsonSerializer.SerializeToUtf8Bytes(
+            watch,
+            EtcdJsonContext.Default.EtcdWatchRequest
+        );
+
+        string? sent = null;
+        if (Credentials is not null)
+        {
+            sent = Volatile.Read(ref token);
+            if (sent is null)
+            {
+                sent = await RenewTokenAsync(stale: null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        var index = Volatile.Read(ref endpointIndex);
+        var uri = new Uri(Settings.Endpoints[index], EtcdOperations.WatchPath);
+        using var content = new ByteArrayContent(body);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var message = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
+        if (sent is not null)
+        {
+            message.Headers.TryAddWithoutValidation("Authorization", sent);
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Settings.RequestTimeout);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await Transport
+                .Client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException exception)
+            when (!cancellationToken.IsCancellationRequested)
+        {
+            MoveToNextEndpoint(index);
+            throw EtcdFailures.Lost(exception, false);
+        }
+        catch (IOException exception)
+        {
+            MoveToNextEndpoint(index);
+            throw EtcdFailures.Lost(exception, false);
+        }
+        catch (HttpRequestException exception)
+        {
+            MoveToNextEndpoint(index);
+            throw EtcdFailures.IsNotSent(exception)
+                ? EtcdFailures.NotSent(exception)
+                : EtcdFailures.Lost(exception, false);
+        }
+
+        var opened = false;
+        try
+        {
+            var status = response.StatusCode;
+            if (status != HttpStatusCode.OK)
+            {
+                using var answer = new EtcdPooledBuffer();
+                var fits = await ReadBodyAsync(
+                        response.Content,
+                        answer,
+                        FirstReadBytes,
+                        timeout.Token
+                    )
+                    .ConfigureAwait(false);
+                if (!KeepsEndpoint(status, false))
+                {
+                    MoveToNextEndpoint(index);
+                }
+
+                var errorBody = fits ? answer.WrittenMemory.Span : [];
+                throw Fail(status, errorBody, false, false);
+            }
+
+            var stream = await response
+                .Content.ReadAsStreamAsync(timeout.Token)
+                .ConfigureAwait(false);
+            var connection = new EtcdWatchConnection(
+                response,
+                stream,
+                index,
+                Settings.MaxResponseBytes
+            );
+            opened = true;
+            return connection;
+        }
+        catch (OperationCanceledException exception)
+            when (!cancellationToken.IsCancellationRequested)
+        {
+            MoveToNextEndpoint(index);
+            throw EtcdFailures.Lost(exception, false);
+        }
+        catch (IOException exception)
+        {
+            MoveToNextEndpoint(index);
+            throw EtcdFailures.Lost(exception, false);
+        }
+        finally
+        {
+            if (!opened)
+            {
+                response.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
     /// Authenticates the user again, and keeps the new token for the requests that follow.
     /// </summary>
     /// <param name="cancellationToken">The token that cancels the call.</param>
