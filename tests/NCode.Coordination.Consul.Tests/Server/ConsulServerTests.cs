@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Net;
 using System.Text;
 using NCode.Coordination.Consul.Tests.Servers;
+using NCode.Coordination.Consul.Wire;
 
 namespace NCode.Coordination.Consul.Server.Tests;
 
@@ -799,6 +800,384 @@ public sealed class ConsulServerTests : IDisposable
         Scope.Own(client);
 
         Assert.Equal(tooShort, server.ClientTimeoutTooShort);
+    }
+
+    #endregion
+
+    #region TransactAsync Tests
+
+    [Fact]
+    public async Task TransactAsync_NoOperation_ThrowsArgumentException()
+    {
+        var server = CreateServer();
+        List<ConsulTxnKv> operations = [];
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            server.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
+    public async Task TransactAsync_SixtyFiveOperations_ThrowsLimitExceededAndSendsNothing()
+    {
+        var server = CreateServer();
+        var operations = new List<ConsulTxnKv>(65);
+        for (var i = 0; i < 65; i++)
+        {
+            var operation = new ConsulTxnKv { Verb = ConsulTxnKv.Verbs.Delete, Key = "a/" };
+            operations.Add(operation);
+        }
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains("65", exception.Message);
+        Assert.Contains("64", exception.Message);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
+    public async Task TransactAsync_Write_SendsTheOperationsAndReadsTheResult()
+    {
+        var server = CreateServer();
+        const string json = """{"Results":[{"KV":{"Key":"a/","ModifyIndex":9}}],"Errors":null}""";
+        var ok = Respond(HttpStatusCode.OK, json);
+        Handler.Answers.Enqueue(ok);
+        List<ConsulTxnKv> operations =
+        [
+            new() { Verb = ConsulTxnKv.Verbs.CheckNotExists, Key = "a/" },
+            new()
+            {
+                Verb = ConsulTxnKv.Verbs.Set,
+                Key = "a/",
+                Value = [1, 2],
+            },
+        ];
+
+        var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.True(outcome.Applied);
+        var result = Assert.Single(outcome.Results);
+        Assert.Equal("a/", result.Key);
+        Assert.Equal(9UL, result.ModifyIndex);
+        Assert.Empty(outcome.Errors);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal("http://127.0.0.1:8500/v1/txn?dc=dc2", uri.OriginalString);
+        var method = Assert.Single(Handler.Methods);
+        Assert.Equal(HttpMethod.Put, method);
+        var body = Assert.Single(Handler.Bodies);
+        var text = Encoding.UTF8.GetString(body);
+        const string expected =
+            """[{"KV":{"Verb":"check-not-exists","Key":"a/"}},{"KV":{"Verb":"set","Key":"a/","Value":"AQI="}}]""";
+        Assert.Equal(expected, text);
+        var contentType = Assert.Single(Handler.ContentTypes);
+        Assert.StartsWith("application/json", contentType);
+    }
+
+    [Fact]
+    public async Task TransactAsync_Get_SendsAConsistentReadThatIsNotAWrite()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, """{"Results":[{"KV":{"Key":"a/"}}],"Errors":null}""");
+        Handler.Answers.Enqueue(ok);
+        List<ConsulTxnKv> operations = [new() { Verb = ConsulTxnKv.Verbs.Get, Key = "a/" }];
+
+        var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.True(outcome.Applied);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal("http://127.0.0.1:8500/v1/txn?consistent&dc=dc2", uri.OriginalString);
+    }
+
+    [Fact]
+    public async Task TransactAsync_ReadOnlyWithoutAnswer_IsKnown()
+    {
+        var server = CreateServer();
+        var ended = new HttpRequestException(HttpRequestError.ResponseEnded, "ended");
+        var fault = Fault(ended);
+        Handler.Answers.Enqueue(fault);
+        List<ConsulTxnKv> operations = [new() { Verb = ConsulTxnKv.Verbs.Get, Key = "a/" }];
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task TransactAsync_Conflict_IsNotAppliedAndReadsTheErrors()
+    {
+        var server = CreateServer();
+        const string json = """{"Results":null,"Errors":[{"OpIndex":1,"What":"key exists"}]}""";
+        var conflict = Respond(HttpStatusCode.Conflict, json);
+        Handler.Answers.Enqueue(conflict);
+        List<ConsulTxnKv> operations =
+        [
+            new() { Verb = ConsulTxnKv.Verbs.CheckNotExists, Key = "a/" },
+            new() { Verb = ConsulTxnKv.Verbs.CheckNotExists, Key = "b/" },
+        ];
+
+        var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.False(outcome.Applied);
+        Assert.Empty(outcome.Results);
+        var error = Assert.Single(outcome.Errors);
+        Assert.Equal(1, error.OpIndex);
+        Assert.Equal("key exists", error.What);
+    }
+
+    [Fact]
+    public async Task TransactAsync_ConflictWithoutErrors_IsUnknownUnavailable()
+    {
+        var server = CreateServer();
+        var conflict = Respond(HttpStatusCode.Conflict, """{"Errors":null}""");
+        Handler.Answers.Enqueue(conflict);
+        List<ConsulTxnKv> operations = [new() { Verb = ConsulTxnKv.Verbs.Delete, Key = "a/" }];
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task TransactAsync_InternalServerErrorToAWrite_IsUnknown()
+    {
+        var server = CreateServer();
+        var failed = Respond(HttpStatusCode.InternalServerError, "oops");
+        Handler.Answers.Enqueue(failed);
+        List<ConsulTxnKv> operations = [new() { Verb = ConsulTxnKv.Verbs.Delete, Key = "a/" }];
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task TransactAsync_BodyOverMaxBodyBytes_ThrowsLimitExceededAndSendsNothing()
+    {
+        var server = CreateServer();
+        var operations = new List<ConsulTxnKv>(ConsulServer.MaxOperations);
+        for (var i = 0; i < ConsulServer.MaxOperations; i++)
+        {
+            var operation = new ConsulTxnKv
+            {
+                Verb = ConsulTxnKv.Verbs.Set,
+                Key = "a/",
+                Value = new byte[8_200],
+            };
+            operations.Add(operation);
+        }
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Empty(Handler.Uris);
+    }
+
+    #endregion
+
+    #region CreateSessionAsync Tests
+
+    [Fact]
+    public async Task CreateSessionAsync_Session_SendsItAndReadsTheId()
+    {
+        var server = CreateServer();
+        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
+        var ok = Respond(HttpStatusCode.OK, "{\"ID\":\"" + id + "\"}");
+        Handler.Answers.Enqueue(ok);
+        var create = new ConsulSessionCreateRequest
+        {
+            Name = "n",
+            Behavior = "delete",
+            Ttl = "30s",
+        };
+
+        var created = await server.CreateSessionAsync(
+            create,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(id, created);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal("http://127.0.0.1:8500/v1/session/create?dc=dc2", uri.OriginalString);
+        var method = Assert.Single(Handler.Methods);
+        Assert.Equal(HttpMethod.Put, method);
+        var body = Assert.Single(Handler.Bodies);
+        var text = Encoding.UTF8.GetString(body);
+        Assert.Equal("""{"Name":"n","Behavior":"delete","TTL":"30s"}""", text);
+    }
+
+    [Fact]
+    public async Task CreateSessionAsync_AnswerWithoutAnId_IsUnknownUnavailable()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, "{}");
+        Handler.Answers.Enqueue(ok);
+        var create = new ConsulSessionCreateRequest();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.CreateSessionAsync(create, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
+    }
+
+    #endregion
+
+    #region RenewSessionAsync Tests
+
+    [Fact]
+    public async Task RenewSessionAsync_Session_SendsAPutAndReadsTheFirstSession()
+    {
+        var server = CreateServer();
+        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
+        var ok = Respond(HttpStatusCode.OK, "[{\"ID\":\"" + id + "\",\"TTL\":\"30s\"}]");
+        Handler.Answers.Enqueue(ok);
+
+        var session = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(session);
+        Assert.Equal(id, session.Id);
+        Assert.Equal("30s", session.Ttl);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal(
+            "http://127.0.0.1:8500/v1/session/renew/" + id + "?dc=dc2",
+            uri.OriginalString
+        );
+        var method = Assert.Single(Handler.Methods);
+        Assert.Equal(HttpMethod.Put, method);
+    }
+
+    [Fact]
+    public async Task RenewSessionAsync_NotFound_ReadsNull()
+    {
+        var server = CreateServer();
+        var notFound = Respond(HttpStatusCode.NotFound, "Session id not found");
+        Handler.Answers.Enqueue(notFound);
+        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
+
+        var session = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
+
+        Assert.Null(session);
+    }
+
+    [Fact]
+    public async Task RenewSessionAsync_IdThatIsNotAGuid_ThrowsArgumentExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            server.RenewSessionAsync("../x", TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Empty(Handler.Uris);
+    }
+
+    #endregion
+
+    #region DestroySessionAsync Tests
+
+    [Fact]
+    public async Task DestroySessionAsync_Session_SendsAPutAndReadsItsAnswer()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, "true");
+        Handler.Answers.Enqueue(ok);
+        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
+
+        var destroyed = await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
+
+        Assert.True(destroyed);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal(
+            "http://127.0.0.1:8500/v1/session/destroy/" + id + "?dc=dc2",
+            uri.OriginalString
+        );
+        var method = Assert.Single(Handler.Methods);
+        Assert.Equal(HttpMethod.Put, method);
+    }
+
+    [Fact]
+    public async Task DestroySessionAsync_IdThatIsNotAGuid_ThrowsArgumentExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            server.DestroySessionAsync("../x", TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Empty(Handler.Uris);
+    }
+
+    #endregion
+
+    #region ReadSessionAsync Tests
+
+    [Fact]
+    public async Task ReadSessionAsync_EmptyArray_ReadsNullAndTheIndex()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, "[]", "12");
+        Handler.Answers.Enqueue(ok);
+        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
+
+        var read = await server.ReadSessionAsync(id, null, TestContext.Current.CancellationToken);
+
+        Assert.Null(read.Session);
+        Assert.Equal(12UL, read.Index);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal("http://127.0.0.1:8500/v1/session/info/" + id + "?dc=dc2", uri.OriginalString);
+        var method = Assert.Single(Handler.Methods);
+        Assert.Equal(HttpMethod.Get, method);
+    }
+
+    [Fact]
+    public async Task ReadSessionAsync_WaitIndex_SendsABlockingQueryAndReadsTheSession()
+    {
+        var server = CreateServer();
+        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
+        var ok = Respond(HttpStatusCode.OK, "[{\"ID\":\"" + id + "\"}]", "13");
+        Handler.Answers.Enqueue(ok);
+
+        var read = await server.ReadSessionAsync(id, 0, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(read.Session);
+        Assert.Equal(id, read.Session.Id);
+        Assert.Equal(13UL, read.Index);
+        var uri = Assert.Single(Handler.Uris);
+        Assert.Equal(
+            "http://127.0.0.1:8500/v1/session/info/" + id + "?index=1&wait=50000ms&dc=dc2",
+            uri.OriginalString
+        );
+    }
+
+    [Fact]
+    public async Task ReadSessionAsync_IdThatIsNotAGuid_ThrowsArgumentExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            server.ReadSessionAsync("../x", null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Empty(Handler.Uris);
     }
 
     #endregion

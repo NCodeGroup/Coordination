@@ -43,6 +43,11 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     public const int MaxErrorTextLength = 256;
 
     /// <summary>
+    /// The most operations that the seam sends in one transaction: Consul's limit.
+    /// </summary>
+    public const int MaxOperations = 64;
+
+    /// <summary>
     /// The most bytes that the first read of an answer asks room for, before any byte of the answer arrives.
     /// </summary>
     public const int FirstReadBytes = 16_384;
@@ -117,13 +122,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
 
         if (read.WaitIndex is { } waitIndex)
         {
-            var index = Math.Max(waitIndex, 1UL);
-            var indexText = index.ToString(CultureInfo.InvariantCulture);
-            AddPart(builder, "index=" + indexText, ref hasQuery);
-
-            var milliseconds = (long)Settings.BlockingWait.TotalMilliseconds;
-            var waitText = milliseconds.ToString(CultureInfo.InvariantCulture);
-            AddPart(builder, "wait=" + waitText + "ms", ref hasQuery);
+            AddWait(builder, waitIndex, ref hasQuery);
         }
 
         AddDatacenter(builder, ref hasQuery);
@@ -346,6 +345,349 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
             .ConfigureAwait(false);
 
         return version ?? new ConsulVersion();
+    }
+
+    /// <summary>
+    /// Makes the operations of a transaction on the key-value store, all or none.
+    /// </summary>
+    /// <param name="operations">The operations, in the order Consul makes them.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// Whether Consul committed the transaction, with the entries of the operations when it did, and the failures of the
+    /// operations when it rolled the transaction back.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The operations are null.</exception>
+    /// <exception cref="ArgumentException">The transaction holds no operation.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<ConsulTxnOutcome> TransactAsync(
+        IReadOnlyList<ConsulTxnKv> operations,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+
+        if (operations.Count == 0)
+        {
+            throw new ArgumentException(
+                "A transaction holds at least one operation.",
+                nameof(operations)
+            );
+        }
+
+        if (operations.Count > MaxOperations)
+        {
+            throw TooManyOperations(operations.Count);
+        }
+
+        var wire = new ConsulTxnOperation[operations.Count];
+        var readOnly = true;
+        var position = 0;
+        foreach (var operation in operations)
+        {
+            wire[position] = new ConsulTxnOperation { Kv = operation };
+            position++;
+
+            if (!IsReadOnly(operation.Verb))
+            {
+                readOnly = false;
+            }
+        }
+
+        var builder = new StringBuilder("v1/txn");
+        var hasQuery = false;
+        if (readOnly)
+        {
+            AddPart(builder, "consistent", ref hasQuery);
+        }
+
+        AddDatacenter(builder, ref hasQuery);
+
+        var write = !readOnly;
+        var body = JsonSerializer.SerializeToUtf8Bytes(
+            wire,
+            ConsulJsonContext.Default.ConsulTxnOperationArray
+        );
+        var requestPath = builder.ToString();
+        var request = new ConsulRequest(HttpMethod.Put, requestPath, write)
+        {
+            Body = body,
+            ContentType = "application/json",
+        };
+        var info = ConsulJsonContext.Default.ConsulTxnResponse;
+        var (status, answer, _) = await SendAsync(
+                request,
+                info,
+                takesNotFound: false,
+                takesConflict: true,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        var response = answer ?? new ConsulTxnResponse();
+
+        if (status == HttpStatusCode.Conflict)
+        {
+            if (response.Errors.Length == 0)
+            {
+                var noErrors = new JsonException(
+                    "The Consul server rolled the transaction back and named no failure."
+                );
+                throw ConsulFailures.Lost(noErrors, write);
+            }
+
+            var errors = ImmutableCollectionsMarshal.AsImmutableArray(response.Errors);
+            return new ConsulTxnOutcome(false, [], errors);
+        }
+
+        var results = ImmutableArray.CreateBuilder<ConsulKvEntry>(response.Results.Length);
+        foreach (var result in response.Results)
+        {
+            if (result.Kv is { } entry)
+            {
+                results.Add(entry);
+            }
+        }
+
+        var committed = results.ToImmutable();
+        return new ConsulTxnOutcome(true, committed, []);
+    }
+
+    /// <summary>
+    /// Creates a session.
+    /// </summary>
+    /// <param name="create">The session to create.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The ID of the session created.</returns>
+    /// <exception cref="ArgumentNullException">The session to create is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<string> CreateSessionAsync(
+        ConsulSessionCreateRequest create,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(create);
+
+        var builder = new StringBuilder("v1/session/create");
+        var hasQuery = false;
+        AddDatacenter(builder, ref hasQuery);
+
+        var body = JsonSerializer.SerializeToUtf8Bytes(
+            create,
+            ConsulJsonContext.Default.ConsulSessionCreateRequest
+        );
+        var requestPath = builder.ToString();
+        var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true)
+        {
+            Body = body,
+            ContentType = "application/json",
+        };
+        var info = ConsulJsonContext.Default.ConsulSessionCreateResponse;
+        var (_, response, _) = await SendAsync(
+                request,
+                info,
+                takesNotFound: false,
+                takesConflict: false,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        if (string.IsNullOrEmpty(response?.Id))
+        {
+            var noId = new JsonException("The Consul server created a session and named no ID.");
+            throw ConsulFailures.Lost(noId, write: true);
+        }
+
+        return response.Id;
+    }
+
+    /// <summary>
+    /// Renews a session, which restarts its time to live.
+    /// </summary>
+    /// <param name="id">The ID of the session.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The session, or null when it does not exist.</returns>
+    /// <exception cref="ArgumentNullException">The ID is null.</exception>
+    /// <exception cref="ArgumentException">The ID is not a GUID.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<ConsulSession?> RenewSessionAsync(
+        string id,
+        CancellationToken cancellationToken
+    )
+    {
+        EnsureSessionId(id);
+
+        var builder = new StringBuilder("v1/session/renew/");
+        builder.Append(id);
+        var hasQuery = false;
+        AddDatacenter(builder, ref hasQuery);
+
+        var requestPath = builder.ToString();
+        var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true);
+        var info = ConsulJsonContext.Default.ConsulSessionArray;
+        var (status, sessions, _) = await SendAsync(
+                request,
+                info,
+                takesNotFound: true,
+                takesConflict: false,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        if (status == HttpStatusCode.NotFound || sessions is null || sessions.Length == 0)
+        {
+            return null;
+        }
+
+        return sessions[0];
+    }
+
+    /// <summary>
+    /// Destroys a session.
+    /// </summary>
+    /// <param name="id">The ID of the session.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when Consul destroyed the session.</returns>
+    /// <exception cref="ArgumentNullException">The ID is null.</exception>
+    /// <exception cref="ArgumentException">The ID is not a GUID.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<bool> DestroySessionAsync(string id, CancellationToken cancellationToken)
+    {
+        EnsureSessionId(id);
+
+        var builder = new StringBuilder("v1/session/destroy/");
+        builder.Append(id);
+        var hasQuery = false;
+        AddDatacenter(builder, ref hasQuery);
+
+        var requestPath = builder.ToString();
+        var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true);
+        var info = ConsulJsonContext.Default.Boolean;
+        var (_, destroyed, _) = await SendAsync(
+                request,
+                info,
+                takesNotFound: false,
+                takesConflict: false,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        return destroyed;
+    }
+
+    /// <summary>
+    /// Reads a session, and waits for a change of it when the read blocks.
+    /// </summary>
+    /// <param name="id">The ID of the session.</param>
+    /// <param name="waitIndex">The index after which Consul answers, or null for a read that does not block.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The session, which is null when it does not exist, and the index of the answer.</returns>
+    /// <exception cref="ArgumentNullException">The ID is null.</exception>
+    /// <exception cref="ArgumentException">The ID is not a GUID.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<ConsulSessionRead> ReadSessionAsync(
+        string id,
+        ulong? waitIndex,
+        CancellationToken cancellationToken
+    )
+    {
+        EnsureSessionId(id);
+
+        var builder = new StringBuilder("v1/session/info/");
+        builder.Append(id);
+        var hasQuery = false;
+        if (waitIndex is { } index)
+        {
+            AddWait(builder, index, ref hasQuery);
+        }
+
+        AddDatacenter(builder, ref hasQuery);
+
+        var requestPath = builder.ToString();
+        var request = new ConsulRequest(HttpMethod.Get, requestPath, write: false)
+        {
+            Blocking = waitIndex is not null,
+        };
+        var info = ConsulJsonContext.Default.ConsulSessionArray;
+        var (_, sessions, answerIndex) = await SendAsync(
+                request,
+                info,
+                takesNotFound: false,
+                takesConflict: false,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
+        if (sessions is null || sessions.Length == 0)
+        {
+            return new ConsulSessionRead(null, answerIndex);
+        }
+
+        return new ConsulSessionRead(sessions[0], answerIndex);
+    }
+
+    /// <summary>
+    /// Returns whether a verb of a transaction only reads, which is a get or a check.
+    /// </summary>
+    /// <param name="verb">The verb.</param>
+    /// <returns>True when the verb changes nothing.</returns>
+    private static bool IsReadOnly(string? verb) =>
+        verb
+            is ConsulTxnKv.Verbs.Get
+                or ConsulTxnKv.Verbs.GetOrEmpty
+                or ConsulTxnKv.Verbs.GetTree
+                or ConsulTxnKv.Verbs.CheckIndex
+                or ConsulTxnKv.Verbs.CheckSession
+                or ConsulTxnKv.Verbs.CheckNotExists;
+
+    /// <summary>
+    /// Checks that the ID of a session is a GUID, so that it cannot change the path of a request.
+    /// </summary>
+    /// <param name="id">The ID.</param>
+    /// <exception cref="ArgumentNullException">The ID is null.</exception>
+    /// <exception cref="ArgumentException">The ID is not a GUID.</exception>
+    private static void EnsureSessionId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        if (!Guid.TryParseExact(id, "D", out _))
+        {
+            throw new ArgumentException("The ID of a session is a GUID.", nameof(id));
+        }
+    }
+
+    /// <summary>
+    /// Creates the failure of a transaction that holds more operations than the seam sends.
+    /// </summary>
+    /// <param name="count">The number of operations.</param>
+    /// <returns>A limit-exceeded failure whose outcome is known, since nothing was sent.</returns>
+    private static CoordinationException TooManyOperations(int count)
+    {
+        var held = count.ToString(CultureInfo.InvariantCulture);
+        var allowed = MaxOperations.ToString(CultureInfo.InvariantCulture);
+        var message =
+            ConsulFailures.FailedPrefix
+            + "the transaction holds "
+            + held
+            + " operations, more than the "
+            + allowed
+            + " that Consul accepts.";
+        return new CoordinationException(CoordinationErrorCodes.LimitExceeded, false, message);
+    }
+
+    /// <summary>
+    /// Adds the parts that make a read block, which are the index to wait after and how long to wait.
+    /// </summary>
+    /// <param name="builder">The builder that holds the path.</param>
+    /// <param name="waitIndex">The index after which Consul answers, raised to 1 when it is lower.</param>
+    /// <param name="hasQuery">True when the builder already holds a query, which this call sets.</param>
+    private void AddWait(StringBuilder builder, ulong waitIndex, ref bool hasQuery)
+    {
+        var index = Math.Max(waitIndex, 1UL);
+        var indexText = index.ToString(CultureInfo.InvariantCulture);
+        AddPart(builder, "index=" + indexText, ref hasQuery);
+
+        var milliseconds = (long)Settings.BlockingWait.TotalMilliseconds;
+        var waitText = milliseconds.ToString(CultureInfo.InvariantCulture);
+        AddPart(builder, "wait=" + waitText + "ms", ref hasQuery);
     }
 
     /// <summary>
