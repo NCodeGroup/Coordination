@@ -4,6 +4,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using NCode.Coordination.Etcd.Counters;
+using NCode.Coordination.Etcd.Elections;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Occurrences;
@@ -244,6 +245,16 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
+        if (primitive == Primitives.Election)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -272,6 +283,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Polling),
             [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
             [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Polling),
+            [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Polling),
         };
 
         return services.ToFrozenDictionary();
