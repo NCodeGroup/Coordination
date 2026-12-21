@@ -67,28 +67,31 @@ What etcd offers (read 2026-11-29; sources under References):
 ## Decision
 
 **A topic is a key whose version numbers its messages. Subscriptions and watches stream etcd's watch from the revision
-after the last they delivered, one stream per watched key or range in each provider instance, and resume on another
-member from that revision when a stream breaks. A subscriber resyncs when it starts without a revision etcd still holds,
-on a gap, and when the revision to resume from was compacted.**
+after the last they delivered, one stream per subscription or watch, and resume on another member from that revision
+when a stream breaks. A subscriber resyncs when it starts without a revision etcd still holds, on a gap, and when the
+revision to resume from was compacted.**
 
-1. **Topics.** `_n/<topic>/` holds the last message's payload, at most 4,096 bytes, with no lease. Publishing is one put
-   with `prev_kv`; the message's number is the previous version plus one, or 1 (ADR-1015 rule 6). The key is never
-   deleted, since a key put again starts at version 1.
-2. **Streams.** Each instance runs one etcd watch per watched key, prefix, group, role, topic or session marker, shared
-   by its subscribers, each an HTTP request to `/v3/watch` with `prev_kv` and `progress_notify`, from the revision after
-   the last it delivered. The provider closes a stream that etcd cancels, which the gateway leaves open.
+1. **Topics.** `_n/<topic>/` holds the last message's payload, at most 4,096 bytes, with no lease. Publishing is one
+   put; the message's number is the key's version after it, the previous version plus one, or 1 (ADR-1015 rule 6),
+   which the put's watch event carries. The key is never deleted, since a key put again starts at version 1.
+2. **Streams.** Each subscription and each record, membership or election watch runs its own etcd watch of its key or
+   range, an HTTP request to `/v3/watch` with `prev_kv` and `progress_notify`, from the revision after the last it
+   delivered; no two share a stream, since each starts from a revision of its own. The provider closes a stream that
+   etcd cancels, which the gateway leaves open. A cancellation without `compact_revision`, as for a token etcd no
+   longer accepts, makes the user authenticate again and the stream open again once, and a second in a row fails the
+   stream as `unavailable`.
 3. **Subscriptions.** A subscription reads the topic, emits a resync carrying the last sequence delivered, 0 at the
    start, takes the topic's version as its cursor, and watches from the read's revision plus one. A put whose version
    follows the cursor is delivered; a greater version is a gap, which resyncs and takes that version.
 4. **Record watches.** From a revision etcd still holds, the watch replays every change after it; from none, or from a
    compacted one (`canceled` with `compact_revision`), it reads the key or prefix, emits a resync at the read's
    revision, and watches from there. A put is a written change at its `mod_revision`, a delete a deletion at its
-   revision, its key read from the key's text or, for a digested segment, from `prev_kv`'s envelope; a deletion without
-   `prev_kv` whose key has a digest resyncs. A lease's end arrives as deletions at its revision, and a revision's events
-   arrive together.
+   revision; a prefix watch reads a deletion's key from `prev_kv`'s envelope, and a deletion without `prev_kv`, which
+   etcd leaves out once it compacted the value before it, resyncs at its revision. A lease's end arrives as deletions
+   at its revision, and a revision's events arrive together.
 5. **Resuming.** A stream that breaks, by a failed connection, an error status or rule 9's check, is created again on
-   the next endpoint from the revision after the last event it delivered or the last progress notification's revision,
-   and delivers what it missed, with no resync, since etcd's watch loses nothing within its history; the contracts'
+   the next endpoint, a second later when it gave no response, from the revision after the last event it delivered or
+   the last progress notification's revision, and delivers what it missed, with no resync, since etcd's watch loses nothing within its history; the contracts'
    resync on a reconnect is for a reconnect that may have missed a change (ADR-1014 rule 4), as
    [ADR-1037](1037-a-resp-subscription-resyncs-on-a-restored-connection-only-in-doubt-and-otherwise-checks-its-channel.md)
    reads it for the RESP provider. A resume from a compacted revision resyncs as rule 4 says.
@@ -99,14 +102,18 @@ on a gap, and when the revision to resume from was compacted.**
 7. **Election watches.** A role's watch emits its leader or none first, then each change of term or of presence.
 8. **Session waits.** A wait reads the session's marker and watches it until its deletion; an absent marker is an ended
    session (ADR-1050 rule 2).
-9. **The periodic check.** Every interval, 30 seconds by default and set in the options, the seam sends each stream's
-   member a linearizable range of the watched key or prefix, with `count_only` and `min_mod_revision` one above the
-   stream's last delivered or notified revision. A failed read, as from a member without a leader, or a count above 0
-   still undelivered at the next check, resumes the stream on the next endpoint (rule 5).
+9. **The periodic check.** Every interval, 30 seconds by default and set in the options as `WatchCheckInterval`, the
+   seam sends each stream's member a linearizable range of the watched key or prefix, with `count_only` and
+   `min_mod_revision` one above the stream's last delivered or notified revision. A failed read, as from a member
+   without a leader, or a count above 0 still undelivered at the next check, resumes the stream on the next endpoint
+   (rule 5).
 10. **Declared delivery.** Notifications and record watches declare `delivery.at-most-once-with-gap-detection`.
 11. **Compaction.** The provider never compacts. The readme asks operators to turn on etcd's auto-compaction, which is
     off by default, since an uncompacted history fills the space quota, whose alarm leaves etcd taking only reads and
     deletes; a subscriber further behind than the retention resyncs.
+12. **Logging.** A stream that fails or can't be opened, a check that fails and a stream that falls behind its check
+    are logged at `Warning` as 5001 `WatchStreamFailed`, 5002 `WatchCheckFailed` and 5003 `WatchStreamStalled`
+    ([ADR-1035](1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)).
 
 ## Options considered
 
@@ -114,7 +121,7 @@ on a gap, and when the revision to resume from was compacted.**
 | --- | --- | --- | --- | --- |
 | F1 gap detection | Consecutive versions; a greater one is a gap and a resync | Numbers in key names, a range to find a gap | A counter, but a lost write is a gap | Every break is a resync |
 | F2 latency | A watch answers on the put | The same | The same | The same |
-| F3 server load | One put per publish; one stream per watched key | A put and a delete or a lease per message, a growing range per subscriber | A read and a `Txn` per publish, contending | A reread by every subscriber at every break |
+| F3 server load | One put per publish; one stream per subscription or watch | A put and a delete or a lease per message, a growing range per subscriber | A read and a `Txn` per publish, contending | A reread by every subscriber at every break |
 | F4 convergence | Watches replay from a revision, or read and resync | The same | The same | A read and a resync at every break |
 | F5 a member without its cluster | The periodic check moves the stream within an interval and 7 seconds | The same | The same | The same, and a resync |
 
@@ -132,8 +139,8 @@ on a gap, and when the revision to resume from was compacted.**
 
 - A subscriber that falls behind compaction resyncs, so the retention bounds how long a node may be away without
   rereading.
-- Each instance holds one HTTP stream per watched key or range, and the periodic check costs one small read per stream
-  per interval.
+- Each subscription and watch holds one HTTP stream, and the periodic check costs one small read per stream per
+  interval; two subscriptions of one topic hold two streams.
 - A stream on a member cut off from its cluster moves within an interval and 7 seconds.
 - A session's end and an expiry reach a watch as deletions at the revision etcd ends the lease.
 - An uncompacted history fills the space quota, so the operator turns on auto-compaction, which the provider does not.
