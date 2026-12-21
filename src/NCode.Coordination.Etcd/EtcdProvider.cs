@@ -160,7 +160,17 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     // ADR-1047 rule 8, ADR-1048 rule 7 and ADR-1049 rule 7.
     private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
     {
-        if (primitive == Primitives.Record)
+        if (
+            primitive == Primitives.Record
+            || primitive == Primitives.Occurrence
+            || primitive == Primitives.Set
+            || primitive == Primitives.Session
+            || primitive == Primitives.Lease
+            || primitive == Primitives.Semaphore
+            || primitive == Primitives.Election
+            || primitive == Primitives.Membership
+            || primitive == Primitives.Claim
+        )
         {
             return PrimitiveSupport.Supported(
                 primitive,
@@ -170,38 +180,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
-        if (primitive == Primitives.Transaction)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock,
-                Guarantees.AtomicAcrossPartitions
-            );
-        }
-
-        if (primitive == Primitives.Occurrence)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Set)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Counter)
+        if (primitive == Primitives.Transaction || primitive == Primitives.Counter)
         {
             return PrimitiveSupport.Supported(
                 primitive,
@@ -215,66 +194,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         if (primitive == Primitives.Sequence)
         {
             return PrimitiveSupport.Supported(primitive, profile.Consistency, Guarantees.Durable);
-        }
-
-        if (primitive == Primitives.Session)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Lease)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Semaphore)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Election)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Membership)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Claim)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
         }
 
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
