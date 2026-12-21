@@ -5,6 +5,18 @@ namespace NCode.Coordination.Etcd.Tests.Servers;
 
 public sealed class EtcdTestScopeTests
 {
+    #region CreateConflicts Tests
+
+    [Fact]
+    public void CreateConflicts_Always_MakesOneAttempt()
+    {
+        var conflicts = EtcdTestScope.CreateConflicts();
+
+        Assert.Equal(1, conflicts.MaxAttempts);
+    }
+
+    #endregion
+
     #region Dispose Tests
 
     [Fact]

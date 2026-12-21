@@ -3,6 +3,7 @@
 
 using System.Runtime.ExceptionServices;
 using System.Text;
+using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
 
@@ -23,6 +24,20 @@ internal sealed class EtcdTestScope : IDisposable
     /// Gets the user of the member with authentication.
     /// </summary>
     public static EtcdCredentials User { get; } = new(EtcdCluster.UserName, EtcdCluster.Password);
+
+    /// <summary>
+    /// Creates the loop over the attempts of a service under test: one attempt, whose delays wait on a fake clock that
+    /// starts at a fixed time.
+    /// </summary>
+    /// <returns>The loop.</returns>
+    public static EtcdConflicts CreateConflicts()
+    {
+        var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+        var time = new FakeTimeProvider(start);
+        var jitter = new EtcdRandomJitter();
+
+        return new EtcdConflicts(1, time, jitter);
+    }
 
     /// <summary>
     /// Gets the disposables that the scope disposes, in the order it took them.
