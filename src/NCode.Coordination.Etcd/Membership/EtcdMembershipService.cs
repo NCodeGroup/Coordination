@@ -3,11 +3,13 @@
 
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
+using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Sessions;
 using NCode.Coordination.Etcd.Values;
+using NCode.Coordination.Etcd.Watches;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Membership;
@@ -19,14 +21,14 @@ namespace NCode.Coordination.Etcd.Membership;
 /// <param name="server">The seam to etcd.</param>
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <param name="conflicts">The loop that repeats an attempt that another writer's change stopped.</param>
-/// <param name="polling">The reads that a watch repeats.</param>
-/// <exception cref="ArgumentNullException">The server, the keys, the conflicts or the polling is null.</exception>
-// ADR-1013 rule 2, ADR-1048 rule 4 and ADR-1050 rules 3 and 8.
+/// <param name="watches">The watches that a membership watch reads.</param>
+/// <exception cref="ArgumentNullException">The server, the keys, the conflicts or the watches is null.</exception>
+// ADR-1013 rule 2, ADR-1048 rule 4, ADR-1050 rules 3 and 8, and ADR-1051 rule 6.
 internal sealed class EtcdMembershipService(
     EtcdServer server,
     EtcdKeys keys,
     EtcdConflicts conflicts,
-    EtcdPolling polling
+    EtcdWatches watches
 ) : IMembershipService
 {
     /// <summary>
@@ -118,48 +120,22 @@ internal sealed class EtcdMembershipService(
     }
 
     /// <summary>
-    /// Determines whether two reads of a group hold the same keys at the same modification revisions, and so the same
-    /// values.
-    /// </summary>
-    /// <param name="first">The keys of the first read.</param>
-    /// <param name="second">The keys of the second read.</param>
-    /// <returns>True when each key of one has the name and modification revision of the other's.</returns>
-    private static bool HaveSameEntries(EtcdKeyValue[] first, EtcdKeyValue[] second)
-    {
-        if (first.Length != second.Length)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < first.Length; index++)
-        {
-            var one = first[index];
-            var other = second[index];
-            if (one.ModRevision != other.ModRevision || !one.Key.AsSpan().SequenceEqual(other.Key))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /// <summary>
-    /// Reads the view of a group from a range of its members' keys: its members, each with the session whose lease
-    /// holds its key, at the revision of the range.
+    /// Reads the view of a group from its members' keys: its members, each with the session whose lease holds its key,
+    /// at a revision.
     /// </summary>
     /// <param name="group">The group.</param>
-    /// <param name="response">The range of the members' keys.</param>
+    /// <param name="revision">The revision of the view.</param>
+    /// <param name="entries">The members' keys, in etcd's key order.</param>
     /// <returns>The view.</returns>
-    /// <exception cref="CoordinationException">
-    /// The range holds no revision, or a member's key holds a value the provider didn't write.
-    /// </exception>
-    private static MembershipView ToView(CoordinationKey group, EtcdRangeResponse response)
+    /// <exception cref="CoordinationException">A member's key holds a value the provider didn't write.</exception>
+    private static MembershipView ToView(
+        CoordinationKey group,
+        Revision revision,
+        IReadOnlyCollection<EtcdKeyValue> entries
+    )
     {
-        var revision = EtcdRecordRequests.RevisionOf(response.Header, false);
-
-        var members = new List<Member>(response.Kvs.Length);
-        foreach (var entry in response.Kvs)
+        var members = new List<Member>(entries.Count);
+        foreach (var entry in entries)
         {
             var state = EtcdStates.Read(entry.Value);
             var session = EtcdSessionIds.Create(group.Keyspace, entry.Lease);
@@ -187,10 +163,10 @@ internal sealed class EtcdMembershipService(
         conflicts ?? throw new ArgumentNullException(nameof(conflicts));
 
     /// <summary>
-    /// Gets the reads that a watch repeats.
+    /// Gets the watches that a membership watch reads.
     /// </summary>
-    private EtcdPolling Polling { get; } =
-        polling ?? throw new ArgumentNullException(nameof(polling));
+    private EtcdWatches Watches { get; } =
+        watches ?? throw new ArgumentNullException(nameof(watches));
 
     /// <inheritdoc />
     /// <remarks>
@@ -263,8 +239,9 @@ internal sealed class EtcdMembershipService(
 
     /// <inheritdoc />
     /// <remarks>
-    /// The watch reads the group at once and then every <see cref="EtcdPolling.Interval"/>, and yields each view whose
-    /// members differ from the last view's, so it may skip a change that a later one undid between two reads.
+    /// The watch reads the group, then watches its members' keys from the read's revision and yields a view after each
+    /// response of etcd that changes its members, at the revision of the response's last change. When etcd compacted
+    /// the revision the watch would resume from, it reads the group again and yields the view when it differs.
     /// </remarks>
     public IAsyncEnumerable<MembershipView> WatchAsync(
         CoordinationKey group,
@@ -433,14 +410,14 @@ internal sealed class EtcdMembershipService(
     )
     {
         var response = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
+        var revision = EtcdRecordRequests.RevisionOf(response.Header, false);
 
-        return ToView(group, response);
+        return ToView(group, revision, response.Kvs);
     }
 
     /// <summary>
-    /// Streams the views of a watch: the group at the start, then each view whose members differ from the last view's.
-    /// A read whose keys and their modification revisions are the last read's holds the same members, so the watch
-    /// decodes no value of it.
+    /// Streams the views of a watch: the group at the start, then each view whose members differ from the last view's,
+    /// kept from the changes of the members' keys, which a compaction makes it read again.
     /// </summary>
     /// <param name="group">The group to watch.</param>
     /// <param name="cancellationToken">The token that cancels the stream.</param>
@@ -450,26 +427,75 @@ internal sealed class EtcdMembershipService(
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        var read = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
-        var last = ToView(group, read);
-        yield return last;
+        var start = Keys.ForOwnKeys(group, EtcdKeys.Groups);
+        var end = EtcdKeys.RangeEnd(start);
+        var range = new EtcdWatchRange(start, end);
+        MembershipView? last = null;
 
         while (true)
         {
-            await Polling.DelayAsync(cancellationToken).ConfigureAwait(false);
+            var read = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
+            var revision = EtcdRecordRequests.RevisionOf(read.Header, false);
 
-            var next = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
-            if (HaveSameEntries(next.Kvs, read.Kvs))
+            // A key's name is the escaped segments' ASCII, so its Latin-1 text sorts as etcd sorts its bytes.
+            var entries = new SortedDictionary<string, EtcdKeyValue>(StringComparer.Ordinal);
+            foreach (var entry in read.Kvs)
             {
-                continue;
+                if (entry.Key is { } key)
+                {
+                    var name = Encoding.Latin1.GetString(key);
+                    entries[name] = entry;
+                }
             }
 
-            read = next;
-            var view = ToView(group, next);
-            if (!HaveSameMembers(view, last))
+            var view = ToView(group, revision, entries.Values);
+            if (last is null || !HaveSameMembers(view, last))
             {
                 last = view;
                 yield return view;
+            }
+
+            var batches = Watches.WatchAsync(range, revision.Value + 1, cancellationToken);
+            await foreach (var batch in batches.ConfigureAwait(false))
+            {
+                if (batch.IsCompacted)
+                {
+                    break;
+                }
+
+                var at = 0L;
+                foreach (var change in batch.Events)
+                {
+                    if (change.Kv is not { Key: { } key } written)
+                    {
+                        continue;
+                    }
+
+                    var name = Encoding.Latin1.GetString(key);
+                    if (change.IsDelete)
+                    {
+                        entries.Remove(name);
+                    }
+                    else
+                    {
+                        entries[name] = written;
+                    }
+
+                    at = written.ModRevision;
+                }
+
+                if (at < 1)
+                {
+                    continue;
+                }
+
+                var changed = new Revision(at);
+                var next = ToView(group, changed, entries.Values);
+                if (!HaveSameMembers(next, last))
+                {
+                    last = next;
+                    yield return next;
+                }
             }
         }
     }

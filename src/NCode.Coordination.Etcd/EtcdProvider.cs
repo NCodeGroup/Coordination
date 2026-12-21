@@ -254,7 +254,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
                 Server,
                 Keys,
                 Conflicts,
-                Polling
+                Watches
             ),
             [typeof(IClaimService)] = new EtcdClaimService(Server, Leases, Keys),
             [typeof(INotificationService)] = new EtcdNotificationService(Server, Keys, Watches),

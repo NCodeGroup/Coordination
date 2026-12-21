@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 
 namespace NCode.Coordination.Etcd.Membership.Tests;
@@ -28,9 +27,9 @@ public sealed class EtcdMembershipServiceTests : IDisposable
         var server = EtcdScriptedServers.Create(Scope, handler);
         var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = EtcdTestScope.CreateWatches(server);
 
-        return new EtcdMembershipService(server, keys, conflicts, polling);
+        return new EtcdMembershipService(server, keys, conflicts, watches);
     }
 
     #region Constructor Tests
@@ -40,10 +39,11 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     {
         var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
-        var polling = EtcdTestScope.CreatePolling();
+        var other = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(other);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdMembershipService(null!, keys, conflicts, polling)
+            new EtcdMembershipService(null!, keys, conflicts, watches)
         );
 
         Assert.Equal("server", exception.ParamName);
@@ -54,10 +54,10 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var conflicts = EtcdTestScope.CreateConflicts();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdMembershipService(server, null!, conflicts, polling)
+            new EtcdMembershipService(server, null!, conflicts, watches)
         );
 
         Assert.Equal("keys", exception.ParamName);
@@ -68,17 +68,17 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var keys = EtcdTestScope.CreateKeys();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdMembershipService(server, keys, null!, polling)
+            new EtcdMembershipService(server, keys, null!, watches)
         );
 
         Assert.Equal("conflicts", exception.ParamName);
     }
 
     [Fact]
-    public void Constructor_NullPolling_Throws()
+    public void Constructor_NullWatches_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
         var keys = EtcdTestScope.CreateKeys();
@@ -88,7 +88,7 @@ public sealed class EtcdMembershipServiceTests : IDisposable
             new EtcdMembershipService(server, keys, conflicts, null!)
         );
 
-        Assert.Equal("polling", exception.ParamName);
+        Assert.Equal("watches", exception.ParamName);
     }
 
     #endregion
@@ -216,35 +216,38 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WatchAsync_AReadWhoseKeysAndRevisionsAreUnchanged_DecodesNoValue()
+    public async Task WatchAsync_AChangeThatKeepsTheMembers_YieldsNoView()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var readable = Convert.ToBase64String("""{"v":1,"node":"a","address":"10.0.0.4:5000"}"""u8);
+        var first = Convert.ToBase64String("""{"v":1,"node":"a","address":"10.0.0.4:5000"}"""u8);
         var moved = Convert.ToBase64String("""{"v":1,"node":"a","address":"10.0.0.5:5000"}"""u8);
+        var watch =
+            """{"result":{"header":{"revision":"8"},"created":true}}"""
+            + "\n"
+            + $$$"""{"result":{"header":{"revision":"9"},"events":[{"kv":{"key":"YQ==","value":"{{{first}}}","create_revision":"8","mod_revision":"9","version":"2","lease":"171"}}]}}"""
+            + "\n"
+            + $$$"""{"result":{"header":{"revision":"10"},"events":[{"kv":{"key":"YQ==","value":"{{{moved}}}","create_revision":"8","mod_revision":"10","version":"3","lease":"171"}}]}}"""
+            + "\n";
         var server = EtcdScriptedServers.Create(
             Scope,
-            $$"""{"header":{"revision":"8"},"kvs":[{"key":"YQ==","value":"{{readable}}","create_revision":"8","mod_revision":"8","version":"1","lease":"171"}],"count":"1"}""",
-            """{"header":{"revision":"9"},"kvs":[{"key":"YQ==","value":"AA==","create_revision":"8","mod_revision":"8","version":"1","lease":"171"}],"count":"1"}""",
-            $$"""{"header":{"revision":"10"},"kvs":[{"key":"YQ==","value":"{{moved}}","create_revision":"8","mod_revision":"10","version":"2","lease":"171"}],"count":"1"}"""
+            $$"""{"header":{"revision":"8"},"kvs":[{"key":"YQ==","value":"{{first}}","create_revision":"8","mod_revision":"8","version":"1","lease":"171"}],"count":"1"}""",
+            watch
         );
         var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
-        var time = new EtcdSteppedTime();
-        var polling = new EtcdPolling(time);
-        var service = new EtcdMembershipService(server, keys, conflicts, polling);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var service = new EtcdMembershipService(server, keys, conflicts, watches);
         var group = Keyspace.CreateKey("group");
 
         await using var views = service
             .WatchAsync(group, null, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
         var started = await views.MoveNextAsync();
-        var moving = views.MoveNextAsync().AsTask();
-        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
-        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
-        var changed = await moving;
+        var changed = await views.MoveNextAsync();
 
         Assert.True(started);
         Assert.True(changed);
+        Assert.Equal(10, views.Current.Revision.Value);
         var member = Assert.Single(views.Current.Members);
         Assert.Equal("10.0.0.5:5000", member.Address);
     }
