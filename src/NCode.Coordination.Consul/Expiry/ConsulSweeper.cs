@@ -87,38 +87,34 @@ internal sealed class ConsulSweeper(
     /// </summary>
     public void Start()
     {
-        lock (Gate)
+        using var scope = Gate.EnterScope();
+        if (Cancelled || Started)
         {
-            if (Cancelled || Started)
-            {
-                return;
-            }
-
-            Started = true;
-            var options = new BoundedChannelOptions(1)
-            {
-                FullMode = BoundedChannelFullMode.DropWrite,
-                SingleReader = true,
-            };
-            var ticks = Channel.CreateBounded<bool>(options);
-            var writer = ticks.Writer;
-            Timer = Time.CreateTimer(_ => writer.TryWrite(true), null, FirstDelay, Interval);
-            var reader = ticks.Reader;
-            var token = Cancellation.Token;
-            Loop = Task.Run(() => RunAsync(reader, token).AsTask(), CancellationToken.None);
+            return;
         }
+
+        Started = true;
+        var options = new BoundedChannelOptions(1)
+        {
+            FullMode = BoundedChannelFullMode.DropWrite,
+            SingleReader = true,
+        };
+        var ticks = Channel.CreateBounded<bool>(options);
+        var writer = ticks.Writer;
+        // The clock's timer ticks the loop: a PeriodicTimer's first tick comes a whole interval after its start.
+        Timer = Time.CreateTimer(_ => writer.TryWrite(true), null, FirstDelay, Interval);
+        var reader = ticks.Reader;
+        var token = Cancellation.Token;
+        Loop = Task.Run(() => RunAsync(reader, token).AsTask(), CancellationToken.None);
     }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        Task loop;
-        ITimer? timer;
-        lock (Gate)
+        var (first, timer, loop) = MarkCancelled();
+        if (first)
         {
-            Cancel();
-            loop = Loop;
-            timer = Timer;
+            await Cancellation.CancelAsync().ConfigureAwait(false);
         }
 
         try
@@ -130,35 +126,43 @@ internal sealed class ConsulSweeper(
             // The sweeper is stopped, and the loop ended with its cancellation.
         }
 
-        timer?.Dispose();
-        Cancellation.Dispose();
+        if (first)
+        {
+            timer?.Dispose();
+            Cancellation.Dispose();
+        }
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        lock (Gate)
-        {
-            Cancel();
-            Timer?.Dispose();
-            // The loop's token is already cancelled, and a cancelled token still reads as cancelled once its
-            // source is disposed, so the loop's catch ends it quietly.
-            Cancellation.Dispose();
-        }
-    }
-
-    /// <summary>
-    /// Marks the sweeper cancelled and cancels the source of the loop's token. The caller holds the lock.
-    /// </summary>
-    private void Cancel()
-    {
-        if (Cancelled)
+        var (first, timer, _) = MarkCancelled();
+        if (!first)
         {
             return;
         }
 
-        Cancelled = true;
         Cancellation.Cancel();
+        timer?.Dispose();
+        // The loop's token is already cancelled, and a cancelled token still reads as cancelled once its
+        // source is disposed, so the loop's catch ends it quietly.
+        Cancellation.Dispose();
+    }
+
+    /// <summary>
+    /// Marks the sweeper cancelled, so that it starts no loop, and reads its timer and loop under the lock. The
+    /// caller cancels the loop's token after the lock, so no callback of the token runs under it.
+    /// </summary>
+    /// <returns>
+    /// Whether this call marked the sweeper cancelled, and so cancels the loop's token and disposes the timer and
+    /// the token's source; the timer, or null when the loop never started; and the task of the loop.
+    /// </returns>
+    private (bool First, ITimer? Timer, Task Loop) MarkCancelled()
+    {
+        using var scope = Gate.EnterScope();
+        var first = !Cancelled;
+        Cancelled = true;
+        return (first, Timer, Loop);
     }
 
     /// <summary>

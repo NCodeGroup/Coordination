@@ -56,7 +56,12 @@ public sealed class ConsulSweeperTests
         private TaskCompletionSource Entered { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        private TaskCompletionSource Stopped { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public Task EnteredTask => Entered.Task;
+
+        public Task StoppedTask => Stopped.Task;
 
         public async ValueTask SweepAsync(CancellationToken cancellationToken)
         {
@@ -67,6 +72,7 @@ public sealed class ConsulSweeperTests
             }
             catch (OperationCanceledException)
             {
+                Stopped.TrySetResult();
                 throw new InvalidOperationException("stopped");
             }
         }
@@ -249,6 +255,47 @@ public sealed class ConsulSweeperTests
             Assert.Equal(LogLevel.Error, record.Level);
             Assert.Same(failure, record.Exception);
         });
+    }
+
+    #endregion
+
+    #region Dispose Tests
+
+    [Fact]
+    public async Task Dispose_Started_StopsTheLoop()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await WithSweeperAsync(firstFailure: null, async (sweeper, time, sweep) =>
+        {
+            sweeper.Start();
+            time.Advance(FirstDelay);
+            await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
+
+            sweeper.Dispose();
+
+            time.Advance(Interval);
+
+            Assert.Equal(1, sweep.Calls);
+        });
+    }
+
+    [Fact]
+    public async Task Dispose_SweepFailsOnTheStop_EndsTheSweepWithoutALog()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var sweep = new StopFailingSweep();
+        var time = new FakeTimeProvider();
+        var logger = new FakeLogger<ConsulSweeper>();
+        var sweeper = new ConsulSweeper(sweep.SweepAsync, Interval, FirstDelay, time, logger);
+        sweeper.Start();
+        time.Advance(FirstDelay);
+        await sweep.EnteredTask.WaitAsync(WaitLimit, cancellationToken);
+
+        sweeper.Dispose();
+
+        await sweep.StoppedTask.WaitAsync(WaitLimit, cancellationToken);
+        var records = logger.Collector.GetSnapshot();
+        Assert.Empty(records);
     }
 
     #endregion
