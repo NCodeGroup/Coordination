@@ -149,14 +149,14 @@ internal sealed class EtcdWatchCursor(
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
                 // The check stopped the stream and logged why.
-                await CloseAsync(true).ConfigureAwait(false);
+                await CloseFailedAsync().ConfigureAwait(false);
                 continue;
             }
             catch (CoordinationException exception)
                 when (exception.Code == CoordinationErrorCodes.Unavailable)
             {
                 Logger.WatchStreamFailed(exception);
-                await CloseAsync(true).ConfigureAwait(false);
+                await CloseFailedAsync().ConfigureAwait(false);
                 continue;
             }
             catch (CoordinationException exception)
@@ -165,7 +165,7 @@ internal sealed class EtcdWatchCursor(
                 // A response over the limit can't be read, so the reader reads its keys again and resyncs, as it does
                 // after a compaction, and its next stream starts from that read's revision.
                 Logger.WatchResponseTooLong(exception);
-                await CloseAsync(false).ConfigureAwait(false);
+                await CloseAsync().ConfigureAwait(false);
                 return EtcdWatchBatch.Resync;
             }
 
@@ -173,7 +173,7 @@ internal sealed class EtcdWatchCursor(
 
             if (response.Canceled)
             {
-                await CloseAsync(false).ConfigureAwait(false);
+                await CloseAsync().ConfigureAwait(false);
                 if (response.CompactRevision > 0)
                 {
                     return EtcdWatchBatch.Resync;
@@ -206,7 +206,7 @@ internal sealed class EtcdWatchCursor(
                     // etcd sends each change with its key, so a change without one can't be read: the reader reads
                     // its keys again and resyncs, as it does after a compaction.
                     Logger.WatchEventUnreadable();
-                    await CloseAsync(false).ConfigureAwait(false);
+                    await CloseAsync().ConfigureAwait(false);
                     return EtcdWatchBatch.Resync;
                 }
 
@@ -230,7 +230,7 @@ internal sealed class EtcdWatchCursor(
     /// <returns>A task that completes once the stream is closed.</returns>
     public async ValueTask DisposeAsync()
     {
-        await CloseAsync(false).ConfigureAwait(false);
+        await CloseAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -288,12 +288,24 @@ internal sealed class EtcdWatchCursor(
     }
 
     /// <summary>
-    /// Closes the open stream, stops its check and, when the stream failed, moves the next opening to the next
-    /// endpoint.
+    /// Closes the open stream, which failed, and moves the next opening to the next endpoint.
     /// </summary>
-    /// <param name="failed">True when the stream failed, so the next opening goes to the next endpoint.</param>
     /// <returns>A task that completes once the check has stopped.</returns>
-    private async ValueTask CloseAsync(bool failed)
+    private async ValueTask CloseFailedAsync()
+    {
+        var endpoint = Connection?.Endpoint;
+        await CloseAsync().ConfigureAwait(false);
+        if (endpoint is { } index)
+        {
+            Server.MoveToNextEndpoint(index);
+        }
+    }
+
+    /// <summary>
+    /// Closes the open stream and stops its check.
+    /// </summary>
+    /// <returns>A task that completes once the check has stopped.</returns>
+    private async ValueTask CloseAsync()
     {
         var connection = Connection;
         var stop = Stop;
@@ -313,17 +325,7 @@ internal sealed class EtcdWatchCursor(
         }
 
         stop?.Dispose();
-
-        if (connection is null)
-        {
-            return;
-        }
-
-        connection.Dispose();
-        if (failed)
-        {
-            Server.MoveToNextEndpoint(connection.Endpoint);
-        }
+        connection?.Dispose();
     }
 
     /// <summary>
