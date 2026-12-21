@@ -39,4 +39,10 @@ internal sealed class EtcdRangeRequest
     /// </summary>
     [JsonPropertyName("count_only")]
     public bool CountOnly { get; init; }
+
+    /// <summary>
+    /// Gets the least modification revision of the keys to return or count, or 0 for no bound.
+    /// </summary>
+    [JsonPropertyName("min_mod_revision")]
+    public long MinModRevision { get; init; }
 }

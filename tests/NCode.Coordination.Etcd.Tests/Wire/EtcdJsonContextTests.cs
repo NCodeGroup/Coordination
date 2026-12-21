@@ -255,5 +255,20 @@ public sealed class EtcdJsonContextTests
         );
     }
 
+    [Fact]
+    public void Write_RangeRequestWithALeastModification_WritesItAsString()
+    {
+        var request = new EtcdRangeRequest
+        {
+            Key = "a/"u8.ToArray(),
+            CountOnly = true,
+            MinModRevision = 9,
+        };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdRangeRequest);
+
+        Assert.Equal("{\"key\":\"YS8=\",\"count_only\":true,\"min_mod_revision\":\"9\"}", json);
+    }
+
     #endregion
 }
