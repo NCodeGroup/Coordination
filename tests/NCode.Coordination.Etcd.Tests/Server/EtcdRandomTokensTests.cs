@@ -29,4 +29,29 @@ public sealed class EtcdRandomTokensTests
     }
 
     #endregion
+
+    #region NextOwnerToken Tests
+
+    [Fact]
+    public void NextOwnerToken_Always_IsTwentyTwoBase64UrlCharacters()
+    {
+        var tokens = new EtcdRandomTokens();
+
+        var token = tokens.NextOwnerToken();
+
+        Assert.Matches(@"^[A-Za-z0-9_-]{22}\z", token);
+    }
+
+    [Fact]
+    public void NextOwnerToken_CalledTwice_GivesDifferentTokens()
+    {
+        var tokens = new EtcdRandomTokens();
+
+        var first = tokens.NextOwnerToken();
+        var second = tokens.NextOwnerToken();
+
+        Assert.NotEqual(first, second);
+    }
+
+    #endregion
 }
