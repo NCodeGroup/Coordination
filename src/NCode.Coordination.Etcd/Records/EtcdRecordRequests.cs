@@ -32,35 +32,6 @@ internal static class EtcdRecordRequests
         "The etcd server listed a key outside the range that was asked for.";
 
     /// <summary>
-    /// Creates the condition that holds when no key has the name.
-    /// </summary>
-    /// <param name="name">The etcd key.</param>
-    /// <returns>The condition that compares the key's creation revision with 0.</returns>
-    public static EtcdCompare Absent(byte[] name) =>
-        new()
-        {
-            Result = EtcdCompare.Results.Equal,
-            Target = EtcdCompare.Targets.Create,
-            Key = name,
-            CreateRevision = 0,
-        };
-
-    /// <summary>
-    /// Creates the condition that holds when the key was last modified at a revision.
-    /// </summary>
-    /// <param name="name">The etcd key.</param>
-    /// <param name="revision">The revision of the key's last modification.</param>
-    /// <returns>The condition that compares the key's modification revision with the revision.</returns>
-    public static EtcdCompare RevisionEquals(byte[] name, long revision) =>
-        new()
-        {
-            Result = EtcdCompare.Results.Equal,
-            Target = EtcdCompare.Targets.Mod,
-            Key = name,
-            ModRevision = revision,
-        };
-
-    /// <summary>
     /// Creates the condition that holds when the key holds an envelope.
     /// </summary>
     /// <param name="name">The etcd key.</param>
@@ -141,6 +112,45 @@ internal static class EtcdRecordRequests
         if (response.Responses is [{ ResponseRange: { } range }])
         {
             return range;
+        }
+
+        var inner = new JsonException(NoFailureRangeMessage);
+        throw EtcdFailures.Lost(inner, false);
+    }
+
+    /// <summary>
+    /// Reads the ranges of the failure branch from the answer of a failed transaction whose failure branch holds only
+    /// ranges.
+    /// </summary>
+    /// <param name="response">The answer of the transaction.</param>
+    /// <param name="count">The number of ranges that the failure branch holds.</param>
+    /// <returns>The ranges, in the order of the failure branch.</returns>
+    /// <exception cref="ArgumentNullException">The response is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The answer holds another number of results, or a result that isn't a range, which is unavailable.
+    /// </exception>
+    public static EtcdRangeResponse[] FailureRangesOf(EtcdTxnResponse response, int count)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+
+        if (response.Responses.Length == count)
+        {
+            var ranges = new EtcdRangeResponse[count];
+            var index = 0;
+            foreach (var result in response.Responses)
+            {
+                if (result.ResponseRange is not { } range)
+                {
+                    break;
+                }
+
+                ranges[index++] = range;
+            }
+
+            if (index == count)
+            {
+                return ranges;
+            }
         }
 
         var inner = new JsonException(NoFailureRangeMessage);

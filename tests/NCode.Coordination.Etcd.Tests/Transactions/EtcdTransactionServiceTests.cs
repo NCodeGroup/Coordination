@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using NCode.Coordination.Etcd.Keys;
-using NCode.Coordination.Etcd.Records;
+using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
@@ -47,10 +47,15 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
         Assert.Equal("transaction", exception.ParamName);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_APutBoundToASession_ThrowsUnsupported()
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task ExecuteAsync_APutBoundToASessionTheProviderNeverIssued_ReturnsSessionEndedAndWritesNothing(
+        string release
+    )
     {
-        var (_, service) = Setup.CreateUnreached();
+        var (server, service) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
         var key = new CoordinationKey(Keyspace, "cfg");
         var session = new SessionId(Keyspace, "session-1");
         var lifetime = RecordLifetime.ForSession(session);
@@ -58,13 +63,37 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
         var put = RecordWrite.Put(key, (byte[])[1], lifetime);
         var transaction = new RecordTransaction([absent], [put]);
 
+        var result = await service.ExecuteAsync(transaction, null, cancellationToken);
+
+        Assert.Equal(TransactionStatus.SessionEnded, result.Status);
+        var name = Keys.ForKey(key, EtcdKeys.Records);
+        var request = new EtcdRangeRequest { Key = name };
+        var response = await server.RangeAsync(request, cancellationToken);
+        Assert.Empty(response.Kvs);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_AnAnswerWithoutTheNestedResult_IsUnavailableAndUnknown()
+    {
+        using var scope = new EtcdTestScope();
+        var server = EtcdScriptedServers.Create(
+            scope,
+            """{"header":{"revision":"5"},"succeeded":true,"responses":[]}"""
+        );
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var service = new EtcdTransactionService(server, leases, Keys);
+        var key = new CoordinationKey(Keyspace, "cfg");
+        var session = new SessionId(Keyspace, "00000000000000ab");
+        var lifetime = RecordLifetime.ForSession(session);
+        var put = RecordWrite.Put(key, (byte[])[1], lifetime);
+        var transaction = new RecordTransaction([], [put]);
+
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
             await service.ExecuteAsync(transaction, null, TestContext.Current.CancellationToken)
         );
 
-        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
-        Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(EtcdRecordService.SessionsNotBuiltMessage, exception.Message);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.True(exception.OutcomeUnknown);
     }
 
     [EtcdServerTheory]

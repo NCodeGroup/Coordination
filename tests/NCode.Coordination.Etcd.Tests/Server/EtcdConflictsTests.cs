@@ -141,6 +141,43 @@ public sealed class EtcdConflictsTests
         Assert.Equal("attempt", exception.ParamName);
     }
 
+    [Fact]
+    public async Task RunAsync_AnAttemptWithoutAResultConflictsThenIsDone_WaitsOnceAndRunsItAgain()
+    {
+        var jitter = new RecordingJitter();
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(3, time, jitter);
+        var attempts = 0;
+
+        await conflicts.RunAsync(
+            _ =>
+            {
+                attempts++;
+                return ValueTask.FromResult(attempts == 2);
+            },
+            TestContext.Current.CancellationToken
+        );
+        var first = TimeSpan.FromMilliseconds(10);
+
+        Assert.Equal(2, attempts);
+        Assert.Equal([first], jitter.Ceilings);
+    }
+
+    [Fact]
+    public async Task RunAsync_NullAttemptWithoutAResult_Throws()
+    {
+        var jitter = new RecordingJitter();
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(3, time, jitter);
+        Func<CancellationToken, ValueTask<bool>> attempt = null!;
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            conflicts.RunAsync(attempt, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("attempt", exception.ParamName);
+    }
+
     #endregion
 
     private sealed class RecordingJitter : IEtcdJitter

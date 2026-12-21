@@ -3,21 +3,26 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using NCode.Coordination.Etcd.Claims;
 using NCode.Coordination.Etcd.Counters;
+using NCode.Coordination.Etcd.Elections;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Membership;
 using NCode.Coordination.Etcd.Occurrences;
+using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Sequences;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Sessions;
 using NCode.Coordination.Etcd.Sets;
 using NCode.Coordination.Etcd.Transactions;
 
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records, transactions, occurrences,
-/// sets, counters and sequences, and declares every other primitive unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves every primitive but record watches
+/// and notifications, which it declares unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -72,6 +77,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Tokens = new EtcdRandomTokens();
         var jitter = new EtcdRandomJitter();
         Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
+        Polling = new EtcdPolling(time);
+        Grants = new EtcdGrants(Server, Leases, Keys, Conflicts);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
         Services = CreateServices();
@@ -96,6 +103,16 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// Gets the loop that repeats an attempt that another writer's change stopped.
     /// </summary>
     internal EtcdConflicts Conflicts { get; }
+
+    /// <summary>
+    /// Gets the reads that the waits and watches repeat.
+    /// </summary>
+    internal EtcdPolling Polling { get; }
+
+    /// <summary>
+    /// Gets the keys of the grants of leases, semaphores and elections.
+    /// </summary>
+    internal EtcdGrants Grants { get; }
 
     /// <summary>
     /// Gets the transport whose client sends the requests, which the provider disposes.
@@ -140,10 +157,20 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <param name="primitive">The primitive.</param>
     /// <param name="profile">The profile whose consistency the provider declares.</param>
     /// <returns>The support of the primitive.</returns>
-    // ADR-1047 rule 8, ADR-1048 rule 7 and ADR-1049 rule 7.
+    // ADR-1047 rule 8, ADR-1048 rule 7, ADR-1049 rule 7 and ADR-1050 rule 4.
     private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
     {
-        if (primitive == Primitives.Record)
+        if (
+            primitive == Primitives.Record
+            || primitive == Primitives.Occurrence
+            || primitive == Primitives.Set
+            || primitive == Primitives.Session
+            || primitive == Primitives.Lease
+            || primitive == Primitives.Semaphore
+            || primitive == Primitives.Election
+            || primitive == Primitives.Membership
+            || primitive == Primitives.Claim
+        )
         {
             return PrimitiveSupport.Supported(
                 primitive,
@@ -153,38 +180,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
-        if (primitive == Primitives.Transaction)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock,
-                Guarantees.AtomicAcrossPartitions
-            );
-        }
-
-        if (primitive == Primitives.Occurrence)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Set)
-        {
-            return PrimitiveSupport.Supported(
-                primitive,
-                profile.Consistency,
-                Guarantees.Durable,
-                Guarantees.ServerClock
-            );
-        }
-
-        if (primitive == Primitives.Counter)
+        if (primitive == Primitives.Transaction || primitive == Primitives.Counter)
         {
             return PrimitiveSupport.Supported(
                 primitive,
@@ -225,6 +221,17 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
             [typeof(ICounterService)] = new EtcdCounterService(Server, Leases, Keys, Conflicts),
             [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
+            [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Polling),
+            [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
+            [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Polling),
+            [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Polling),
+            [typeof(IMembershipService)] = new EtcdMembershipService(
+                Server,
+                Keys,
+                Conflicts,
+                Polling
+            ),
+            [typeof(IClaimService)] = new EtcdClaimService(Server, Leases, Keys),
         };
 
         return services.ToFrozenDictionary();

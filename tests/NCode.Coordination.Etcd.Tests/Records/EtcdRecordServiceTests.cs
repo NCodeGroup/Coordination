@@ -21,26 +21,45 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
     #region CreateAsync Tests
 
     [Fact]
-    public async Task CreateAsync_BoundToASession_ThrowsUnsupported()
+    public async Task CreateAsync_BoundToASessionTheProviderNeverIssued_ReturnsSessionEnded()
     {
         var (_, service) = Setup.CreateUnreached();
         var key = new CoordinationKey(Keyspace, "cfg");
         var session = new SessionId(Keyspace, "session-1");
         var lifetime = RecordLifetime.ForSession(session);
 
-        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await service.CreateAsync(
-                key,
-                (byte[])[1],
-                lifetime,
-                null,
-                TestContext.Current.CancellationToken
-            )
+        var result = await service.CreateAsync(
+            key,
+            (byte[])[1],
+            lifetime,
+            null,
+            TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
-        Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(EtcdRecordService.SessionsNotBuiltMessage, exception.Message);
+        Assert.Equal(RecordWriteStatus.SessionEnded, result.Status);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task CreateAsync_BoundToASessionWhoseLeaseIsGone_ReturnsSessionEndedAndWritesNothing(
+        string release
+    )
+    {
+        var (server, service) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var key = new CoordinationKey(Keyspace, "cfg");
+        var session = new SessionId(Keyspace, "00000000000000ab");
+        var marker = Keys.ForSession(Keyspace, session.Value);
+        var put = new EtcdPutRequest { Key = marker, Value = [1] };
+        await server.PutAsync(put, cancellationToken);
+        var lifetime = RecordLifetime.ForSession(session);
+
+        var result = await service.CreateAsync(key, (byte[])[1], lifetime, null, cancellationToken);
+
+        Assert.Equal(RecordWriteStatus.SessionEnded, result.Status);
+        var record = await service.ReadAsync(key, null, cancellationToken);
+        Assert.Null(record);
     }
 
     #endregion
@@ -48,7 +67,7 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
     #region CompareAndSwapAsync Tests
 
     [Fact]
-    public async Task CompareAndSwapAsync_BoundToASession_ThrowsUnsupported()
+    public async Task CompareAndSwapAsync_BoundToASessionTheProviderNeverIssued_ReturnsSessionEnded()
     {
         var (_, service) = Setup.CreateUnreached();
         var key = new CoordinationKey(Keyspace, "cfg");
@@ -56,20 +75,121 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
         var lifetime = RecordLifetime.ForSession(session);
         var revision = new Revision(1);
 
-        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await service.CompareAndSwapAsync(
-                key,
-                revision,
-                (byte[])[1],
-                lifetime,
-                null,
-                TestContext.Current.CancellationToken
-            )
+        var result = await service.CompareAndSwapAsync(
+            key,
+            revision,
+            (byte[])[1],
+            lifetime,
+            null,
+            TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
-        Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(EtcdRecordService.SessionsNotBuiltMessage, exception.Message);
+        Assert.Equal(RecordWriteStatus.SessionEnded, result.Status);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task CompareAndSwapAsync_BoundToASessionWhoseLeaseIsGone_ReturnsSessionEnded(
+        string release
+    )
+    {
+        var (server, service) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var key = new CoordinationKey(Keyspace, "cfg");
+        var created = await service.CreateAsync(
+            key,
+            (byte[])[1],
+            RecordLifetime.Persistent,
+            null,
+            cancellationToken
+        );
+        var session = new SessionId(Keyspace, "00000000000000ab");
+        var marker = Keys.ForSession(Keyspace, session.Value);
+        var put = new EtcdPutRequest { Key = marker, Value = [1] };
+        await server.PutAsync(put, cancellationToken);
+        var lifetime = RecordLifetime.ForSession(session);
+        var revision = Assert.IsType<Revision>(created.Revision);
+
+        var result = await service.CompareAndSwapAsync(
+            key,
+            revision,
+            (byte[])[2],
+            lifetime,
+            null,
+            cancellationToken
+        );
+
+        Assert.Equal(RecordWriteStatus.SessionEnded, result.Status);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task CompareAndSwapAsync_BoundToASessionOnAnAbsentRecord_ReturnsNotFound(
+        string release
+    )
+    {
+        var (server, service) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var key = new CoordinationKey(Keyspace, "cfg");
+        var session = new SessionId(Keyspace, "00000000000000ab");
+        var marker = Keys.ForSession(Keyspace, session.Value);
+        var put = new EtcdPutRequest { Key = marker, Value = [1] };
+        await server.PutAsync(put, cancellationToken);
+        var lifetime = RecordLifetime.ForSession(session);
+        var revision = new Revision(1);
+
+        var result = await service.CompareAndSwapAsync(
+            key,
+            revision,
+            (byte[])[2],
+            lifetime,
+            null,
+            cancellationToken
+        );
+
+        Assert.Equal(RecordWriteStatus.NotFound, result.Status);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task CompareAndSwapAsync_BoundToASessionOnAnotherRevision_ReturnsConflict(
+        string release
+    )
+    {
+        var (server, service) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var key = new CoordinationKey(Keyspace, "cfg");
+        var created = await service.CreateAsync(
+            key,
+            (byte[])[1],
+            RecordLifetime.Persistent,
+            null,
+            cancellationToken
+        );
+        var session = new SessionId(Keyspace, "00000000000000ab");
+        var marker = Keys.ForSession(Keyspace, session.Value);
+        var put = new EtcdPutRequest { Key = marker, Value = [1] };
+        await server.PutAsync(put, cancellationToken);
+        var lifetime = RecordLifetime.ForSession(session);
+        var written = Assert.IsType<Revision>(created.Revision);
+        var other = new Revision(written.Value + 1);
+
+        var result = await service.CompareAndSwapAsync(
+            key,
+            other,
+            (byte[])[2],
+            lifetime,
+            null,
+            cancellationToken
+        );
+
+        Assert.Equal(RecordWriteStatus.Conflict, result.Status);
+        var record = await service.ReadAsync(key, null, cancellationToken);
+        Assert.NotNull(record);
+        Assert.Equal(written, record.Revision);
     }
 
     #endregion

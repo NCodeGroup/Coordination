@@ -97,6 +97,11 @@ internal sealed partial class EtcdKeys
     public const int MaxPrefixLength = 128;
 
     /// <summary>
+    /// The length of a session id: the ID of its lease as lowercase hex digits.
+    /// </summary>
+    public const int SessionIdLength = 16;
+
+    /// <summary>
     /// The message of the failure of a key name whose last part starts with "p" and is not a partition depth.
     /// </summary>
     public const string DepthMessage =
@@ -339,6 +344,59 @@ internal sealed partial class EtcdKeys
         WritePart(name, token);
 
         return name.WrittenMemory.ToArray();
+    }
+
+    /// <summary>
+    /// Returns the name of the marker key of a session, which the session's etcd lease holds while the session lives.
+    /// </summary>
+    /// <param name="keyspace">The keyspace of the session.</param>
+    /// <param name="id">The session's id: the ID of its lease as 16 lowercase hex digits.</param>
+    /// <returns>The keyspace's start, the sessions' tag and the id, each followed by "/", as UTF-8.</returns>
+    /// <exception cref="ArgumentNullException">The keyspace or the id is null.</exception>
+    /// <exception cref="ArgumentException">The id is not 16 lowercase hex digits.</exception>
+    // ADR-1050 rule 1.
+    public byte[] ForSession(Keyspace keyspace, string id)
+    {
+        ArgumentNullException.ThrowIfNull(keyspace);
+        ArgumentNullException.ThrowIfNull(id);
+
+        if (!IsSessionId(id))
+        {
+            throw new ArgumentException(
+                $"'{id}' is not a session id: use {SessionIdLength} lowercase hex digits.",
+                nameof(id)
+            );
+        }
+
+        using var name = new EtcdPooledBuffer();
+        WriteKeyspace(name, keyspace);
+        WritePart(name, Sessions);
+        WritePart(name, id);
+
+        return name.WrittenMemory.ToArray();
+    }
+
+    /// <summary>
+    /// Determines whether a text is a session id: the ID of a lease as 16 lowercase hex digits.
+    /// </summary>
+    /// <param name="id">The text.</param>
+    /// <returns>True for exactly 16 characters, each a digit or a lowercase letter from 'a' to 'f'.</returns>
+    public static bool IsSessionId(string? id)
+    {
+        if (id is null || id.Length != SessionIdLength)
+        {
+            return false;
+        }
+
+        foreach (var character in id)
+        {
+            if (character is not ((>= '0' and <= '9') or (>= 'a' and <= 'f')))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

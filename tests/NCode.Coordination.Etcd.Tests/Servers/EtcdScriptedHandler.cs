@@ -16,12 +16,18 @@ internal sealed class EtcdScriptedHandler(params IEnumerable<string> answers) : 
 
     private Queue<string> Answers { get; } = new(answers);
 
+    /// <summary>
+    /// Gets the URI of each request the handler received, in the order of the requests.
+    /// </summary>
+    public List<Uri?> Uris { get; } = [];
+
     /// <inheritdoc />
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken
     )
     {
+        Uris.Add(request.RequestUri);
         if (!Answers.TryDequeue(out var json))
         {
             var exhausted = new InvalidOperationException(

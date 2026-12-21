@@ -582,6 +582,80 @@ public sealed class EtcdKeysTests
 
     #endregion
 
+    #region ForSession Tests
+
+    [Fact]
+    public void ForSession_SessionId_IsKeyspaceSessionsTagAndId()
+    {
+        var keys = CreateKeys();
+
+        var name = keys.ForSession(Keyspace, "00000000000000ab");
+
+        var text = Text(name);
+
+        Assert.Equal("p/prod/ttcell/n7/_a/00000000000000ab/", text);
+    }
+
+    [Fact]
+    public void ForSession_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForSession(null!, "00000000000000ab")
+        );
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForSession_NullId_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForSession(Keyspace, null!)
+        );
+
+        Assert.Equal("id", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("00000000000000AB")]
+    [InlineData("0000000000000ab")]
+    [InlineData("000000000000000ab")]
+    [InlineData("session-1")]
+    public void ForSession_InvalidId_Throws(string id)
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForSession(Keyspace, id));
+
+        Assert.Equal("id", exception.ParamName);
+    }
+
+    #endregion
+
+    #region IsSessionId Tests
+
+    [Theory]
+    [InlineData("00000000000000ab", true)]
+    [InlineData("0123456789abcdef", true)]
+    [InlineData("0123456789ABCDEF", false)]
+    [InlineData("0123456789abcde", false)]
+    [InlineData("0123456789abcdefa", false)]
+    [InlineData("0123456789abcdeg", false)]
+    [InlineData(null, false)]
+    public void IsSessionId_Text_IsTrueForSixteenLowercaseHexDigits(string? id, bool expected)
+    {
+        var actual = EtcdKeys.IsSessionId(id);
+
+        Assert.Equal(expected, actual);
+    }
+
+    #endregion
+
     #region RangeEnd Tests
 
     [Fact]

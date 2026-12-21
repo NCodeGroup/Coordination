@@ -67,7 +67,7 @@ READMEs list what each profile declares and the settings its probe checks.
 | In-process | `in-process` | NCode.Coordination | `AddInProcessProvider` | The process's memory, for one node or a test; its watches replay the last 1,024 changes of a keyspace |
 | RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
 | PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
-| etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves records, transactions, occurrences, counters, sequences and sets, and its other primitives arrive with the stories of [#35](https://github.com/NCodeGroup/Coordination/issues/35) |
+| etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves records, transactions, occurrences, counters, sequences, sets, sessions, membership, leases, semaphores, elections and claims, and its record watches and notifications arrive with the stories of [#35](https://github.com/NCodeGroup/Coordination/issues/35) |
 | Consul | `consul` | NCode.Coordination.Consul | `AddConsulProvider` | Consul, through requests of its own to Consul's HTTP API; it serves no primitive until the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77) build them |
 
 The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
@@ -85,10 +85,11 @@ Two providers' primitives are planned and not all built:
 
 - etcd, tracked by [#35](https://github.com/NCodeGroup/Coordination/issues/35), whose foundation,
   [#71](https://github.com/NCodeGroup/Coordination/issues/71), records and transactions,
-  [#73](https://github.com/NCodeGroup/Coordination/issues/73), and occurrences, counters, sequences and sets,
-  [#72](https://github.com/NCodeGroup/Coordination/issues/72), are built, with stories
-  [#74](https://github.com/NCodeGroup/Coordination/issues/74) to
-  [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its other primitives.
+  [#73](https://github.com/NCodeGroup/Coordination/issues/73), occurrences, counters, sequences and sets,
+  [#72](https://github.com/NCodeGroup/Coordination/issues/72), and sessions, membership, leases, semaphores, elections
+  and claims, [#74](https://github.com/NCodeGroup/Coordination/issues/74), are built, with stories
+  [#75](https://github.com/NCodeGroup/Coordination/issues/75) and
+  [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its watches, notifications and fault runs.
 - Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), whose foundation,
   [#79](https://github.com/NCodeGroup/Coordination/issues/79), is built, with stories
   [#80](https://github.com/NCodeGroup/Coordination/issues/80) to
@@ -96,8 +97,8 @@ Two providers' primitives are planned and not all built:
 
 Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
 stable release does not wait for either (ADR-1038, ADR-1046). The Consul package declares every primitive unsupported
-until the story that builds it lands, and the etcd package serves records, transactions, occurrences, counters,
-sequences and sets and declares every other primitive unsupported until the story that builds it lands.
+until the story that builds it lands, and the etcd package serves every primitive but record watches and notifications,
+which it declares unsupported until the story that builds them lands.
 
 ## Writing a Provider
 

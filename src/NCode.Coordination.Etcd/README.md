@@ -66,13 +66,15 @@ A key is the prefix, the keyspace's cluster and segments, a tag such as `_r` for
 partition depth above 0, `p` and the depth, each ending in `/`, so the keys under a prefix form one range. A text
 segment is `t` and its UTF-8 bytes, letters, digits, `-`, `.` and `_` as themselves and other bytes as `~` and two hex
 digits, or past 64 characters `h` and a digest; a number is `n` and its decimal; a UUID is `u` and its 32 hex digits.
-A set's members are keys of their own under the set's key and `_`.
+A set's members, a semaphore's slots, a group's members and a claim's windows are keys of their own under the
+primitive's key and `_`. A session's marker is the tag `_a` and its lease's ID as 16 lowercase hex digits.
 
 ## Primitives
 
-The provider serves records, transactions, occurrences, counters, sequences and sets; each other primitive arrives with
-its story under [#35](https://github.com/NCodeGroup/Coordination/issues/35), and until then the provider declares it
-unsupported. Each served primitive declares the profile's consistency and `durability.durable`, each but sequences
+The provider serves records, transactions, occurrences, counters, sequences, sets, sessions, membership, leases,
+semaphores, elections and claims; record watches and notifications arrive with their story under
+[#35](https://github.com/NCodeGroup/Coordination/issues/35), and until then the provider declares them unsupported.
+Each served primitive declares the profile's consistency and `durability.durable`, each but sequences
 `expiry.server-clock`, and counters and transactions `atomicity.across-partitions`.
 
 - **Records**: create if absent, read, compare-and-swap and compare-and-delete on the revision, take, and listing
@@ -90,17 +92,27 @@ unsupported. Each served primitive declares the profile's consistency and `durab
 - **Sequences**: next and reserve read, then write the last number handed out the same way; a sequence never expires.
 - **Sets**: each member is a key with its own time to live; an add counts the members first, so a set holds at most
   10,000 live members.
+- **Sessions**: a session is an etcd lease of whole seconds, at least 2, that holds a marker key in its keyspace. A
+  keep-alive renews the lease and close revokes it, and when the lease ends etcd deletes every key bound to the
+  session. A record, a member or a grant bound to a session is written only while its marker is present.
+- **Membership**: each member is a key under the group's key, for its node id, attached to its session's lease; a
+  session that joins again replaces its entry, and a view is one range of the group.
+- **Leases, semaphores and elections**: a grant creates its key, or a semaphore slot's key, whose creation revision is
+  the grant's fencing token, with an owner token that renewing and releasing it need. A grant bound to a session lives
+  as its session does; one with a time to live takes a lease of that time.
+- **Claims**: one transaction that creates the window's key only when it is absent, with a lease of the claim's time
+  to live.
 
 An operation that reads, then writes, tries again when another writer changed what it read, up to
 `MaxConflictAttempts` times, 8 by default, each after a random delay of up to 10 ms, doubled after each try, at most
 200 ms; then it fails as `unavailable`, with nothing written.
 
-A record bound to a session fails as `unsupported`, and every other primitive is declared unsupported until its story
-under [#35](https://github.com/NCodeGroup/Coordination/issues/35) lands. A time to live is an etcd lease of whole
-seconds, at least 2, which etcd ends; writes whose times to live end close together share one, so a record may outlive
-its time to live by an eighth of it, at most a minute. A transaction's values count toward `MaxRequestBytes`: raise it
-and etcd's `--max-request-bytes` together for transactions of many large values. Turn on etcd's auto-compaction: an
-uncompacted history fills etcd's space quota.
+Until the watches story under [#35](https://github.com/NCodeGroup/Coordination/issues/35) lands, a wait for a session's
+end or a release, and a membership or election watch, reads etcd every 100 ms, so a watch may skip a change that a later
+one undid between two reads. A time to live is an etcd lease of whole seconds, at least 2, which etcd ends; writes whose
+times to live end close together share one, so a record may outlive its time to live by an eighth of it, at most a
+minute. A transaction's values count toward `MaxRequestBytes`: raise it and etcd's `--max-request-bytes` together for
+transactions of many large values. Turn on etcd's auto-compaction: an uncompacted history fills etcd's space quota.
 
 ## Logging
 
