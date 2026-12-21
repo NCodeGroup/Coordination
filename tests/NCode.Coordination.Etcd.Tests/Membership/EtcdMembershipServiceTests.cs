@@ -218,5 +218,36 @@ public sealed class EtcdMembershipServiceTests : IDisposable
         Assert.Equal("group", exception.ParamName);
     }
 
+    [Fact]
+    public async Task WatchAsync_AReadWhoseKeysAndRevisionsAreUnchanged_DecodesNoValue()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var readable = Convert.ToBase64String("""{"v":1,"node":"a","address":"10.0.0.4:5000"}"""u8);
+        var moved = Convert.ToBase64String("""{"v":1,"node":"a","address":"10.0.0.5:5000"}"""u8);
+        var server = EtcdScriptedServers.Create(
+            Scope,
+            $$"""{"header":{"revision":"8"},"kvs":[{"key":"YQ==","value":"{{readable}}","create_revision":"8","mod_revision":"8","version":"1","lease":"171"}],"count":"1"}""",
+            """{"header":{"revision":"9"},"kvs":[{"key":"YQ==","value":"AA==","create_revision":"8","mod_revision":"8","version":"1","lease":"171"}],"count":"1"}""",
+            $$"""{"header":{"revision":"10"},"kvs":[{"key":"YQ==","value":"{{moved}}","create_revision":"8","mod_revision":"10","version":"2","lease":"171"}],"count":"1"}"""
+        );
+        var keys = CreateKeys();
+        var conflicts = CreateConflicts();
+        var time = new EtcdImmediateTime();
+        var polling = new EtcdPolling(time);
+        var service = new EtcdMembershipService(server, keys, conflicts, polling);
+        var group = Keyspace.CreateKey("group");
+
+        await using var views = service
+            .WatchAsync(group, null, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        var started = await views.MoveNextAsync();
+        var changed = await views.MoveNextAsync();
+
+        Assert.True(started);
+        Assert.True(changed);
+        var member = Assert.Single(views.Current.Members);
+        Assert.Equal("10.0.0.5:5000", member.Address);
+    }
+
     #endregion
 }

@@ -118,6 +118,59 @@ internal sealed class EtcdMembershipService(
     }
 
     /// <summary>
+    /// Determines whether two reads of a group hold the same keys at the same modification revisions, and so the same
+    /// values.
+    /// </summary>
+    /// <param name="first">The keys of the first read.</param>
+    /// <param name="second">The keys of the second read.</param>
+    /// <returns>True when each key of one has the name and modification revision of the other's.</returns>
+    private static bool HaveSameEntries(EtcdKeyValue[] first, EtcdKeyValue[] second)
+    {
+        if (first.Length != second.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < first.Length; index++)
+        {
+            var one = first[index];
+            var other = second[index];
+            if (one.ModRevision != other.ModRevision || !one.Key.AsSpan().SequenceEqual(other.Key))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the view of a group from a range of its members' keys: its members, each with the session whose lease
+    /// holds its key, at the revision of the range.
+    /// </summary>
+    /// <param name="group">The group.</param>
+    /// <param name="response">The range of the members' keys.</param>
+    /// <returns>The view.</returns>
+    /// <exception cref="CoordinationException">
+    /// The range holds no revision, or a member's key holds a value the provider didn't write.
+    /// </exception>
+    private static MembershipView ToView(CoordinationKey group, EtcdRangeResponse response)
+    {
+        var revision = EtcdRecordRequests.RevisionOf(response.Header, false);
+
+        var members = new List<Member>(response.Kvs.Length);
+        foreach (var entry in response.Kvs)
+        {
+            var state = EtcdStates.Read(entry.Value);
+            var session = EtcdSessionIds.Create(group.Keyspace, entry.Lease);
+            var member = EtcdStates.ReadGroupMember(state, session);
+            members.Add(member);
+        }
+
+        return new MembershipView(group, revision, members);
+    }
+
+    /// <summary>
     /// Gets the seam to etcd.
     /// </summary>
     private EtcdServer Server { get; } = server ?? throw new ArgumentNullException(nameof(server));
@@ -382,22 +435,14 @@ internal sealed class EtcdMembershipService(
     )
     {
         var response = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
-        var revision = EtcdRecordRequests.RevisionOf(response.Header, false);
 
-        var members = new List<Member>(response.Kvs.Length);
-        foreach (var entry in response.Kvs)
-        {
-            var state = EtcdStates.Read(entry.Value);
-            var session = EtcdSessionIds.Create(group.Keyspace, entry.Lease);
-            var member = EtcdStates.ReadGroupMember(state, session);
-            members.Add(member);
-        }
-
-        return new MembershipView(group, revision, members);
+        return ToView(group, response);
     }
 
     /// <summary>
     /// Streams the views of a watch: the group at the start, then each view whose members differ from the last view's.
+    /// A read whose keys and their modification revisions are the last read's holds the same members, so the watch
+    /// decodes no value of it.
     /// </summary>
     /// <param name="group">The group to watch.</param>
     /// <param name="cancellationToken">The token that cancels the stream.</param>
@@ -407,14 +452,22 @@ internal sealed class EtcdMembershipService(
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        var last = await ReadViewAsync(group, cancellationToken).ConfigureAwait(false);
+        var read = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
+        var last = ToView(group, read);
         yield return last;
 
         while (true)
         {
             await Polling.DelayAsync(cancellationToken).ConfigureAwait(false);
 
-            var view = await ReadViewAsync(group, cancellationToken).ConfigureAwait(false);
+            var next = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
+            if (HaveSameEntries(next.Kvs, read.Kvs))
+            {
+                continue;
+            }
+
+            read = next;
+            var view = ToView(group, next);
             if (!HaveSameMembers(view, last))
             {
                 last = view;
