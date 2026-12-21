@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
-using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Testing;
@@ -87,8 +86,7 @@ internal static class EtcdConformance
             profile,
             settings,
             credentials,
-            TimeProvider.System,
-            NullLoggerFactory.Instance
+            EtcdHostServices.Default
         );
 
         try

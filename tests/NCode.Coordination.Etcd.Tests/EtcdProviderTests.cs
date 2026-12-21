@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
-using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
@@ -49,31 +48,23 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             EtcdProfiles.Cluster,
             settings,
             null,
-            TimeProvider.System,
-            NullLoggerFactory.Instance
+            EtcdHostServices.Default
         );
     }
 
     #region Constructor Tests
 
     [Fact]
-    public void Constructor_NullLoggerFactory_Throws()
+    public void Constructor_NullHost_Throws()
     {
         using var transport = EtcdTransport.Create();
         var settings = new EtcdSettings([ClosedEndpoint], KeyPrefix);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdProvider(
-                transport,
-                EtcdProfiles.Cluster,
-                settings,
-                null,
-                TimeProvider.System,
-                null!
-            )
+            new EtcdProvider(transport, EtcdProfiles.Cluster, settings, null, null!)
         );
 
-        Assert.Equal("loggerFactory", exception.ParamName);
+        Assert.Equal("host", exception.ParamName);
     }
 
     #endregion

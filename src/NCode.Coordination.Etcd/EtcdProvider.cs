@@ -48,25 +48,28 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <param name="profile">The profile that the cluster must match.</param>
     /// <param name="settings">The settings of the provider.</param>
     /// <param name="credentials">The user that the provider authenticates with, or null when etcd needs none.</param>
-    /// <param name="time">The clock that the lease layer measures its leases on and the watches check on.</param>
-    /// <param name="loggerFactory">The factory of the loggers of the failures that the watches go on from.</param>
+    /// <param name="host">
+    /// What the provider takes from its host: the factory of the loggers of the failures that the watches go on from,
+    /// and the clock that the lease layer measures its leases on and the watches check on.
+    /// </param>
     /// <exception cref="ArgumentNullException">
-    /// The transport, the profile, the settings, the clock or the logger factory is null.
+    /// The transport, the profile, the settings or the host services are null.
     /// </exception>
     public EtcdProvider(
         EtcdTransport transport,
         EtcdProfile profile,
         EtcdSettings settings,
         EtcdCredentials? credentials,
-        TimeProvider time,
-        ILoggerFactory loggerFactory
+        EtcdHostServices host
     )
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(time);
-        ArgumentNullException.ThrowIfNull(loggerFactory);
+        ArgumentNullException.ThrowIfNull(host);
+
+        var time = host.Time;
+        var loggerFactory = host.LoggerFactory;
 
         Transport = transport;
         Profile = profile;
