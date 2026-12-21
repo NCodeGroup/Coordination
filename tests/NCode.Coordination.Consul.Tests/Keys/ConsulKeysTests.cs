@@ -507,15 +507,32 @@ public sealed class ConsulKeysTests
         Assert.Equal("path", exception.ParamName);
     }
 
-    [Fact]
-    public void Digest_PathPastTheStackBuffer_IsItsDigest()
+    [Theory]
+    [InlineData(256, "AtcWDXfhjGRHvoDC41XH7UOIVFJxcCxQJTsJFMZc5f4")]
+    [InlineData(257, "6NlcwrS8GYxUtAvSFN-Vivtl9ec9LC6v4Fk89cY1wfA")]
+    [InlineData(1_000, "Qe3s5C1j6Nm_UVqbppMuHCDLyfWl0TRkWttdsblzfqM")]
+    public void Digest_PathAtAndPastTheStackBuffer_IsItsDigest(int length, string expected)
     {
-        var path = new string('a', 1_000);
+        var path = new string('a', length);
 
         var digest = ConsulKeys.Digest(path);
 
-        // Python's base64.urlsafe_b64encode(hashlib.sha256(b"a" * 1000).digest()), without its "=".
-        Assert.Equal("Qe3s5C1j6Nm_UVqbppMuHCDLyfWl0TRkWttdsblzfqM", digest);
+        // Python's base64.urlsafe_b64encode(hashlib.sha256(b"a" * length).digest()), without its "=". A path of 256
+        // bytes is the longest that the digest encodes on the stack, and one of 257 the shortest it rents an array for.
+        Assert.Equal(expected, digest);
+    }
+
+    [Fact]
+    public void Digest_MultiByteCharactersPastTheStackBuffer_IsItsDigest()
+    {
+        var path = new string('\u00e9', 200);
+
+        var digest = ConsulKeys.Digest(path);
+
+        // 200 characters of 2 bytes each are 400 bytes, past the stack buffer's 256, though they are fewer than 256
+        // characters. Python's base64.urlsafe_b64encode(hashlib.sha256(("\u00e9" * 200).encode()).digest()), without
+        // its "=".
+        Assert.Equal("3yCyqmJi6Z4TOqfzYUvnB9NcQVXRfiqny7SdpVWkVMM", digest);
     }
 
     #endregion
