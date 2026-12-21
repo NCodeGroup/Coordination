@@ -220,4 +220,22 @@ public sealed class EtcdLeaseServiceTests : IDisposable
     }
 
     #endregion
+
+    #region ThrowIfBoundToSession Tests
+
+    [Fact]
+    public void ThrowIfBoundToSession_TermsOfASession_ThrowsForTheParameter()
+    {
+        var session = new SessionId(Keyspace, "00000000000000ab");
+        var terms = LeaseTerms.ForSession(session);
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            EtcdLeaseService.ThrowIfBoundToSession(terms, "grant")
+        );
+
+        Assert.Equal("grant", exception.ParamName);
+        Assert.StartsWith(EtcdLeaseService.BoundToSessionMessage, exception.Message);
+    }
+
+    #endregion
 }
