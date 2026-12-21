@@ -88,10 +88,10 @@ internal sealed class EtcdTestScope : IDisposable
     }
 
     /// <summary>
-    /// Creates the grants' keys of a service under test, over a seam whose script holds no answer, which the scope
+    /// Creates the grants layer of a service under test, over a seam whose script holds no answer, which the scope
     /// disposes.
     /// </summary>
-    /// <returns>The grants' keys.</returns>
+    /// <returns>The grants layer.</returns>
     public EtcdGrants CreateGrants()
     {
         var server = EtcdScriptedServers.Create(this);
