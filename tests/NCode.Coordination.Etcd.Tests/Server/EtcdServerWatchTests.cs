@@ -91,7 +91,8 @@ public sealed class EtcdServerWatchTests(EtcdServers servers) : IDisposable
 
         using var connection = await watching.OpenWatchAsync(request, cancellationToken);
         var created = await connection.ReadAsync(cancellationToken);
-        var pastTheTimeout = TimeSpan.FromSeconds(2);
+        // The request's timeout runs on the system's clock, which no fake clock moves, so the test outlives it.
+        var pastTheTimeout = shortSettings.RequestTimeout * 2;
         await Task.Delay(pastTheTimeout, cancellationToken);
         var put = new EtcdPutRequest { Key = key, Value = [1] };
         await server.PutAsync(put, cancellationToken);
