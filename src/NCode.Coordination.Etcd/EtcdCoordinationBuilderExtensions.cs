@@ -3,6 +3,8 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Etcd;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
@@ -190,7 +192,18 @@ public static class EtcdCoordinationBuilderExtensions
                     services.GetService(typeof(TimeProvider)) as TimeProvider
                     ?? TimeProvider.System;
 
-                return new EtcdProvider(transport, profile, settings, credentials, time);
+                var loggerFactory =
+                    services.GetService(typeof(ILoggerFactory)) as ILoggerFactory
+                    ?? NullLoggerFactory.Instance;
+
+                return new EtcdProvider(
+                    transport,
+                    profile,
+                    settings,
+                    credentials,
+                    time,
+                    loggerFactory
+                );
             });
         }
     }

@@ -4,6 +4,8 @@
 using System.Net;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NCode.Coordination.Etcd;
 using NCode.Coordination.Etcd.Keys;
@@ -417,6 +419,26 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var expectedInterval = TimeSpan.FromSeconds(30);
         Assert.Equal(expectedInterval, settings.WatchCheckInterval);
         Assert.False(settings.AllowUnencryptedConnections);
+    }
+
+    [Fact]
+    public async Task AddEtcdProvider_AHostLoggerFactory_CreatesTheWatchesLoggerFromIt()
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        const string category = "NCode.Coordination.Etcd.Watches.EtcdWatches";
+        var loggerFactory = new Mock<ILoggerFactory>();
+        loggerFactory.Setup(f => f.CreateLogger(category)).Returns(NullLogger.Instance);
+        await using var services = new ServiceCollection()
+            .AddSingleton(loggerFactory.Object)
+            .BuildServiceProvider();
+
+        builder.Object.AddEtcdProvider(options => options.Endpoints.Add(Endpoint));
+
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<EtcdProvider>(created);
+        loggerFactory.Verify(f => f.CreateLogger(category), Times.Once);
     }
 
     [Fact]

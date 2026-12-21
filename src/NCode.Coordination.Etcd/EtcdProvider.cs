@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging;
 using NCode.Coordination.Etcd.Claims;
 using NCode.Coordination.Etcd.Counters;
 using NCode.Coordination.Etcd.Elections;
@@ -17,6 +18,7 @@ using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Sessions;
 using NCode.Coordination.Etcd.Sets;
 using NCode.Coordination.Etcd.Transactions;
+using NCode.Coordination.Etcd.Watches;
 
 namespace NCode.Coordination.Etcd;
 
@@ -52,22 +54,25 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <param name="profile">The profile that the cluster must match.</param>
     /// <param name="settings">The settings of the provider.</param>
     /// <param name="credentials">The user that the provider authenticates with, or null when etcd needs none.</param>
-    /// <param name="time">The clock that the lease layer measures its leases on.</param>
+    /// <param name="time">The clock that the lease layer measures its leases on and the watches check on.</param>
+    /// <param name="loggerFactory">The factory of the loggers of the failures that the watches go on from.</param>
     /// <exception cref="ArgumentNullException">
-    /// The transport, the profile, the settings or the clock is null.
+    /// The transport, the profile, the settings, the clock or the logger factory is null.
     /// </exception>
     public EtcdProvider(
         EtcdTransport transport,
         EtcdProfile profile,
         EtcdSettings settings,
         EtcdCredentials? credentials,
-        TimeProvider time
+        TimeProvider time,
+        ILoggerFactory loggerFactory
     )
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(loggerFactory);
 
         Transport = transport;
         Profile = profile;
@@ -78,6 +83,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         var jitter = new EtcdRandomJitter();
         Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
         Polling = new EtcdPolling(time);
+        var watchLogger = loggerFactory.CreateLogger<EtcdWatches>();
+        Watches = new EtcdWatches(Server, time, watchLogger);
         Grants = new EtcdGrants(Server, Leases, Keys, Conflicts);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
@@ -108,6 +115,11 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// Gets the reads that the waits and watches repeat.
     /// </summary>
     internal EtcdPolling Polling { get; }
+
+    /// <summary>
+    /// Gets the watches that record watches, subscriptions and the membership and election watches read.
+    /// </summary>
+    internal EtcdWatches Watches { get; }
 
     /// <summary>
     /// Gets the keys of the grants of leases, semaphores and elections.
