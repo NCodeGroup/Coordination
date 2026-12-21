@@ -301,12 +301,8 @@ internal sealed class EtcdGrants(
             Failure = [EtcdRecordRequests.Range(marker), EtcdRecordRequests.Range(grant.Name)],
         };
 
-        EtcdTxnResponse response;
-        try
-        {
-            response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (EtcdLeaseNotFoundException)
+        var response = await Server.TxnBoundAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response is null)
         {
             return EtcdGrantAttempt.SessionEnded;
         }
@@ -470,15 +466,13 @@ internal sealed class EtcdGrants(
                 Failure = [EtcdRecordRequests.Range(marker)],
             };
 
-            try
-            {
-                response = await Server.TxnAsync(bound, cancellationToken).ConfigureAwait(false);
-            }
-            catch (EtcdLeaseNotFoundException)
+            var sent = await Server.TxnBoundAsync(bound, cancellationToken).ConfigureAwait(false);
+            if (sent is null)
             {
                 return SemaphoreAcquireResult.SessionEnded;
             }
 
+            response = sent;
             if (!response.Succeeded)
             {
                 return EtcdRecordRequests.FailureRangeOf(response).Kvs.Length == 0

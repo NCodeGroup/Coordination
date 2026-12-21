@@ -214,16 +214,9 @@ internal sealed class EtcdMembershipService(
             return MembershipJoinStatus.SessionEnded;
         }
 
-        try
-        {
-            return await Conflicts
-                .RunAsync(token => JoinOnceAsync(group, member, lease, token), cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (EtcdLeaseNotFoundException)
-        {
-            return MembershipJoinStatus.SessionEnded;
-        }
+        return await Conflicts
+            .RunAsync(token => JoinOnceAsync(group, member, lease, token), cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -345,7 +338,12 @@ internal sealed class EtcdMembershipService(
             Success = writes.ToArray(),
             Failure = [EtcdRecordRequests.Range(marker)],
         };
-        var response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
+        var response = await Server.TxnBoundAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response is null)
+        {
+            return (true, MembershipJoinStatus.SessionEnded);
+        }
+
         if (response.Succeeded)
         {
             return (true, MembershipJoinStatus.Joined);

@@ -289,7 +289,7 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
             Failure = [EtcdRecordRequests.Range(marker)],
         };
 
-        var response = await SendBoundAsync(request, cancellationToken).ConfigureAwait(false);
+        var response = await Server.TxnBoundAsync(request, cancellationToken).ConfigureAwait(false);
         if (response is null)
         {
             return RecordWriteResult.SessionEnded;
@@ -338,7 +338,7 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
             Failure = [EtcdRecordRequests.Range(marker), EtcdRecordRequests.Range(bound.Name)],
         };
 
-        var response = await SendBoundAsync(request, cancellationToken).ConfigureAwait(false);
+        var response = await Server.TxnBoundAsync(request, cancellationToken).ConfigureAwait(false);
         if (response is null)
         {
             return RecordWriteResult.SessionEnded;
@@ -357,28 +357,6 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         }
 
         return ranges[1].Kvs.Length == 0 ? RecordWriteResult.NotFound : RecordWriteResult.Conflict;
-    }
-
-    /// <summary>
-    /// Sends a transaction that puts a key with a session's lease.
-    /// </summary>
-    /// <param name="request">The transaction.</param>
-    /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>The answer of etcd, or null when etcd answered that the session's lease is gone.</returns>
-    /// <exception cref="CoordinationException">The request failed.</exception>
-    private async ValueTask<EtcdTxnResponse?> SendBoundAsync(
-        EtcdTxnRequest request,
-        CancellationToken cancellationToken
-    )
-    {
-        try
-        {
-            return await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (EtcdLeaseNotFoundException)
-        {
-            return null;
-        }
     }
 
     /// <summary>
