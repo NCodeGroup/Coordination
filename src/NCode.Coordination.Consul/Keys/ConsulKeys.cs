@@ -100,12 +100,6 @@ internal sealed partial class ConsulKeys
     public const int MaxPrefixLength = 128;
 
     /// <summary>
-    /// The message of the exception for a key prefix that is not valid.
-    /// </summary>
-    public const string PrefixMessage =
-        "A key prefix is up to 128 letters, digits, '-', '_', '.' and '/', in parts that each end in '/' and are neither empty, '.' nor '..'.";
-
-    /// <summary>
     /// The longest escaped text, in characters, that a segment keeps as text before it is replaced by its digest.
     /// </summary>
     private const int MaxEscapedLength = 64;
@@ -135,6 +129,15 @@ internal sealed partial class ConsulKeys
     /// The hex digits that an escaped byte is written with, indexed by the value of each half of the byte.
     /// </summary>
     private const string HexDigits = "0123456789ABCDEF";
+
+    /// <summary>
+    /// Gets the message of the exception for a key prefix that is not valid.
+    /// </summary>
+    public static string PrefixMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"A key prefix is up to {MaxPrefixLength} letters, digits, '-', '_', '.' and '/', in parts that each end in '/' and are neither empty, '.' nor '..'."
+        );
 
     /// <summary>
     /// Gets the pattern of a valid key prefix: one or more parts of letters, digits, '-', '_' and '.', each followed

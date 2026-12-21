@@ -102,6 +102,21 @@ public sealed class ConsulKeysTests
 
     #endregion
 
+    #region PrefixMessage Property Tests
+
+    [Fact]
+    public void PrefixMessage_Always_NamesTheLongestPrefix()
+    {
+        var message = ConsulKeys.PrefixMessage;
+
+        Assert.Equal(
+            "A key prefix is up to 128 letters, digits, '-', '_', '.' and '/', in parts that each end in '/' and are neither empty, '.' nor '..'.",
+            message
+        );
+    }
+
+    #endregion
+
     #region IsValidPrefix Tests
 
     [Fact]
