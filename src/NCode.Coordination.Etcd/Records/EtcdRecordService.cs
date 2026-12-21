@@ -4,17 +4,20 @@
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Sessions;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Records;
 
 /// <summary>
-/// Serves records: each operation is one etcd request, and the store-wide revision of its answer is the record's.
+/// Serves records: each operation is one etcd request, and the store-wide revision of its answer is the record's. A
+/// record bound to a session is attached to the session's lease, and its write holds only while the session's marker
+/// key is present.
 /// </summary>
 /// <param name="server">The seam that sends the requests to etcd.</param>
 /// <param name="leases">The leases that a write with a time to live attaches its key to.</param>
 /// <param name="keys">The names of the etcd keys.</param>
-// ADR-1014 rules 1 to 3, ADR-1048 rules 1 and 2, and ADR-1049 rules 1 to 6 and 8.
+// ADR-1014 rules 1 to 3, ADR-1048 rules 1 and 2, ADR-1049 rules 1 to 6 and 8, and ADR-1050 rule 3.
 internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
     : IRecordService
 {
@@ -78,10 +81,14 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         ArgumentNullException.ThrowIfNull(lifetime);
         EtcdCall.CheckValue(value, nameof(value));
         EtcdCall.Check(options, cancellationToken);
-        RefuseSession(lifetime);
 
         var name = Keys.ForKey(key, EtcdKeys.Records);
         var envelope = EtcdRecordEnvelope.Write(key, value);
+        if (lifetime.Session is { } session)
+        {
+            var bound = new EtcdBoundWrite(key, session, name, envelope);
+            return await CreateBoundAsync(bound, cancellationToken).ConfigureAwait(false);
+        }
 
         return await WithLeaseAsync(
                 lifetime,
@@ -140,10 +147,14 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
         ArgumentNullException.ThrowIfNull(lifetime);
         EtcdCall.CheckValue(value, nameof(value));
         EtcdCall.Check(options, cancellationToken);
-        RefuseSession(lifetime);
 
         var name = Keys.ForKey(key, EtcdKeys.Records);
         var envelope = EtcdRecordEnvelope.Write(key, value);
+        if (lifetime.Session is { } session)
+        {
+            var bound = new EtcdBoundWrite(key, session, name, envelope);
+            return await SwapBoundAsync(bound, expected, cancellationToken).ConfigureAwait(false);
+        }
 
         return await WithLeaseAsync(
                 lifetime,
@@ -276,6 +287,124 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
                     ? EtcdRecordPages.TokenAfter(prefixKey, lastKey)
                     : null,
         };
+    }
+
+    /// <summary>
+    /// Creates a record bound to a session, in one transaction that holds only while the session's marker key is
+    /// present and the record is absent.
+    /// </summary>
+    /// <param name="bound">The write.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Written, conflict when the record exists, or session ended.</returns>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    private async ValueTask<RecordWriteResult> CreateBoundAsync(
+        EtcdBoundWrite bound,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!EtcdSessionIds.TryParse(bound.Session, bound.Key.Keyspace, out var lease))
+        {
+            return RecordWriteResult.SessionEnded;
+        }
+
+        var marker = Keys.ForSession(bound.Key.Keyspace, bound.Session.Value);
+        var request = new EtcdTxnRequest
+        {
+            Compare = [EtcdCompares.Present(marker), EtcdRecordRequests.Absent(bound.Name)],
+            Success = [EtcdRecordRequests.Put(bound.Name, bound.Envelope, lease)],
+            Failure = [EtcdRecordRequests.Range(marker)],
+        };
+
+        var response = await SendBoundAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response is null)
+        {
+            return RecordWriteResult.SessionEnded;
+        }
+
+        if (response.Succeeded)
+        {
+            var writtenRevision = EtcdRecordRequests.RevisionOf(response.Header, true);
+            return RecordWriteResult.Written(writtenRevision);
+        }
+
+        return EtcdRecordRequests.FailureRangeOf(response).Kvs.Length == 0
+            ? RecordWriteResult.SessionEnded
+            : RecordWriteResult.Conflict;
+    }
+
+    /// <summary>
+    /// Swaps a record on its revision and binds it to a session, in one transaction that holds only while the
+    /// session's marker key is present and the record was last written at the revision.
+    /// </summary>
+    /// <param name="bound">The write.</param>
+    /// <param name="expected">The revision that the record must have.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Written, session ended, not found when the record is absent, or conflict.</returns>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    private async ValueTask<RecordWriteResult> SwapBoundAsync(
+        EtcdBoundWrite bound,
+        Revision expected,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!EtcdSessionIds.TryParse(bound.Session, bound.Key.Keyspace, out var lease))
+        {
+            return RecordWriteResult.SessionEnded;
+        }
+
+        var marker = Keys.ForSession(bound.Key.Keyspace, bound.Session.Value);
+        var request = new EtcdTxnRequest
+        {
+            Compare =
+            [
+                EtcdCompares.Present(marker),
+                EtcdRecordRequests.RevisionEquals(bound.Name, expected.Value),
+            ],
+            Success = [EtcdRecordRequests.Put(bound.Name, bound.Envelope, lease)],
+            Failure = [EtcdRecordRequests.Range(marker), EtcdRecordRequests.Range(bound.Name)],
+        };
+
+        var response = await SendBoundAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response is null)
+        {
+            return RecordWriteResult.SessionEnded;
+        }
+
+        if (response.Succeeded)
+        {
+            var writtenRevision = EtcdRecordRequests.RevisionOf(response.Header, true);
+            return RecordWriteResult.Written(writtenRevision);
+        }
+
+        var ranges = EtcdRecordRequests.FailureRangesOf(response, 2);
+        if (ranges[0].Kvs.Length == 0)
+        {
+            return RecordWriteResult.SessionEnded;
+        }
+
+        return ranges[1].Kvs.Length == 0 ? RecordWriteResult.NotFound : RecordWriteResult.Conflict;
+    }
+
+    /// <summary>
+    /// Sends a transaction that puts a key with a session's lease.
+    /// </summary>
+    /// <param name="request">The transaction.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The answer of etcd, or null when etcd answered that the session's lease is gone.</returns>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    private async ValueTask<EtcdTxnResponse?> SendBoundAsync(
+        EtcdTxnRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+        catch (EtcdLeaseNotFoundException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
