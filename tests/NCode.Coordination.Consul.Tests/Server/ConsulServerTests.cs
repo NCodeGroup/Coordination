@@ -219,16 +219,30 @@ public sealed class ConsulServerTests : IDisposable
         };
         var server = CreateServer(settings);
         var ok = Respond(HttpStatusCode.OK, "[]");
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         Handler.Answers.Enqueue(async cancellationToken =>
         {
-            // The answer comes after RequestTimeout, so only the blocking timeout lets it through.
-            await Task.Delay(200, cancellationToken);
+            await gate.Task.WaitAsync(cancellationToken);
             return await ok(cancellationToken);
         });
-        var read = new ConsulRead { WaitIndex = 1 };
+        Handler.Answers.Enqueue(async cancellationToken =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        var blocking = new ConsulRead { WaitIndex = 1 };
+        var limit = TimeSpan.FromSeconds(10);
 
-        var result = await server.ReadAsync("a/", read, TestContext.Current.CancellationToken);
+        var pending = server.ReadAsync("a/", blocking, TestContext.Current.CancellationToken);
+        // A read that does not block, sent after the blocking one, ends at RequestTimeout, so the blocking read's
+        // own RequestTimeout has passed too when the gate opens.
+        var timedOut = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.ReadAsync("a/", default, TestContext.Current.CancellationToken).AsTask()
+        );
+        gate.SetResult();
+        var result = await pending.AsTask().WaitAsync(limit, TestContext.Current.CancellationToken);
 
+        Assert.Equal(CoordinationErrorCodes.Unavailable, timedOut.Code);
         Assert.Empty(result.Entries);
     }
 
@@ -268,6 +282,22 @@ public sealed class ConsulServerTests : IDisposable
         var server = CreateServer();
         var ended = new HttpRequestException(HttpRequestError.ResponseEnded, "ended");
         var fault = Fault(ended);
+        Handler.Answers.Enqueue(fault);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.ReadAsync("a/", default, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ConnectionError_IsKnownUnavailable()
+    {
+        var server = CreateServer();
+        var refused = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
+        var fault = Fault(refused);
         Handler.Answers.Enqueue(fault);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>

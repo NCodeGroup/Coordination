@@ -192,7 +192,9 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     [Fact]
     public async Task ProbeAsync_WhenTheConnectionIsRefused_IsUnavailable()
     {
-        using var provider = CreateProvider(ClosedAddress);
+        var handler = new RefusingHandler();
+        var transport = ConsulTransport.Create(handler);
+        using var provider = CreateProvider(ClosedAddress, transport: transport);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             provider.ProbeAsync(TestContext.Current.CancellationToken).AsTask()
@@ -273,4 +275,16 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     }
 
     #endregion
+
+    private sealed class RefusingHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
+        {
+            var refused = new HttpRequestException(HttpRequestError.ConnectionError, "refused");
+            return Task.FromException<HttpResponseMessage>(refused);
+        }
+    }
 }

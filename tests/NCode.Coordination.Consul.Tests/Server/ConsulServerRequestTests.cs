@@ -9,8 +9,6 @@ namespace NCode.Coordination.Consul.Server.Tests;
 
 public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposable
 {
-    private static Uri ClosedAddress { get; } = new("http://127.0.0.1:1/");
-
     private ConsulTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -201,20 +199,6 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         Assert.True(answer.Index > absent.Index);
         var entry = Assert.Single(answer.Entries);
         Assert.Equal(value, entry.Value);
-    }
-
-    [Fact]
-    public async Task ReadAsync_ClosedPort_IsUnavailableAndKnown()
-    {
-        var server = CreateServer(ClosedAddress, null);
-        var key = NewKey("seam");
-
-        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            server.ReadAsync(key, default, TestContext.Current.CancellationToken).AsTask()
-        );
-
-        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
-        Assert.False(exception.OutcomeUnknown);
     }
 
     #endregion
