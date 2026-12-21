@@ -4,8 +4,8 @@
 namespace NCode.Coordination.Etcd.Server;
 
 /// <summary>
-/// Reads etcd again and again until a condition holds, for the waits and watches that no etcd watch serves yet,
-/// waiting on the provider's clock between two reads.
+/// Reads etcd again and again until a condition holds, for the waits that no etcd watch serves yet, waiting on the
+/// provider's clock between two reads.
 /// </summary>
 /// <param name="time">The clock that the waits between two reads run on.</param>
 /// <exception cref="ArgumentNullException">The clock is null.</exception>

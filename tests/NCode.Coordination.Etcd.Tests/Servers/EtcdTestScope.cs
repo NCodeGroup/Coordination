@@ -50,7 +50,7 @@ internal sealed class EtcdTestScope : IDisposable
     public static EtcdKeys CreateKeys() => new(KeyPrefix);
 
     /// <summary>
-    /// Creates the reads that a wait or a watch of a service under test repeats, on the system clock.
+    /// Creates the reads that a wait of a service under test repeats, on the system clock.
     /// </summary>
     /// <returns>The reads.</returns>
     public static EtcdPolling CreatePolling() => new(TimeProvider.System);

@@ -106,7 +106,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     internal EtcdConflicts Conflicts { get; }
 
     /// <summary>
-    /// Gets the reads that the waits and watches repeat.
+    /// Gets the reads that the waits repeat.
     /// </summary>
     internal EtcdPolling Polling { get; }
 
