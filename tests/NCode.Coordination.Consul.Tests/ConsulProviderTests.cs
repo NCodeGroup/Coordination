@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Tests.Servers;
 using static NCode.Coordination.Consul.Tests.Servers.ConsulTestScope;
@@ -274,22 +273,4 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     }
 
     #endregion
-
-    private sealed class CountingTimeProvider : FakeTimeProvider
-    {
-        private int _timers;
-
-        public int Timers => Volatile.Read(ref _timers);
-
-        public override ITimer CreateTimer(
-            TimerCallback callback,
-            object? state,
-            TimeSpan dueTime,
-            TimeSpan period
-        )
-        {
-            Interlocked.Increment(ref _timers);
-            return base.CreateTimer(callback, state, dueTime, period);
-        }
-    }
 }

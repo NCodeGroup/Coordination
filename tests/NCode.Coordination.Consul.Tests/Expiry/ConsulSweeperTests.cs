@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Logging;
+using NCode.Coordination.Consul.Tests;
 
 namespace NCode.Coordination.Consul.Expiry.Tests;
 
@@ -16,24 +17,6 @@ public sealed class ConsulSweeperTests
     private static TimeSpan Interval { get; } = TimeSpan.FromSeconds(5);
 
     private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(10);
-
-    private sealed class CountingTimeProvider : FakeTimeProvider
-    {
-        private int _timers;
-
-        public int Timers => Volatile.Read(ref _timers);
-
-        public override ITimer CreateTimer(
-            TimerCallback callback,
-            object? state,
-            TimeSpan dueTime,
-            TimeSpan period
-        )
-        {
-            Interlocked.Increment(ref _timers);
-            return base.CreateTimer(callback, state, dueTime, period);
-        }
-    }
 
     private sealed class CountingSweep(Exception? firstFailure)
     {
