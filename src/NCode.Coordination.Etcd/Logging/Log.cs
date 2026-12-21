@@ -6,8 +6,9 @@ using Microsoft.Extensions.Logging;
 namespace NCode.Coordination.Etcd.Logging;
 
 /// <summary>
-/// The etcd provider's source-generated log messages. No message carries a keyspace, key, segment, topic or endpoint,
-/// since they can name a tenant.
+/// The etcd provider's source-generated log messages. No message carries a keyspace, key, segment or topic, since they
+/// can name a tenant. An entry that carries a failure as its exception carries the failure's own message too, which
+/// can name the endpoint that failed.
 /// </summary>
 // ADR-1035 rule 4.
 internal static partial class Log
