@@ -4,7 +4,8 @@
 namespace NCode.Coordination.Consul.Server;
 
 /// <summary>
-/// A request to Consul's HTTP API: its method and path, whether it writes, and the body and kind it carries.
+/// A request to Consul's HTTP API: its method and path, whether it writes, and the body, media type and blocking flag
+/// it carries.
 /// </summary>
 /// <param name="method">The method of the request.</param>
 /// <param name="path">The path of the request after the address, with its query.</param>

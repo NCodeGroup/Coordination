@@ -605,6 +605,51 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
 
     #endregion
 
+    #region TokenMessage Property Tests
+
+    [Fact]
+    public void TokenMessage_Always_NamesTheLengthOfTheToken()
+    {
+        var message = ConsulCoordinationBuilderExtensions.TokenMessage;
+
+        Assert.Equal(
+            "ConsulProviderOptions.Token is 1 to 256 printable ASCII characters with no space.",
+            message
+        );
+    }
+
+    #endregion
+
+    #region DatacenterMessage Property Tests
+
+    [Fact]
+    public void DatacenterMessage_Always_NamesTheLengthOfTheDatacenter()
+    {
+        var message = ConsulCoordinationBuilderExtensions.DatacenterMessage;
+
+        Assert.Equal(
+            "ConsulProviderOptions.Datacenter is 1 to 64 letters, digits, '-' and '_'.",
+            message
+        );
+    }
+
+    #endregion
+
+    #region SweepIntervalMessage Property Tests
+
+    [Fact]
+    public void SweepIntervalMessage_Always_NamesTheBoundsOfTheInterval()
+    {
+        var message = ConsulCoordinationBuilderExtensions.SweepIntervalMessage;
+
+        Assert.Equal(
+            "ConsulProviderOptions.SweepInterval is at least 1 second and at most 1 hour, or Timeout.InfiniteTimeSpan to turn the sweep off.",
+            message
+        );
+    }
+
+    #endregion
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public List<Uri> Uris { get; } = [];

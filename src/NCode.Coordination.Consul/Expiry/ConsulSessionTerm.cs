@@ -46,13 +46,12 @@ internal static class ConsulSessionTerm
 
         if (rounded > MaximumSeconds)
         {
-            var asked = rounded.ToString("N0", CultureInfo.InvariantCulture);
-
-            throw new CoordinationException(
-                CoordinationErrorCodes.LimitExceeded,
-                false,
-                "A Consul session lives at most 86,400 seconds, and " + asked + " were asked for."
+            var message = string.Create(
+                CultureInfo.InvariantCulture,
+                $"A Consul session lives at most {MaximumSeconds:N0} seconds, and {rounded:N0} were asked for."
             );
+
+            throw new CoordinationException(CoordinationErrorCodes.LimitExceeded, false, message);
         }
 
         return Math.Max(MinimumSeconds, rounded);

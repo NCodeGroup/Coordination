@@ -26,24 +26,6 @@ public static class ConsulCoordinationBuilderExtensions
         "Set ConsulProviderOptions.Address to the address of a Consul agent.";
 
     /// <summary>
-    /// The message that refuses a token that is too long or holds a character that is not printable ASCII.
-    /// </summary>
-    internal const string TokenMessage =
-        "ConsulProviderOptions.Token is 1 to 256 printable ASCII characters with no space.";
-
-    /// <summary>
-    /// The message that refuses a datacenter that is empty, too long or holds a character outside its set.
-    /// </summary>
-    internal const string DatacenterMessage =
-        "ConsulProviderOptions.Datacenter is 1 to 64 letters, digits, '-' and '_'.";
-
-    /// <summary>
-    /// The message that refuses a sweep interval outside its range.
-    /// </summary>
-    internal const string SweepIntervalMessage =
-        "ConsulProviderOptions.SweepInterval is at least one second and at most one hour, or Timeout.InfiniteTimeSpan to turn the sweep off.";
-
-    /// <summary>
     /// The greatest length of the token.
     /// </summary>
     private const int MaxTokenLength = 256;
@@ -95,6 +77,33 @@ public static class ConsulCoordinationBuilderExtensions
         string.Create(
             CultureInfo.InvariantCulture,
             $"ConsulProviderOptions.MaxResponseBytes is at least {MinMaxBytes:N0}."
+        );
+
+    /// <summary>
+    /// Gets the message that refuses a token that is too long or holds a character that is not printable ASCII.
+    /// </summary>
+    internal static string TokenMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"ConsulProviderOptions.Token is 1 to {MaxTokenLength} printable ASCII characters with no space."
+        );
+
+    /// <summary>
+    /// Gets the message that refuses a datacenter that is empty, too long or holds a character outside its set.
+    /// </summary>
+    internal static string DatacenterMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"ConsulProviderOptions.Datacenter is 1 to {MaxDatacenterLength} letters, digits, '-' and '_'."
+        );
+
+    /// <summary>
+    /// Gets the message that refuses a sweep interval outside its range.
+    /// </summary>
+    internal static string SweepIntervalMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"ConsulProviderOptions.SweepInterval is at least {MinSweepInterval.TotalSeconds} second and at most {MaxSweepInterval.TotalHours} hour, or Timeout.InfiniteTimeSpan to turn the sweep off."
         );
 
     extension(ICoordinationBuilder builder)

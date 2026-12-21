@@ -3,7 +3,8 @@
 
 <#
 .SYNOPSIS
-    Sets up the shell for this repository's gate: the RESP, PostgreSQL, etcd and Consul tests run against servers in Docker.
+    Sets up the shell for this repository's gate: the RESP, PostgreSQL, etcd and Consul tests run against servers
+    in Docker.
 
 .DESCRIPTION
     AGENTS.md's Landing section names this script as its prelude, so /ship-plan, /run-issues, /address-feedback,
