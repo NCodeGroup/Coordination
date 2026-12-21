@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using NCode.Coordination.Etcd.Claims;
 using NCode.Coordination.Etcd.Counters;
 using NCode.Coordination.Etcd.Elections;
 using NCode.Coordination.Etcd.Keys;
@@ -20,8 +21,8 @@ using NCode.Coordination.Etcd.Transactions;
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It serves records, transactions, occurrences,
-/// sets, counters and sequences, and declares every other primitive unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves every primitive but record watches
+/// and notifications, which it declares unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -266,6 +267,16 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
+        if (primitive == Primitives.Claim)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -301,6 +312,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
                 Conflicts,
                 Polling
             ),
+            [typeof(IClaimService)] = new EtcdClaimService(Server, Leases, Keys),
         };
 
         return services.ToFrozenDictionary();

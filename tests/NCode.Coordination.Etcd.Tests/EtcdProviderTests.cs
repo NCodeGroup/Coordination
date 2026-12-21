@@ -30,6 +30,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             typeof(ISemaphoreService),
             typeof(IElectionService),
             typeof(IMembershipService),
+            typeof(IClaimService),
         ];
 
     private static EtcdProvider CreateProvider(
@@ -124,6 +125,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             Primitives.Semaphore,
             Primitives.Election,
             Primitives.Membership,
+            Primitives.Claim,
         ];
 
         var unbuilt = provider.Declaration.Primitives.Where(support =>
@@ -180,6 +182,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var semaphore = Support(Primitives.Semaphore);
         var election = Support(Primitives.Election);
         var membership = Support(Primitives.Membership);
+        var claim = Support(Primitives.Claim);
 
         Assert.Equal<Guarantee>(expiring, record.Guarantees);
         Assert.Equal<Guarantee>(counting, transaction.Guarantees);
@@ -192,6 +195,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         Assert.Equal<Guarantee>(expiring, semaphore.Guarantees);
         Assert.Equal<Guarantee>(expiring, election.Guarantees);
         Assert.Equal<Guarantee>(expiring, membership.Guarantees);
+        Assert.Equal<Guarantee>(expiring, claim.Guarantees);
     }
 
     #endregion
