@@ -71,10 +71,12 @@ grant's fencing token.**
    keyspace and the lease id.
 2. **Renewing, closing and waiting.** A keep-alive sends one `/v3/lease/keepalive`: an answer with a `TTL` is renewed
    with it, and one without is ended. Close revokes, and a 404 means the lease had ended, so close is idempotent. A wait
-   watches the marker until its deletion
-   ([ADR-1051](1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).
-   etcd may hold a lease longer than its TTL, as after a change of leader, so the TTL is a lower bound and the holder's
-   own deadline decides when it stops (ADR-1018).
+   reads the marker at once and then every 100 ms until it is absent, so it ends up to 100 ms after etcd deleted the
+   marker; once the watches of
+   [ADR-1051](1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)
+   are built, it watches the marker until its deletion instead (ADR-1051 rule 8). etcd may hold a lease longer than its
+   TTL, as after a change of leader, so the TTL is a lower bound and the holder's own deadline decides when it stops
+   (ADR-1018).
 3. **Binding.** Members, session-bound grants and session-bound records are keys put with the session's lease, in a
    `Txn` comparing the marker's `VERSION` above 0, whose failure is session ended (ADR-1048 rule 2). When the lease
    ends, etcd deletes every key attached to it, the marker included, at one revision. A write that moves a key to
@@ -87,8 +89,9 @@ grant's fencing token.**
    a time to live takes a pooled lease (ADR-1049 rule 6), and a renewal moves it to another, so leases, semaphores and
    elections declare `expiry.server-clock`.
 5. **Leases.** The key `_l/<resource>/`. The failure branch of an acquire ranges the key and the marker: another holder
-   is held, the same session's grant is returned, and a missing marker is session ended. Wait-for-release watches the
-   key from the revision read until its deletion.
+   is held, the same session's grant is returned, and a missing marker is session ended. Wait-for-release reads the key
+   at once and then every 100 ms until it is absent; once ADR-1051's watches are built, it watches the key from the
+   revision read until its deletion instead (ADR-1051 rule 2).
 6. **Semaphores.** Each slot is `<semaphore key>_<index>/`, holding the capacity in its envelope. An acquire reads the
    slots in one range: a live slot of another capacity is a capacity conflict, a slot the session holds is returned, all
    slots live is full, and otherwise it creates the lowest free slot in a `Txn` comparing `MOD` below the read's
