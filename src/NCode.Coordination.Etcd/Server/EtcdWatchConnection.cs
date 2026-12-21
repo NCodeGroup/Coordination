@@ -57,13 +57,17 @@ internal sealed class EtcdWatchConnection(
             throw EtcdFailures.Lost(exception, false);
         }
 
-        if (message is not null)
-        {
-            return message;
-        }
+        return message ?? throw NoResult();
+    }
 
-        var noMessage = new JsonException(NoResultMessage);
-        throw EtcdFailures.Lost(noMessage, false);
+    /// <summary>
+    /// Creates the failure of a line of the stream that holds no response.
+    /// </summary>
+    /// <returns>An unavailable failure, whose outcome is known.</returns>
+    private static CoordinationException NoResult()
+    {
+        var inner = new JsonException(NoResultMessage);
+        return EtcdFailures.Lost(inner, false);
     }
 
     /// <summary>
@@ -145,13 +149,7 @@ internal sealed class EtcdWatchConnection(
                 );
             }
 
-            if (message.Result is { } result)
-            {
-                return result;
-            }
-
-            var noResult = new JsonException(NoResultMessage);
-            throw EtcdFailures.Lost(noResult, false);
+            return message.Result ?? throw NoResult();
         }
     }
 
