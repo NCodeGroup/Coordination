@@ -22,6 +22,14 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
         public string NextProbeToken() => token;
     }
 
+    private sealed class NoRequestHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("The probe sent a request.");
+    }
+
     private (ConsulServer Server, ConsulProbe Probe) CreateProbe(
         Uri address,
         ConsulProfile profile,
@@ -133,7 +141,8 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
     [Fact]
     public async Task RunAsync_WithAHostClientThatHasAShortTimeout_IsUnsupported()
     {
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        var handler = new NoRequestHandler();
+        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         var transport = ConsulTransport.FromHostClient(client);
         var (_, probe) = CreateProbe(ClosedAddress, ConsulProfiles.Cluster, null, transport);
 

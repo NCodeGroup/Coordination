@@ -378,6 +378,17 @@ public sealed class ConsulKeysTests
     }
 
     [Fact]
+    public void ForOwnKeys_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForOwnKeys(key, null!));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
     public void ForOwnKeys_InvalidTag_Throws()
     {
         var keys = CreateKeys();
