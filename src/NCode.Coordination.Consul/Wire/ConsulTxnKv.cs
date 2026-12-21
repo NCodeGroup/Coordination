@@ -11,7 +11,9 @@ namespace NCode.Coordination.Consul.Wire;
 internal sealed class ConsulTxnKv
 {
     /// <summary>
-    /// The names of the operations a transaction makes on the key-value store.
+    /// The names of the operations a transaction makes on the key-value store, as Consul spells them. The list holds
+    /// every verb that Consul takes, though the provider sends only some of them yet: the primitives send the others
+    /// once they are built.
     /// </summary>
     public static class Verbs
     {
