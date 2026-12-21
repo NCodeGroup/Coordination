@@ -1,9 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
-using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Values;
 
@@ -15,15 +13,6 @@ public sealed class EtcdSequenceServiceTests : IDisposable
 
     private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
 
-    private static EtcdConflicts CreateConflicts()
-    {
-        var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
-        var time = new FakeTimeProvider(start);
-        var jitter = new EtcdRandomJitter();
-
-        return new EtcdConflicts(1, time, jitter);
-    }
-
     private EtcdTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -32,7 +21,7 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope, answers);
         var keys = CreateKeys();
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         return new EtcdSequenceService(server, keys, conflicts);
     }
@@ -43,7 +32,7 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     public void Constructor_NullServer_Throws()
     {
         var keys = CreateKeys();
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSequenceService(null!, keys, conflicts)
@@ -56,7 +45,7 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     public void Constructor_NullKeys_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSequenceService(server, null!, conflicts)

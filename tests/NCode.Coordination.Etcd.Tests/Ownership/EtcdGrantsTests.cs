@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
-using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
-using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 
 namespace NCode.Coordination.Etcd.Ownership.Tests;
@@ -19,15 +17,6 @@ public sealed class EtcdGrantsTests : IDisposable
     private static TimeToLive TimeToLive { get; } = new(Duration);
 
     private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
-    private static EtcdConflicts CreateConflicts()
-    {
-        var start = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
-        var time = new FakeTimeProvider(start);
-        var jitter = new EtcdRandomJitter();
-
-        return new EtcdConflicts(1, time, jitter);
-    }
 
     private static string Base64(string text)
     {
@@ -56,7 +45,7 @@ public sealed class EtcdGrantsTests : IDisposable
         var server = EtcdScriptedServers.Create(Scope, answers);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = CreateKeys();
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         return new EtcdGrants(server, leases, keys, conflicts);
     }
@@ -69,7 +58,7 @@ public sealed class EtcdGrantsTests : IDisposable
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = CreateKeys();
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdGrants(null!, leases, keys, conflicts)
@@ -83,7 +72,7 @@ public sealed class EtcdGrantsTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var keys = CreateKeys();
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdGrants(server, null!, keys, conflicts)
@@ -97,7 +86,7 @@ public sealed class EtcdGrantsTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var conflicts = CreateConflicts();
+        var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdGrants(server, leases, null!, conflicts)
