@@ -9,7 +9,9 @@ namespace NCode.Coordination.Consul;
 /// <summary>
 /// What the provider takes from its host: the factory of its loggers and the clock that its timers run on.
 /// </summary>
-/// <param name="LoggerFactory">The factory of the loggers that report the failures the provider's background work catches.</param>
+/// <param name="LoggerFactory">
+/// The factory of the loggers that report the failures the provider's background work catches.
+/// </param>
 /// <param name="Time">The clock that the provider's sweeper runs on.</param>
 internal sealed record ConsulHostServices(ILoggerFactory LoggerFactory, TimeProvider Time)
 {
@@ -20,7 +22,8 @@ internal sealed record ConsulHostServices(ILoggerFactory LoggerFactory, TimeProv
         new(NullLoggerFactory.Instance, TimeProvider.System);
 
     /// <summary>
-    /// Takes the logger factory and the clock from the host's services, each falling back to the default's when the host registered none.
+    /// Takes the logger factory and the clock from the host's services, each falling back to the default's when the
+    /// host registered none.
     /// </summary>
     /// <param name="services">The host's services.</param>
     /// <returns>The host's logger factory and clock.</returns>
