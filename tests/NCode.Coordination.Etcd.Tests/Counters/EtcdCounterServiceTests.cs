@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Values;
@@ -15,8 +14,6 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
 
     private static TimeToLive TimeToLive { get; } = new(Minute);
-
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
 
     private static string StoredCount(CoordinationKey key, long count)
     {
@@ -33,7 +30,7 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope, answers);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         return new EtcdCounterService(server, leases, keys, conflicts);
@@ -46,7 +43,7 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
@@ -60,7 +57,7 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
     public void Constructor_NullLeases_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
@@ -89,7 +86,7 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdCounterService(server, leases, keys, null!)

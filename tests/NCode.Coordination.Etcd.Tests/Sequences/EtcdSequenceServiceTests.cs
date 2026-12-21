@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Values;
 
@@ -11,8 +10,6 @@ public sealed class EtcdSequenceServiceTests : IDisposable
 {
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
     private EtcdTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -20,7 +17,7 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     private EtcdSequenceService CreateService(params IEnumerable<string> answers)
     {
         var server = EtcdScriptedServers.Create(Scope, answers);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         return new EtcdSequenceService(server, keys, conflicts);
@@ -31,7 +28,7 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     [Fact]
     public void Constructor_NullServer_Throws()
     {
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
@@ -58,7 +55,7 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     public void Constructor_NullConflicts_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSequenceService(server, keys, null!)

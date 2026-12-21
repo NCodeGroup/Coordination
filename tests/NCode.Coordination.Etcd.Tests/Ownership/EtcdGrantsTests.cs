@@ -16,8 +16,6 @@ public sealed class EtcdGrantsTests : IDisposable
 
     private static TimeToLive TimeToLive { get; } = new(Duration);
 
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
     private static string Base64(string text)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
@@ -28,7 +26,7 @@ public sealed class EtcdGrantsTests : IDisposable
     private static EtcdHeldGrant CreateHeld()
     {
         var resource = Keyspace.CreateKey("resource");
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var name = keys.ForKey(resource, EtcdKeys.Leases);
         var owner = new OwnerToken("o1");
         var fencingToken = new FencingToken(7);
@@ -44,7 +42,7 @@ public sealed class EtcdGrantsTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope, answers);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         return new EtcdGrants(server, leases, keys, conflicts);
@@ -57,7 +55,7 @@ public sealed class EtcdGrantsTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
@@ -71,7 +69,7 @@ public sealed class EtcdGrantsTests : IDisposable
     public void Constructor_NullLeases_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
@@ -100,7 +98,7 @@ public sealed class EtcdGrantsTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdGrants(server, leases, keys, null!)
@@ -133,7 +131,7 @@ public sealed class EtcdGrantsTests : IDisposable
             """{"header":{"revision":"5"},"succeeded":false,"responses":[{"response_range":{"header":{"revision":"5"}}}]}"""
         );
         var resource = Keyspace.CreateKey("resource");
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var name = keys.ForKey(resource, EtcdKeys.Leases);
         var terms = LeaseTerms.ForTimeToLive(TimeToLive);
         var grant = new EtcdNewGrant(resource, name, [1], terms);

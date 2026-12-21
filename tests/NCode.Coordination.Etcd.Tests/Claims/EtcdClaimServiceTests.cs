@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Tests.Servers;
 
@@ -19,8 +18,6 @@ public sealed class EtcdClaimServiceTests : IDisposable
 
     private static TimeWindow Window { get; } = new(Start, Minute);
 
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
     private EtcdTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -29,7 +26,7 @@ public sealed class EtcdClaimServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
 
         return new EtcdClaimService(server, leases, keys);
     }
@@ -41,7 +38,7 @@ public sealed class EtcdClaimServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdClaimService(null!, leases, keys)
@@ -54,7 +51,7 @@ public sealed class EtcdClaimServiceTests : IDisposable
     public void Constructor_NullLeases_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdClaimService(server, null!, keys)
