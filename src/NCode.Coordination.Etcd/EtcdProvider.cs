@@ -7,6 +7,7 @@ using NCode.Coordination.Etcd.Counters;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Occurrences;
+using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Sequences;
 using NCode.Coordination.Etcd.Server;
@@ -74,6 +75,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         var jitter = new EtcdRandomJitter();
         Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
         Polling = new EtcdPolling(time);
+        Grants = new EtcdGrants(Server, Leases, Keys, Conflicts);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
         Services = CreateServices();
@@ -103,6 +105,11 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// Gets the reads that the waits and watches repeat.
     /// </summary>
     internal EtcdPolling Polling { get; }
+
+    /// <summary>
+    /// Gets the keys of the grants of leases, semaphores and elections.
+    /// </summary>
+    internal EtcdGrants Grants { get; }
 
     /// <summary>
     /// Gets the transport whose client sends the requests, which the provider disposes.
@@ -217,6 +224,16 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             );
         }
 
+        if (primitive == Primitives.Lease)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.Durable,
+                Guarantees.ServerClock
+            );
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -243,6 +260,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ICounterService)] = new EtcdCounterService(Server, Leases, Keys, Conflicts),
             [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
             [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Polling),
+            [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
         };
 
         return services.ToFrozenDictionary();

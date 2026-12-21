@@ -26,6 +26,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             typeof(ICounterService),
             typeof(ISequenceService),
             typeof(ISessionService),
+            typeof(ILeaseService),
         ];
 
     private static EtcdProvider CreateProvider(
@@ -116,6 +117,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
             Primitives.Counter,
             Primitives.Sequence,
             Primitives.Session,
+            Primitives.Lease,
         ];
 
         var unbuilt = provider.Declaration.Primitives.Where(support =>
@@ -168,6 +170,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         var counter = Support(Primitives.Counter);
         var sequence = Support(Primitives.Sequence);
         var session = Support(Primitives.Session);
+        var lease = Support(Primitives.Lease);
 
         Assert.Equal<Guarantee>(expiring, record.Guarantees);
         Assert.Equal<Guarantee>(counting, transaction.Guarantees);
@@ -176,6 +179,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
         Assert.Equal<Guarantee>(counting, counter.Guarantees);
         Assert.Equal<Guarantee>(sequencing, sequence.Guarantees);
         Assert.Equal<Guarantee>(expiring, session.Guarantees);
+        Assert.Equal<Guarantee>(expiring, lease.Guarantees);
     }
 
     #endregion
@@ -207,7 +211,7 @@ public sealed class EtcdProviderTests(EtcdServers servers)
     {
         using var provider = CreateProvider([ClosedEndpoint]);
 
-        var service = provider.GetPrimitiveService(typeof(ILeaseService));
+        var service = provider.GetPrimitiveService(typeof(INotificationService));
 
         Assert.Null(service);
     }
