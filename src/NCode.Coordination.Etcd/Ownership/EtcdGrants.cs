@@ -254,15 +254,8 @@ internal sealed class EtcdGrants(
     /// <returns>True when etcd holds no key of the name.</returns>
     /// <exception cref="ArgumentNullException">The name is null.</exception>
     /// <exception cref="CoordinationException">The request failed.</exception>
-    public async ValueTask<bool> IsAbsentAsync(byte[] name, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-
-        var request = new EtcdRangeRequest { Key = name, CountOnly = true };
-        var response = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
-
-        return response.Count == 0;
-    }
+    public ValueTask<bool> IsAbsentAsync(byte[] name, CancellationToken cancellationToken) =>
+        Server.IsAbsentAsync(name, cancellationToken);
 
     /// <summary>
     /// Creates a grant's key with a session's lease, only while the session's marker key is present.

@@ -187,7 +187,7 @@ internal sealed class EtcdSessionService(
 
         var marker = Keys.ForSession(session.Keyspace, session.Value);
         await Polling
-            .UntilAsync(token => IsAbsentAsync(marker, token), cancellationToken)
+            .UntilAsync(token => Server.IsAbsentAsync(marker, token), cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -239,20 +239,5 @@ internal sealed class EtcdSessionService(
             // The failure that ended the opening is the one to report; etcd ends the lease when its time to live
             // passes.
         }
-    }
-
-    /// <summary>
-    /// Reads whether a key is absent.
-    /// </summary>
-    /// <param name="name">The etcd key.</param>
-    /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>True when etcd holds no key of the name.</returns>
-    /// <exception cref="CoordinationException">The request failed.</exception>
-    private async ValueTask<bool> IsAbsentAsync(byte[] name, CancellationToken cancellationToken)
-    {
-        var request = new EtcdRangeRequest { Key = name, CountOnly = true };
-        var response = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
-
-        return response.Count == 0;
     }
 }
