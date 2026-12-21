@@ -300,9 +300,9 @@ internal sealed class EtcdWatchCursor(
     }
 
     /// <summary>
-    /// Checks the open stream every interval: reads, on the stream's endpoint, how many of the range's keys changed at
-    /// the next revision or later, and stops the stream when the read fails, or when the stream hasn't delivered up to
-    /// the revision of the last read that found a change.
+    /// Checks the open stream every interval: reads, on the stream's endpoint, the range's key that changed last at the
+    /// next revision or later, and stops the stream when the read fails, or when the stream hasn't delivered the
+    /// change that the last read found.
     /// </summary>
     /// <param name="endpoint">The index of the stream's endpoint.</param>
     /// <param name="stop">The source that stops the stream, whose token also stops the check.</param>
@@ -326,12 +326,17 @@ internal sealed class EtcdWatchCursor(
                     return;
                 }
 
+                // etcd counts every key of the range whatever their revisions, so the check reads the key that
+                // changed last instead, whose revision the stream owes.
                 var request = new EtcdRangeRequest
                 {
                     Key = Range.Key,
                     RangeEnd = Range.RangeEnd,
-                    CountOnly = true,
+                    Limit = 1,
                     MinModRevision = delivered,
+                    KeysOnly = true,
+                    SortOrder = EtcdRangeRequest.SortOrders.Descend,
+                    SortTarget = EtcdRangeRequest.SortTargets.Mod,
                 };
 
                 EtcdRangeResponse response;
@@ -348,7 +353,7 @@ internal sealed class EtcdWatchCursor(
                     return;
                 }
 
-                owed = response.Count > 0 ? response.Header?.Revision ?? delivered : null;
+                owed = response.Kvs is [var newest, ..] ? newest.ModRevision : null;
             }
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

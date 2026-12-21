@@ -264,7 +264,10 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         var time = new EtcdSteppedTime();
         var nine = Changed(9);
         Handler.AnswerOpen();
-        Handler.Answer(HttpStatusCode.OK, "{\"header\":{\"revision\":\"9\"},\"count\":\"1\"}");
+        Handler.Answer(
+            HttpStatusCode.OK,
+            "{\"header\":{\"revision\":\"9\"},\"kvs\":[{\"key\":\"ay94\",\"mod_revision\":\"6\"}]}"
+        );
         Handler.AnswerLines(Created, nine);
         await using var cursor = CreateCursor(time);
 
@@ -283,7 +286,10 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
             uri => Assert.Equal("http://127.0.0.2:2379/v3/watch", uri?.AbsoluteUri)
         );
         var check = Handler.Bodies.ElementAt(1);
-        Assert.Equal("{\"key\":\"ay8=\",\"count_only\":true,\"min_mod_revision\":\"5\"}", check);
+        Assert.Equal(
+            "{\"key\":\"ay8=\",\"limit\":\"1\",\"min_mod_revision\":\"5\",\"keys_only\":true,\"sort_order\":\"DESCEND\",\"sort_target\":\"MOD\"}",
+            check
+        );
         Assert.Equal([EventIds.WatchStreamStalled], Logger.EventIds);
     }
 
