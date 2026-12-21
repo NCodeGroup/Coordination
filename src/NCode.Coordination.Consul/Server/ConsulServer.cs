@@ -65,6 +65,11 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     private const string JsonMediaType = "application/json";
 
     /// <summary>
+    /// The query part that makes a read consistent.
+    /// </summary>
+    private const string ConsistentPart = "consistent";
+
+    /// <summary>
     /// Gets the settings.
     /// </summary>
     public ConsulSettings Settings { get; } = settings;
@@ -120,7 +125,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
         }
 
         var recurse = read.Recurse ? "recurse" : null;
-        var consistent = read.Consistent ? "consistent" : null;
+        var consistent = read.Consistent ? ConsistentPart : null;
         var (index, wait) = WaitParts(read.WaitIndex);
         var requestPath = BuildPath(KvPath, path, recurse, consistent, index, wait);
         var request = new ConsulRequest(HttpMethod.Get, requestPath, write: false)
@@ -363,7 +368,7 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
             }
         }
 
-        var consistent = readOnly ? "consistent" : null;
+        var consistent = readOnly ? ConsistentPart : null;
         var write = !readOnly;
         // The body holds no secret, as an answer doesn't, so it is written into an array from the shared pool, which
         // stays rented until the request is sent.
