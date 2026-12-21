@@ -120,8 +120,9 @@ A provider meets this contract, and adds one entry to the "What the Providers De
 - It reports every failure as a `CoordinationException` and states `OutcomeUnknown` honestly, so a caller can tell a
   call that did not apply from one that may have.
 - It logs each failure its background work catches, with an event id from a band of its own: 1000 to 1999 for
-  NCode.Coordination, 2000 to 2999 for hosting, 3000 to 3999 for RESP and 4000 to 4999 for PostgreSQL. No entry
-  carries a keyspace, key, topic or secret, since they can name a tenant or hold a credential.
+  NCode.Coordination, 2000 to 2999 for hosting, 3000 to 3999 for RESP, 4000 to 4999 for PostgreSQL, 5000 to 5999 for
+  etcd and 6000 to 6999 for Consul. No entry carries a keyspace, key, topic or secret, since they can name a tenant or
+  hold a credential.
 - Its test project derives a sealed class from every contract suite of the conformance kit that its declarations call
   for (see Proving a Provider).
 - Its dependencies are permissively licensed and used through their public API, as [ORIGINALITY](../../ORIGINALITY.md)

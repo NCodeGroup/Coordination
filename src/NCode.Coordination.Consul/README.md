@@ -24,8 +24,9 @@ the host's, whose `Timeout` must be infinite or longer than its longest request,
 settings, and never disposes it. The address uses `https` unless it is `localhost`, an address in 127.0.0.0/8 or `::1`,
 or the host's start fails as `unsupported`; `AllowUnencryptedConnections` allows plain http. The ACL `Token` goes only
 in the `X-Consul-Token` header. `Datacenter` names each request's datacenter, the agent's by default. `RequestTimeout`,
-10 seconds by default, bounds each request; an answer over `MaxResponseBytes`, 16,777,216 bytes by default, and a
-transaction of more than 64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
+10 seconds by default, bounds each request, but a read that waits for a change takes up to 50 seconds, a sixteenth of
+that and `RequestTimeout` more; an answer over `MaxResponseBytes`, 16,777,216 bytes by default, and a transaction of
+more than 64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
 
 ## Profiles
 

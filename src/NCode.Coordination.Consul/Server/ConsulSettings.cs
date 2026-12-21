@@ -53,7 +53,8 @@ internal sealed class ConsulSettings(Uri address, string keyPrefix)
     public string? Datacenter { get; init; }
 
     /// <summary>
-    /// Gets the time a request may take, from its start to the end of its answer.
+    /// Gets the time a request may take, from its start to the end of its answer, but for a blocking query, which may
+    /// take <see cref="BlockingTimeout"/>.
     /// </summary>
     public TimeSpan RequestTimeout { get; init; } = DefaultRequestTimeout;
 
