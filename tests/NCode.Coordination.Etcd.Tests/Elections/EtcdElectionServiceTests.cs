@@ -5,6 +5,7 @@ using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
+using NCode.Coordination.Etcd.Watches;
 
 namespace NCode.Coordination.Etcd.Elections.Tests;
 
@@ -36,9 +37,16 @@ public sealed class EtcdElectionServiceTests : IDisposable
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = CreateWatches();
 
-        return new EtcdElectionService(grants, keys, tokens, polling);
+        return new EtcdElectionService(grants, keys, tokens, watches);
+    }
+
+    private EtcdWatches CreateWatches()
+    {
+        var server = EtcdScriptedServers.Create(Scope);
+
+        return EtcdTestScope.CreateWatches(server);
     }
 
     #region Constructor Tests
@@ -48,10 +56,10 @@ public sealed class EtcdElectionServiceTests : IDisposable
     {
         var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = CreateWatches();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdElectionService(null!, keys, tokens, polling)
+            new EtcdElectionService(null!, keys, tokens, watches)
         );
 
         Assert.Equal("grants", exception.ParamName);
@@ -62,10 +70,10 @@ public sealed class EtcdElectionServiceTests : IDisposable
     {
         var grants = Scope.CreateGrants();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = CreateWatches();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdElectionService(grants, null!, tokens, polling)
+            new EtcdElectionService(grants, null!, tokens, watches)
         );
 
         Assert.Equal("keys", exception.ParamName);
@@ -76,17 +84,17 @@ public sealed class EtcdElectionServiceTests : IDisposable
     {
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = CreateWatches();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdElectionService(grants, keys, null!, polling)
+            new EtcdElectionService(grants, keys, null!, watches)
         );
 
         Assert.Equal("tokens", exception.ParamName);
     }
 
     [Fact]
-    public void Constructor_NullPolling_Throws()
+    public void Constructor_NullWatches_Throws()
     {
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
@@ -96,7 +104,7 @@ public sealed class EtcdElectionServiceTests : IDisposable
             new EtcdElectionService(grants, keys, tokens, null!)
         );
 
-        Assert.Equal("polling", exception.ParamName);
+        Assert.Equal("watches", exception.ParamName);
     }
 
     #endregion
@@ -221,34 +229,36 @@ public sealed class EtcdElectionServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WatchAsync_AReadOfTheSameTerm_DecodesNoValue()
+    public async Task WatchAsync_ARenewalOfTheSameTerm_YieldsNoView()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var readable = Convert.ToBase64String("""{"v":1,"owner":"o1","data":"AQ=="}"""u8);
+        var watch =
+            """{"result":{"header":{"revision":"8"},"created":true}}"""
+            + "\n"
+            + """{"result":{"header":{"revision":"9"},"events":[{"kv":{"key":"YQ==","value":"AA==","create_revision":"7","mod_revision":"9","version":"2","lease":"171"}}]}}"""
+            + "\n"
+            + $$$"""{"result":{"header":{"revision":"10"},"events":[{"kv":{"key":"YQ==","value":"{{{readable}}}","create_revision":"10","mod_revision":"10","version":"1","lease":"171"}}]}}"""
+            + "\n";
         var server = EtcdScriptedServers.Create(
             Scope,
             $$"""{"header":{"revision":"8"},"kvs":[{"key":"YQ==","value":"{{readable}}","create_revision":"7","mod_revision":"7","version":"1","lease":"171"}],"count":"1"}""",
-            """{"header":{"revision":"9"},"kvs":[{"key":"YQ==","value":"AA==","create_revision":"7","mod_revision":"9","version":"2","lease":"171"}],"count":"1"}""",
-            $$"""{"header":{"revision":"10"},"kvs":[{"key":"YQ==","value":"{{readable}}","create_revision":"10","mod_revision":"10","version":"1","lease":"171"}],"count":"1"}"""
+            watch
         );
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
         var grants = new EtcdGrants(server, leases, keys, conflicts);
         var tokens = new EtcdRandomTokens();
-        var time = new EtcdSteppedTime();
-        var polling = new EtcdPolling(time);
-        var service = new EtcdElectionService(grants, keys, tokens, polling);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var service = new EtcdElectionService(grants, keys, tokens, watches);
         var role = Keyspace.CreateKey("role");
 
         await using var views = service
             .WatchAsync(role, null, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
         var started = await views.MoveNextAsync();
-        var moving = views.MoveNextAsync().AsTask();
-        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
-        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
-        var changed = await moving;
+        var changed = await views.MoveNextAsync();
 
         Assert.True(started);
         Assert.True(changed);
