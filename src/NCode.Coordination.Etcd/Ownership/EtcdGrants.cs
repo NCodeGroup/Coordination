@@ -169,6 +169,63 @@ internal sealed class EtcdGrants(
     }
 
     /// <summary>
+    /// Acquires the lowest free slot of a semaphore: reads every slot in one range, then creates the slot's key in a
+    /// transaction that holds only while no slot changed since the read, with the session's lease while the session's
+    /// marker key is present, or with a pooled lease of the time to live, and tries again when a slot changed.
+    /// </summary>
+    /// <param name="request">The request for a slot.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// Acquired, with the same session's slot when it holds one; full; capacity conflict; or session ended.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The request is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// A request failed, a slot holds a value the provider didn't write, or other writers changed the slots each time.
+    /// </exception>
+    public async ValueTask<SemaphoreAcquireResult> AcquireSlotAsync(
+        EtcdSlotRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return await Conflicts
+            .RunAsync(token => AcquireSlotOnceAsync(request, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads whether a semaphore has a free slot: it holds no slot, or fewer than its holders' capacity.
+    /// </summary>
+    /// <param name="resource">The semaphore.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when a slot is free.</returns>
+    /// <exception cref="ArgumentNullException">The semaphore is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or a slot holds a value the provider didn't write.
+    /// </exception>
+    public async ValueTask<bool> HasFreeSlotAsync(
+        CoordinationKey resource,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+
+        var start = Keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
+        var end = EtcdKeys.RangeEnd(start);
+        var request = new EtcdRangeRequest { Key = start, RangeEnd = end };
+        var response = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Kvs is not [var first, ..])
+        {
+            return true;
+        }
+
+        var state = EtcdStates.Read(first.Value);
+        var (_, capacity) = EtcdStates.ReadSlot(state);
+        return response.Kvs.Length < capacity;
+    }
+
+    /// <summary>
     /// Reads a grant's key.
     /// </summary>
     /// <param name="name">The etcd key.</param>
@@ -292,6 +349,176 @@ internal sealed class EtcdGrants(
         var range = EtcdRecordRequests.FailureRangeOf(response);
         var holder = HolderOf(range);
         return new EtcdGrantAttempt(EtcdGrantOutcome.Held, 0, holder);
+    }
+
+    /// <summary>
+    /// Makes one attempt to acquire a slot of a semaphore.
+    /// </summary>
+    /// <param name="request">The request for a slot.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt is done, and its result, which a repeated attempt ignores.</returns>
+    /// <exception cref="CoordinationException">
+    /// A request failed, or a slot holds a value the provider didn't write.
+    /// </exception>
+    private async ValueTask<(bool Done, SemaphoreAcquireResult Result)> AcquireSlotOnceAsync(
+        EtcdSlotRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        var keyspace = request.Resource.Keyspace;
+        var sessionLease = 0L;
+        if (
+            request.Terms.Session is { } session
+            && !EtcdSessionIds.TryParse(session, keyspace, out sessionLease)
+        )
+        {
+            return (true, SemaphoreAcquireResult.SessionEnded);
+        }
+
+        var start = Keys.ForOwnKeys(request.Resource, EtcdKeys.Semaphores);
+        var end = EtcdKeys.RangeEnd(start);
+        var read = new EtcdRangeRequest { Key = start, RangeEnd = end };
+        var slots = await Server.RangeAsync(read, cancellationToken).ConfigureAwait(false);
+        var revision = EtcdRecordRequests.RevisionOf(slots.Header, false);
+
+        var used = new bool[request.Capacity];
+        foreach (var slot in slots.Kvs)
+        {
+            var state = EtcdStates.Read(slot.Value);
+            var (index, capacity) = EtcdStates.ReadSlot(state);
+            if (capacity != request.Capacity)
+            {
+                return (true, SemaphoreAcquireResult.CapacityConflict);
+            }
+
+            if (sessionLease != 0 && slot.Lease == sessionLease)
+            {
+                var owner = EtcdStates.ReadOwner(state);
+                var fencingToken = new FencingToken(slot.CreateRevision);
+                var held = new SemaphoreGrant(
+                    request.Resource,
+                    index,
+                    fencingToken,
+                    owner,
+                    request.Terms
+                );
+                return (true, SemaphoreAcquireResult.Acquired(held));
+            }
+
+            used[index] = true;
+        }
+
+        var free = Array.IndexOf(used, false);
+        if (free < 0)
+        {
+            return (true, SemaphoreAcquireResult.Full);
+        }
+
+        var unchanged = EtcdCompares.UnchangedSince(start, end, revision.Value);
+        var created = await CreateSlotAsync(
+                request,
+                free,
+                unchanged,
+                sessionLease,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return created is null ? (false, SemaphoreAcquireResult.Full) : (true, created);
+    }
+
+    /// <summary>
+    /// Creates the key of a free slot of a semaphore in one transaction.
+    /// </summary>
+    /// <param name="request">The request for a slot.</param>
+    /// <param name="slot">The index of the free slot.</param>
+    /// <param name="unchanged">The compare that holds while no slot changed since the read.</param>
+    /// <param name="sessionLease">The ID of the lease of the session that the grant is bound to, or 0 for none.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Acquired or session ended; null when a slot changed since the read.</returns>
+    /// <exception cref="CoordinationException">A request failed.</exception>
+    private async ValueTask<SemaphoreAcquireResult?> CreateSlotAsync(
+        EtcdSlotRequest request,
+        int slot,
+        EtcdCompare unchanged,
+        long sessionLease,
+        CancellationToken cancellationToken
+    )
+    {
+        var keyspace = request.Resource.Keyspace;
+        var segment = KeySegment.FromInt64(slot);
+        var name = Keys.ForOwnKey(request.Resource, EtcdKeys.Semaphores, segment);
+        var segments = EtcdStates.SegmentsOf(request.Resource);
+        var state = new EtcdState
+        {
+            Version = EtcdStates.CurrentVersion,
+            Key = segments,
+            Owner = request.Owner,
+            Slot = slot,
+            Capacity = request.Capacity,
+        };
+        var value = EtcdStates.Serialize(state);
+
+        EtcdTxnResponse response;
+        if (request.Terms.Session is { } session)
+        {
+            var marker = Keys.ForSession(keyspace, session.Value);
+            var bound = new EtcdTxnRequest
+            {
+                Compare = [EtcdCompares.Present(marker), unchanged],
+                Success = [EtcdRecordRequests.Put(name, value, sessionLease)],
+                Failure = [EtcdRecordRequests.Range(marker)],
+            };
+
+            try
+            {
+                response = await Server.TxnAsync(bound, cancellationToken).ConfigureAwait(false);
+            }
+            catch (EtcdLeaseNotFoundException)
+            {
+                return SemaphoreAcquireResult.SessionEnded;
+            }
+
+            if (!response.Succeeded)
+            {
+                return EtcdRecordRequests.FailureRangeOf(response).Kvs.Length == 0
+                    ? SemaphoreAcquireResult.SessionEnded
+                    : null;
+            }
+        }
+        else
+        {
+            var timeToLive = request.Terms.TimeToLive
+                ?? throw new ArgumentException(
+                    "The terms bind the grant to neither a session nor a time to live.",
+                    nameof(request)
+                );
+            response = await Leases
+                .AttachAsync(
+                    timeToLive,
+                    (lease, token) =>
+                    {
+                        var leased = new EtcdTxnRequest
+                        {
+                            Compare = [unchanged],
+                            Success = [EtcdRecordRequests.Put(name, value, lease)],
+                        };
+                        return Server.TxnAsync(leased, token);
+                    },
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+
+            if (!response.Succeeded)
+            {
+                return null;
+            }
+        }
+
+        var revision = EtcdRecordRequests.RevisionOf(response.Header, true);
+        var fencingToken = new FencingToken(revision.Value);
+        var owner = new OwnerToken(request.Owner);
+        var grant = new SemaphoreGrant(request.Resource, slot, fencingToken, owner, request.Terms);
+        return SemaphoreAcquireResult.Acquired(grant);
     }
 
     /// <summary>

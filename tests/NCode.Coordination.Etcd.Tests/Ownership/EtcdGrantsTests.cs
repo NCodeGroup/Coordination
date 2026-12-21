@@ -218,6 +218,38 @@ public sealed class EtcdGrantsTests : IDisposable
 
     #endregion
 
+    #region AcquireSlotAsync Tests
+
+    [Fact]
+    public async Task AcquireSlotAsync_NullRequest_Throws()
+    {
+        var grants = CreateGrants();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            grants.AcquireSlotAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("request", exception.ParamName);
+    }
+
+    #endregion
+
+    #region HasFreeSlotAsync Tests
+
+    [Fact]
+    public async Task HasFreeSlotAsync_NullResource_Throws()
+    {
+        var grants = CreateGrants();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            grants.HasFreeSlotAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("resource", exception.ParamName);
+    }
+
+    #endregion
+
     #region ReadAsync Tests
 
     [Fact]
