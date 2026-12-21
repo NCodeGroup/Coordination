@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 
@@ -13,10 +12,6 @@ public sealed class EtcdMembershipServiceTests : IDisposable
 
     private static SessionId Unissued { get; } = new(Keyspace, "session-1");
 
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
-    private static EtcdPolling CreatePolling() => new(TimeProvider.System);
-
     private EtcdTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -24,9 +19,9 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     private EtcdMembershipService CreateService()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         return new EtcdMembershipService(server, keys, conflicts, polling);
     }
@@ -36,9 +31,9 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     [Fact]
     public void Constructor_NullServer_Throws()
     {
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdMembershipService(null!, keys, conflicts, polling)
@@ -52,7 +47,7 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var conflicts = EtcdTestScope.CreateConflicts();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdMembershipService(server, null!, conflicts, polling)
@@ -65,8 +60,8 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     public void Constructor_NullConflicts_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
-        var polling = CreatePolling();
+        var keys = EtcdTestScope.CreateKeys();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdMembershipService(server, keys, null!, polling)
@@ -79,7 +74,7 @@ public sealed class EtcdMembershipServiceTests : IDisposable
     public void Constructor_NullPolling_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
@@ -220,7 +215,7 @@ public sealed class EtcdMembershipServiceTests : IDisposable
             """{"header":{"revision":"9"},"kvs":[{"key":"YQ==","value":"AA==","create_revision":"8","mod_revision":"8","version":"1","lease":"171"}],"count":"1"}""",
             $$"""{"header":{"revision":"10"},"kvs":[{"key":"YQ==","value":"{{moved}}","create_revision":"8","mod_revision":"10","version":"2","lease":"171"}],"count":"1"}"""
         );
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
         var time = new EtcdImmediateTime();
         var polling = new EtcdPolling(time);

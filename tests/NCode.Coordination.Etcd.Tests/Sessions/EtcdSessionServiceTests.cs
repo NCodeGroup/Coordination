@@ -1,9 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
-using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 
 namespace NCode.Coordination.Etcd.Sessions.Tests;
@@ -18,10 +16,6 @@ public sealed class EtcdSessionServiceTests : IDisposable
 
     private static SessionId Unissued { get; } = new(Keyspace, "session-1");
 
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
-    private static EtcdPolling CreatePolling() => new(TimeProvider.System);
-
     private EtcdTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -30,8 +24,8 @@ public sealed class EtcdSessionServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope, answers);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
-        var polling = CreatePolling();
+        var keys = EtcdTestScope.CreateKeys();
+        var polling = EtcdTestScope.CreatePolling();
 
         return new EtcdSessionService(server, leases, keys, polling);
     }
@@ -43,8 +37,8 @@ public sealed class EtcdSessionServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
-        var polling = CreatePolling();
+        var keys = EtcdTestScope.CreateKeys();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSessionService(null!, leases, keys, polling)
@@ -57,8 +51,8 @@ public sealed class EtcdSessionServiceTests : IDisposable
     public void Constructor_NullLeases_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var keys = CreateKeys();
-        var polling = CreatePolling();
+        var keys = EtcdTestScope.CreateKeys();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSessionService(server, null!, keys, polling)
@@ -72,7 +66,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSessionService(server, leases, null!, polling)
@@ -86,7 +80,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSessionService(server, leases, keys, null!)

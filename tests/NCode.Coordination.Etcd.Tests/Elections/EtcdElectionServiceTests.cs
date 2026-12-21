@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Server;
@@ -16,10 +15,6 @@ public sealed class EtcdElectionServiceTests : IDisposable
     private static TimeSpan Duration { get; } = TimeSpan.FromSeconds(30);
 
     private static TimeToLive TimeToLive { get; } = new(Duration);
-
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
-    private static EtcdPolling CreatePolling() => new(TimeProvider.System);
 
     private static Leadership CreateLeadership()
     {
@@ -36,22 +31,12 @@ public sealed class EtcdElectionServiceTests : IDisposable
 
     public void Dispose() => Scope.Dispose();
 
-    private EtcdGrants CreateGrants()
-    {
-        var server = EtcdScriptedServers.Create(Scope);
-        var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
-        var conflicts = EtcdTestScope.CreateConflicts();
-
-        return new EtcdGrants(server, leases, keys, conflicts);
-    }
-
     private EtcdElectionService CreateService()
     {
-        var grants = CreateGrants();
-        var keys = CreateKeys();
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         return new EtcdElectionService(grants, keys, tokens, polling);
     }
@@ -61,9 +46,9 @@ public sealed class EtcdElectionServiceTests : IDisposable
     [Fact]
     public void Constructor_NullGrants_Throws()
     {
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdElectionService(null!, keys, tokens, polling)
@@ -75,9 +60,9 @@ public sealed class EtcdElectionServiceTests : IDisposable
     [Fact]
     public void Constructor_NullKeys_Throws()
     {
-        var grants = CreateGrants();
+        var grants = Scope.CreateGrants();
         var tokens = new EtcdRandomTokens();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdElectionService(grants, null!, tokens, polling)
@@ -89,9 +74,9 @@ public sealed class EtcdElectionServiceTests : IDisposable
     [Fact]
     public void Constructor_NullTokens_Throws()
     {
-        var grants = CreateGrants();
-        var keys = CreateKeys();
-        var polling = CreatePolling();
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdElectionService(grants, keys, null!, polling)
@@ -103,8 +88,8 @@ public sealed class EtcdElectionServiceTests : IDisposable
     [Fact]
     public void Constructor_NullPolling_Throws()
     {
-        var grants = CreateGrants();
-        var keys = CreateKeys();
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
@@ -247,7 +232,7 @@ public sealed class EtcdElectionServiceTests : IDisposable
             $$"""{"header":{"revision":"10"},"kvs":[{"key":"YQ==","value":"{{readable}}","create_revision":"10","mod_revision":"10","version":"1","lease":"171"}],"count":"1"}"""
         );
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
         var grants = new EtcdGrants(server, leases, keys, conflicts);
         var tokens = new EtcdRandomTokens();

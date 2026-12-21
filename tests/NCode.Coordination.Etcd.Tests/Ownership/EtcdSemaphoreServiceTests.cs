@@ -1,8 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Etcd.Keys;
-using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 
@@ -15,10 +13,6 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     private static TimeSpan Duration { get; } = TimeSpan.FromSeconds(30);
 
     private static TimeToLive TimeToLive { get; } = new(Duration);
-
-    private static EtcdKeys CreateKeys() => new(EtcdTestScope.KeyPrefix);
-
-    private static EtcdPolling CreatePolling() => new(TimeProvider.System);
 
     private static SemaphoreGrant CreateGrant()
     {
@@ -34,22 +28,12 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
 
     public void Dispose() => Scope.Dispose();
 
-    private EtcdGrants CreateGrants()
-    {
-        var server = EtcdScriptedServers.Create(Scope);
-        var leases = new EtcdLeases(server, TimeProvider.System);
-        var keys = CreateKeys();
-        var conflicts = EtcdTestScope.CreateConflicts();
-
-        return new EtcdGrants(server, leases, keys, conflicts);
-    }
-
     private EtcdSemaphoreService CreateService()
     {
-        var grants = CreateGrants();
-        var keys = CreateKeys();
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         return new EtcdSemaphoreService(grants, keys, tokens, polling);
     }
@@ -59,9 +43,9 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     [Fact]
     public void Constructor_NullGrants_Throws()
     {
-        var keys = CreateKeys();
+        var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSemaphoreService(null!, keys, tokens, polling)
@@ -73,9 +57,9 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     [Fact]
     public void Constructor_NullKeys_Throws()
     {
-        var grants = CreateGrants();
+        var grants = Scope.CreateGrants();
         var tokens = new EtcdRandomTokens();
-        var polling = CreatePolling();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSemaphoreService(grants, null!, tokens, polling)
@@ -87,9 +71,9 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     [Fact]
     public void Constructor_NullTokens_Throws()
     {
-        var grants = CreateGrants();
-        var keys = CreateKeys();
-        var polling = CreatePolling();
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
+        var polling = EtcdTestScope.CreatePolling();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
             new EtcdSemaphoreService(grants, keys, null!, polling)
@@ -101,8 +85,8 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     [Fact]
     public void Constructor_NullPolling_Throws()
     {
-        var grants = CreateGrants();
-        var keys = CreateKeys();
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
