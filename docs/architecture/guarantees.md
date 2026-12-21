@@ -109,18 +109,17 @@ bullet.
   `durability.replicated-asynchronously`.
 - etcd (`Declare` in `src/NCode.Coordination.Etcd/EtcdProvider.cs`): records, occurrences, sets, sessions, membership,
   leases, semaphores, elections and claims declare the profile's consistency, `durability.durable` and
-  `expiry.server-clock`, transactions and counters also `atomicity.across-partitions`, and sequences the profile's
-  consistency and `durability.durable`; record watches and notifications are declared unsupported until the story of
-  [#35](https://github.com/NCodeGroup/Coordination/issues/35) that builds them lands. Its profiles, named in
+  `expiry.server-clock`, transactions and counters also `atomicity.across-partitions`, sequences the profile's
+  consistency and `durability.durable`, record watches the profile's consistency and
+  `delivery.at-most-once-with-gap-detection`, and notifications that delivery alone. Its profiles, named in
   `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
   `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
   `consistency.linearizable-until-failover`.
 
 Only the etcd provider's primitives declare `consistency.linearizable-across-failover`, under the `etcd-cluster`
-profile; its record watches and notifications arrive with the stories of
-[#35](https://github.com/NCodeGroup/Coordination/issues/35), and the Consul provider
-([#77](https://github.com/NCodeGroup/Coordination/issues/77)) is planned for a server that keeps it too. Each new
-provider adds its bullet to this list; the [providers](providers.md) page describes how a provider is written.
+profile, and the Consul provider ([#77](https://github.com/NCodeGroup/Coordination/issues/77)) is planned for a server
+that keeps it too. Each new provider adds its bullet to this list; the [providers](providers.md) page describes how a
+provider is written.
 
 ## Related Decisions
 

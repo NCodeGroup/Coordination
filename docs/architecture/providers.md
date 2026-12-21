@@ -61,7 +61,7 @@ READMEs list what each profile declares and the settings its probe checks.
 | In-process | `in-process` | NCode.Coordination | `AddInProcessProvider` | The process's memory, for one node or a test; its watches replay the last 1,024 changes of a keyspace |
 | RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
 | PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
-| etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves records, transactions, occurrences, counters, sequences, sets, sessions, membership, leases, semaphores, elections and claims, and its record watches and notifications arrive with the stories of [#35](https://github.com/NCodeGroup/Coordination/issues/35) |
+| etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves every primitive |
 
 The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
 [NCode.Coordination](../../src/NCode.Coordination/README.md),
@@ -73,23 +73,22 @@ profiles, primitives and limits, and the [RESP](../benchmarks/resp.md) and
 
 ## Planned Providers
 
-Two providers' primitives are planned and not all built:
+Two providers are planned and not finished:
 
 - etcd, tracked by [#35](https://github.com/NCodeGroup/Coordination/issues/35), whose foundation,
   [#71](https://github.com/NCodeGroup/Coordination/issues/71), records and transactions,
   [#73](https://github.com/NCodeGroup/Coordination/issues/73), occurrences, counters, sequences and sets,
-  [#72](https://github.com/NCodeGroup/Coordination/issues/72), and sessions, membership, leases, semaphores, elections
-  and claims, [#74](https://github.com/NCodeGroup/Coordination/issues/74), are built, with stories
-  [#75](https://github.com/NCodeGroup/Coordination/issues/75) and
-  [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its watches, notifications and fault runs.
+  [#72](https://github.com/NCodeGroup/Coordination/issues/72), sessions, membership, leases, semaphores, elections and
+  claims, [#74](https://github.com/NCodeGroup/Coordination/issues/74), and record watches and notifications,
+  [#75](https://github.com/NCodeGroup/Coordination/issues/75), are built, with story
+  [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its fault runs.
 - Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), with stories
   [#79](https://github.com/NCodeGroup/Coordination/issues/79) to
   [#84](https://github.com/NCodeGroup/Coordination/issues/84).
 
 Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
 stable release does not wait for either (ADR-1038, ADR-1046). The Consul package doesn't exist, and the etcd package
-serves every primitive but record watches and notifications, which it declares unsupported until the story that builds
-them lands.
+serves every primitive.
 
 ## Writing a Provider
 
