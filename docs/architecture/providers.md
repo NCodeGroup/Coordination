@@ -51,6 +51,12 @@ members:
 - `etcd-cluster`, the default, for three or more voting members.
 - `etcd-single-member`, for one member, such as on a development machine.
 
+The Consul provider, for Consul 2.0 or later, has a profile per size of its datacenter, and its probe counts the
+servers:
+
+- `consul-cluster`, the default, for three or more servers.
+- `consul-single-server`, for one server, such as on a development machine.
+
 A host whose service replicates in a way the probe cannot see passes a `PostgreSqlProfile` of its own. The provider
 READMEs list what each profile declares and the settings its probe checks.
 
@@ -62,12 +68,14 @@ READMEs list what each profile declares and the settings its probe checks.
 | RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
 | PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
 | etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves records, transactions, occurrences, counters, sequences and sets, and its other primitives arrive with the stories of [#35](https://github.com/NCodeGroup/Coordination/issues/35) |
+| Consul | `consul` | NCode.Coordination.Consul | `AddConsulProvider` | Consul, through requests of its own to Consul's HTTP API; it serves no primitive until the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77) build them |
 
 The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
 [NCode.Coordination](../../src/NCode.Coordination/README.md),
 [NCode.Coordination.Resp](../../src/NCode.Coordination.Resp/README.md),
-[NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md) and
-[NCode.Coordination.Etcd](../../src/NCode.Coordination.Etcd/README.md) give each provider's options,
+[NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md),
+[NCode.Coordination.Etcd](../../src/NCode.Coordination.Etcd/README.md) and
+[NCode.Coordination.Consul](../../src/NCode.Coordination.Consul/README.md) give each provider's options,
 profiles, primitives and limits, and the [RESP](../benchmarks/resp.md) and
 [PostgreSQL](../benchmarks/postgresql.md) benchmarks measure those providers under load.
 
@@ -81,14 +89,15 @@ Two providers' primitives are planned and not all built:
   [#72](https://github.com/NCodeGroup/Coordination/issues/72), are built, with stories
   [#74](https://github.com/NCodeGroup/Coordination/issues/74) to
   [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its other primitives.
-- Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), with stories
-  [#79](https://github.com/NCodeGroup/Coordination/issues/79) to
-  [#84](https://github.com/NCodeGroup/Coordination/issues/84).
+- Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), whose foundation,
+  [#79](https://github.com/NCodeGroup/Coordination/issues/79), is built, with stories
+  [#80](https://github.com/NCodeGroup/Coordination/issues/80) to
+  [#84](https://github.com/NCodeGroup/Coordination/issues/84) for its primitives.
 
 Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
-stable release does not wait for either (ADR-1038, ADR-1046). The Consul package doesn't exist, and the etcd package
-serves records, transactions, occurrences, counters, sequences and sets and declares every other primitive unsupported
-until the story that builds it lands.
+stable release does not wait for either (ADR-1038, ADR-1046). The Consul package declares every primitive unsupported
+until the story that builds it lands, and the etcd package serves records, transactions, occurrences, counters,
+sequences and sets and declares every other primitive unsupported until the story that builds it lands.
 
 ## Writing a Provider
 
