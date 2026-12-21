@@ -106,10 +106,11 @@ revision to resume from was compacted.**
 8. **Session waits.** A wait reads the session's marker and watches it until its deletion; an absent marker is an ended
    session (ADR-1050 rule 2).
 9. **The periodic check.** Every interval, 30 seconds by default and set in the options as `WatchCheckInterval`, the
-   seam sends each stream's member a linearizable range of the watched key or prefix, with `count_only` and
-   `min_mod_revision` one above the stream's last delivered or notified revision. A failed read, as from a member
-   without a leader, or a count above 0 still undelivered at the next check, resumes the stream on the next endpoint
-   (rule 5).
+   seam sends each stream's member a linearizable range of the watched key or prefix, keys only, with
+   `min_mod_revision` one above the stream's last delivered or notified revision, sorted by `mod_revision` from the
+   greatest and limited to one key, since etcd's `count_only` counts every key of the range whatever its
+   `min_mod_revision`. A failed read, as from a member without a leader, or a key whose `mod_revision` the stream
+   still hasn't delivered at the next check, resumes the stream on the next endpoint (rule 5).
 10. **Declared delivery.** Notifications and record watches declare `delivery.at-most-once-with-gap-detection`.
 11. **Compaction.** The provider never compacts. The readme asks operators to turn on etcd's auto-compaction, which is
     off by default, since an uncompacted history fills the space quota, whose alarm leaves etcd taking only reads and
