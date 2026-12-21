@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Wire;
 using static NCode.Coordination.Consul.Tests.Servers.ConsulTestScope;
@@ -273,10 +274,11 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         var operations = new ConsulTxnKv[ConsulServer.MaxOperations];
         for (var index = 0; index < operations.Length; index++)
         {
+            var key = string.Create(CultureInfo.InvariantCulture, $"{prefix}{index}");
             operations[index] = new ConsulTxnKv
             {
                 Verb = ConsulTxnKv.Verbs.Set,
-                Key = $"{prefix}{index}",
+                Key = key,
                 Value = [(byte)index],
             };
         }
@@ -289,7 +291,7 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
 
     #endregion
 
-    #region Session Tests
+    #region ReadSessionAsync Tests
 
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
@@ -305,6 +307,10 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         Assert.NotNull(read.Session);
         Assert.Equal(id, read.Session.Id);
     }
+
+    #endregion
+
+    #region RenewSessionAsync Tests
 
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
@@ -324,22 +330,6 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
     [InlineData(ConsulImages.Release20)]
-    public async Task DestroySessionAsync_LiveSession_DestroysIt(string release)
-    {
-        var single = servers.Single(release);
-        var server = CreateServer(single.Address, ConsulCluster.Token);
-        var id = await CreateLiveSessionAsync(server, TestContext.Current.CancellationToken);
-
-        var destroyed = await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
-        var read = await server.ReadSessionAsync(id, null, TestContext.Current.CancellationToken);
-
-        Assert.True(destroyed);
-        Assert.Null(read.Session);
-    }
-
-    [ConsulServerTheory]
-    [InlineData(ConsulImages.Release21)]
-    [InlineData(ConsulImages.Release20)]
     public async Task RenewSessionAsync_DestroyedSession_IsNull(string release)
     {
         var single = servers.Single(release);
@@ -354,7 +344,27 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
 
     #endregion
 
-    #region Status Tests
+    #region DestroySessionAsync Tests
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task DestroySessionAsync_LiveSession_DestroysIt(string release)
+    {
+        var single = servers.Single(release);
+        var server = CreateServer(single.Address, ConsulCluster.Token);
+        var id = await CreateLiveSessionAsync(server, TestContext.Current.CancellationToken);
+
+        var destroyed = await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
+        var read = await server.ReadSessionAsync(id, null, TestContext.Current.CancellationToken);
+
+        Assert.True(destroyed);
+        Assert.Null(read.Session);
+    }
+
+    #endregion
+
+    #region LeaderAsync Tests
 
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
@@ -368,6 +378,10 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
 
         Assert.NotEmpty(leader);
     }
+
+    #endregion
+
+    #region PeersAsync Tests
 
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
@@ -394,6 +408,10 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
 
         Assert.Single(peers);
     }
+
+    #endregion
+
+    #region VersionAsync Tests
 
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]

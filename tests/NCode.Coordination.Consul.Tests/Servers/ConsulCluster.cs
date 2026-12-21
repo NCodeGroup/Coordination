@@ -152,12 +152,16 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         bool withAcls
     )
     {
-        var name = $"c{index}";
+        var name = string.Create(CultureInfo.InvariantCulture, $"c{index}");
+        var bootstrapExpect = string.Create(
+            CultureInfo.InvariantCulture,
+            $"-bootstrap-expect={serverCount}"
+        );
         List<string> command =
         [
             "agent",
             "-server",
-            $"-bootstrap-expect={serverCount}",
+            bootstrapExpect,
             $"-node={name}",
             "-client=0.0.0.0",
             $"-data-dir={DataPath}",
@@ -169,7 +173,11 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
             {
                 if (peer != index)
                 {
-                    command.Add($"-retry-join=c{peer}");
+                    var retryJoin = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"-retry-join=c{peer}"
+                    );
+                    command.Add(retryJoin);
                 }
             }
         }

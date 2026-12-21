@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Wire;
 
@@ -236,14 +237,35 @@ public sealed class ConsulServerTests : IDisposable
         var pending = server.ReadAsync("a/", blocking, TestContext.Current.CancellationToken);
         // A read that does not block, sent after the blocking one, ends at RequestTimeout, so the blocking read's
         // own RequestTimeout has passed too when the gate opens.
-        var timedOut = await Assert.ThrowsAsync<CoordinationException>(() =>
+        _ = await Record.ExceptionAsync(() =>
             server.ReadAsync("a/", default, TestContext.Current.CancellationToken).AsTask()
         );
         gate.SetResult();
         var result = await pending.AsTask().WaitAsync(limit, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CoordinationErrorCodes.Unavailable, timedOut.Code);
         Assert.Empty(result.Entries);
+    }
+
+    [Fact]
+    public async Task ReadAsync_Timeout_IsKnownUnavailable()
+    {
+        var settings = new ConsulSettings(Address, "p/")
+        {
+            RequestTimeout = TimeSpan.FromMilliseconds(50),
+        };
+        var server = CreateServer(settings);
+        Handler.Answers.Enqueue(async cancellationToken =>
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            server.ReadAsync("a/", default, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
     }
 
     [Fact]
@@ -865,7 +887,7 @@ public sealed class ConsulServerTests : IDisposable
 
     #endregion
 
-    #region ClientTimeoutTooShort Tests
+    #region ClientTimeoutTooShort Property Tests
 
     [Fact]
     public void ClientTimeoutTooShort_InfiniteTimeout_IsFalse()
@@ -934,6 +956,29 @@ public sealed class ConsulServerTests : IDisposable
             exception.Message
         );
         Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
+    public async Task TransactAsync_SixtyFourOperations_SendsThemInOneRequest()
+    {
+        var server = CreateServer();
+        var ok = Respond(HttpStatusCode.OK, """{"Results":[],"Errors":null}""");
+        Handler.Answers.Enqueue(ok);
+        var operations = new List<ConsulTxnKv>(64);
+        for (var i = 0; i < 64; i++)
+        {
+            var operation = new ConsulTxnKv { Verb = ConsulTxnKv.Verbs.Get, Key = "a/" };
+            operations.Add(operation);
+        }
+
+        var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.True(outcome.Applied);
+        var body = Assert.Single(Handler.Bodies);
+        var info = ConsulJsonContext.Default.ConsulTxnOperationArray;
+        var sent = JsonSerializer.Deserialize(body, info);
+        Assert.NotNull(sent);
+        Assert.Equal(64, sent.Length);
     }
 
     [Fact]
