@@ -148,6 +148,45 @@ internal static class EtcdRecordRequests
     }
 
     /// <summary>
+    /// Reads the ranges of the failure branch from the answer of a failed transaction whose failure branch holds only
+    /// ranges.
+    /// </summary>
+    /// <param name="response">The answer of the transaction.</param>
+    /// <param name="count">The number of ranges that the failure branch holds.</param>
+    /// <returns>The ranges, in the order of the failure branch.</returns>
+    /// <exception cref="ArgumentNullException">The response is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The answer holds another number of results, or a result that isn't a range, which is unavailable.
+    /// </exception>
+    public static EtcdRangeResponse[] FailureRangesOf(EtcdTxnResponse response, int count)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+
+        if (response.Responses.Length == count)
+        {
+            var ranges = new EtcdRangeResponse[count];
+            var index = 0;
+            foreach (var result in response.Responses)
+            {
+                if (result.ResponseRange is not { } range)
+                {
+                    break;
+                }
+
+                ranges[index++] = range;
+            }
+
+            if (index == count)
+            {
+                return ranges;
+            }
+        }
+
+        var inner = new JsonException(NoFailureRangeMessage);
+        throw EtcdFailures.Lost(inner, false);
+    }
+
+    /// <summary>
     /// Reads a record that etcd holds under the caller's key.
     /// </summary>
     /// <param name="key">The caller's key, which the record keeps with its partition depth.</param>

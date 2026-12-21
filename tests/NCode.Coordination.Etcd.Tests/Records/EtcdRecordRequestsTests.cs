@@ -169,6 +169,81 @@ public sealed class EtcdRecordRequestsTests
 
     #endregion
 
+    #region FailureRangesOf Tests
+
+    [Fact]
+    public void FailureRangesOf_TwoRanges_ReturnsThemInOrder()
+    {
+        var first = new EtcdRangeResponse { Count = 1 };
+        var second = new EtcdRangeResponse { Count = 2 };
+        var response = new EtcdTxnResponse
+        {
+            Responses =
+            [
+                new EtcdResponseOp { ResponseRange = first },
+                new EtcdResponseOp { ResponseRange = second },
+            ],
+        };
+
+        var ranges = EtcdRecordRequests.FailureRangesOf(response, 2);
+
+        Assert.Equal(2, ranges.Length);
+        Assert.Same(first, ranges[0]);
+        Assert.Same(second, ranges[1]);
+    }
+
+    [Fact]
+    public void FailureRangesOf_AnotherNumberOfResults_IsUnavailableAndKnown()
+    {
+        var range = new EtcdRangeResponse { Count = 1 };
+        var response = new EtcdTxnResponse
+        {
+            Responses = [new EtcdResponseOp { ResponseRange = range }],
+        };
+
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdRecordRequests.FailureRangesOf(response, 2)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains(EtcdRecordRequests.NoFailureRangeMessage, exception.Message);
+    }
+
+    [Fact]
+    public void FailureRangesOf_AResultThatIsNoRange_IsUnavailableAndKnown()
+    {
+        var range = new EtcdRangeResponse { Count = 1 };
+        var put = new EtcdPutResponse();
+        var response = new EtcdTxnResponse
+        {
+            Responses =
+            [
+                new EtcdResponseOp { ResponseRange = range },
+                new EtcdResponseOp { ResponsePut = put },
+            ],
+        };
+
+        var exception = Assert.Throws<CoordinationException>(() =>
+            EtcdRecordRequests.FailureRangesOf(response, 2)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+    }
+
+    [Fact]
+    public void FailureRangesOf_NullResponse_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            EtcdRecordRequests.FailureRangesOf(null!, 2)
+        );
+
+        Assert.Equal("response", exception.ParamName);
+    }
+
+    #endregion
+
     #region ReadRecord Tests
 
     [Fact]
