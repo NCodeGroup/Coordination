@@ -217,7 +217,7 @@ public sealed class EtcdMembershipServiceTests : IDisposable
         );
         var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
-        var time = new EtcdImmediateTime();
+        var time = new EtcdSteppedTime();
         var polling = new EtcdPolling(time);
         var service = new EtcdMembershipService(server, keys, conflicts, polling);
         var group = Keyspace.CreateKey("group");
@@ -226,7 +226,10 @@ public sealed class EtcdMembershipServiceTests : IDisposable
             .WatchAsync(group, null, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
         var started = await views.MoveNextAsync();
-        var changed = await views.MoveNextAsync();
+        var moving = views.MoveNextAsync().AsTask();
+        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
+        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
+        var changed = await moving;
 
         Assert.True(started);
         Assert.True(changed);

@@ -236,7 +236,7 @@ public sealed class EtcdElectionServiceTests : IDisposable
         var conflicts = EtcdTestScope.CreateConflicts();
         var grants = new EtcdGrants(server, leases, keys, conflicts);
         var tokens = new EtcdRandomTokens();
-        var time = new EtcdImmediateTime();
+        var time = new EtcdSteppedTime();
         var polling = new EtcdPolling(time);
         var service = new EtcdElectionService(grants, keys, tokens, polling);
         var role = Keyspace.CreateKey("role");
@@ -245,7 +245,10 @@ public sealed class EtcdElectionServiceTests : IDisposable
             .WatchAsync(role, null, cancellationToken)
             .GetAsyncEnumerator(cancellationToken);
         var started = await views.MoveNextAsync();
-        var changed = await views.MoveNextAsync();
+        var moving = views.MoveNextAsync().AsTask();
+        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
+        await time.StepAsync(EtcdPolling.Interval, cancellationToken);
+        var changed = await moving;
 
         Assert.True(started);
         Assert.True(changed);
