@@ -50,7 +50,7 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task ExecuteAsync_APutBoundToASessionTheProviderNeverIssued_ReturnsSessionEnded(
+    public async Task ExecuteAsync_APutBoundToASessionTheProviderNeverIssued_ReturnsSessionEndedAndWritesNothing(
         string release
     )
     {
@@ -75,8 +75,7 @@ public sealed class EtcdTransactionServiceTests(EtcdServers servers) : IDisposab
     [Fact]
     public async Task ExecuteAsync_AnAnswerWithoutTheNestedResult_IsUnavailableAndUnknown()
     {
-        var scope = new EtcdTestScope();
-        using var owned = scope;
+        using var scope = new EtcdTestScope();
         var server = EtcdScriptedServers.Create(
             scope,
             """{"header":{"revision":"5"},"succeeded":true,"responses":[]}"""

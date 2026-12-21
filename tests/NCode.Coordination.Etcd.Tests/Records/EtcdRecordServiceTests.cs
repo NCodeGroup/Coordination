@@ -42,7 +42,7 @@ public sealed class EtcdRecordServiceTests(EtcdServers servers) : IDisposable
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task CreateAsync_BoundToASessionWhoseLeaseIsGone_ReturnsSessionEnded(
+    public async Task CreateAsync_BoundToASessionWhoseLeaseIsGone_ReturnsSessionEndedAndWritesNothing(
         string release
     )
     {
