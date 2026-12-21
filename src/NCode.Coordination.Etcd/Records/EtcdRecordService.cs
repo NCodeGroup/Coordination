@@ -22,12 +22,6 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
     : IRecordService
 {
     /// <summary>
-    /// The message of the failure of a write that binds a record to a session.
-    /// </summary>
-    public const string SessionsNotBuiltMessage =
-        "The etcd provider doesn't bind a record to a session yet: its sessions story under https://github.com/NCodeGroup/Coordination/issues/35 hasn't landed.";
-
-    /// <summary>
     /// The message of the failure of a continuation token that the provider's listing did not issue.
     /// </summary>
     public const string ForeignTokenMessage =
@@ -47,26 +41,6 @@ internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, Et
     /// Gets the names of the etcd keys.
     /// </summary>
     private EtcdKeys Keys { get; } = keys;
-
-    /// <summary>
-    /// Refuses a lifetime that binds a record to a session, which the provider doesn't serve yet.
-    /// </summary>
-    /// <param name="lifetime">The lifetime of the record.</param>
-    /// <exception cref="ArgumentNullException">The lifetime is null.</exception>
-    /// <exception cref="CoordinationException">The lifetime is bound to a session, which is unsupported.</exception>
-    public static void RefuseSession(RecordLifetime lifetime)
-    {
-        ArgumentNullException.ThrowIfNull(lifetime);
-
-        if (lifetime.Session is not null)
-        {
-            throw new CoordinationException(
-                CoordinationErrorCodes.Unsupported,
-                false,
-                SessionsNotBuiltMessage
-            );
-        }
-    }
 
     /// <inheritdoc />
     public async ValueTask<RecordWriteResult> CreateAsync(
