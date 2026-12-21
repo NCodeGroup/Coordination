@@ -29,6 +29,8 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
     private static TimeSpan AfterBucket { get; } = TimeSpan.FromSeconds(11);
 
+    private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(10);
+
     private ConsulTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -611,6 +613,79 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     }
 
     [Fact]
+    public async Task SweepAsync_TwoEntriesOfABucket_ReadsTheirKeysAtOnce()
+    {
+        const string keyspacePath = "p/prod/";
+        const string firstKeyPath = "p/prod/_r/ta/";
+        const string secondKeyPath = "p/prod/_r/tb/";
+        const string firstRead = "/v1/kv/" + firstKeyPath + "?consistent";
+        const string secondRead = "/v1/kv/" + secondKeyPath + "?consistent";
+        var firstEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, firstKeyPath);
+        var secondEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, secondKeyPath);
+        var registryBody = RegistryBody(keyspacePath);
+        var namesBody = NamesBody("p/prod/_x/10/");
+        var firstEntry = Entry(firstEntryPath, firstKeyPath, 5);
+        var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
+        var bucketBody = EntriesBody([firstEntry, secondEntry]);
+        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
+        var secondReadSent = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var handler = new ScriptedHandler(
+            request =>
+            {
+                var target = request.RequestUri?.PathAndQuery;
+                if (target == "/v1/kv/p/_x/?recurse&consistent")
+                {
+                    return Answer(registryBody);
+                }
+
+                if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+                {
+                    return Answer(namesBody);
+                }
+
+                if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
+                {
+                    return Answer(bucketBody);
+                }
+
+                if (target == firstRead || target == secondRead)
+                {
+                    return Answer([], HttpStatusCode.NotFound);
+                }
+
+                if (target == "/v1/txn")
+                {
+                    return Answer(appliedBody);
+                }
+
+                throw new InvalidOperationException($"The test scripted no answer for {target}.");
+            },
+            async (target, cancellationToken) =>
+            {
+                // The first key's read ends only once the second key's read has arrived.
+                if (target == secondRead)
+                {
+                    secondReadSent.TrySetResult();
+                }
+
+                if (target == firstRead)
+                {
+                    await secondReadSent.Task.WaitAsync(WaitLimit, cancellationToken);
+                }
+            }
+        );
+        var logger = new FakeLogger<ConsulSweep>();
+        var sweep = CreateScriptedSweep(handler, logger);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var records = logger.Collector.GetSnapshot();
+        Assert.Empty(records);
+    }
+
+    [Fact]
     public async Task SweepAsync_PassFailsWithCoordinationException_LogsSweepPassFailedAndSweepsTheNextKeyspace()
     {
         var registryBody = RegistryBody("p/prod/", "p/test/");
@@ -693,10 +768,14 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
     private sealed record SeenRequest(HttpMethod Method, string PathAndQuery, byte[] Body);
 
-    private sealed class ScriptedHandler(Func<HttpRequestMessage, HttpResponseMessage> answer)
-        : HttpMessageHandler
+    private sealed class ScriptedHandler(
+        Func<HttpRequestMessage, HttpResponseMessage> answer,
+        Func<string, CancellationToken, ValueTask>? hold = null
+    ) : HttpMessageHandler
     {
         public List<SeenRequest> Requests { get; } = [];
+
+        private Lock Gate { get; } = new();
 
         protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
@@ -712,7 +791,15 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             }
 
             var seen = new SeenRequest(request.Method, uri.PathAndQuery, body);
-            Requests.Add(seen);
+            using (Gate.EnterScope())
+            {
+                Requests.Add(seen);
+            }
+
+            if (hold is not null)
+            {
+                await hold(uri.PathAndQuery, cancellationToken);
+            }
 
             return answer(request);
         }

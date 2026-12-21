@@ -34,6 +34,11 @@ internal sealed class ConsulSweep(
     public const int EntriesPerTransaction = 32;
 
     /// <summary>
+    /// The most keys that the sweep of a bucket reads at once; <see cref="EntriesPerTransaction"/> is a multiple of it.
+    /// </summary>
+    public const int ReadsAtOnce = 8;
+
+    /// <summary>
     /// The milliseconds of a second, which turns the clock's time into the seconds that name a bucket.
     /// </summary>
     private const long MillisecondsPerSecond = 1_000;
@@ -209,7 +214,8 @@ internal sealed class ConsulSweep(
     }
 
     /// <summary>
-    /// Sweeps the entries of one bucket in transactions of up to <see cref="EntriesPerTransaction"/> entries.
+    /// Sweeps the entries of one bucket in transactions of up to <see cref="EntriesPerTransaction"/> entries, reading
+    /// the keys of up to <see cref="ReadsAtOnce"/> entries at once and keeping the entries' order.
     /// </summary>
     /// <param name="keyspacePath">The keyspace's path.</param>
     /// <param name="bucket">The bucket in seconds.</param>
@@ -228,23 +234,36 @@ internal sealed class ConsulSweep(
         var entries = await Server.ReadAsync(start, read, cancellationToken).ConfigureAwait(false);
 
         var batch = new List<List<ConsulTxnKv>>(EntriesPerTransaction);
-        foreach (var entry in entries.Entries)
+        var all = entries.Entries;
+        for (var first = 0; first < all.Length; first += ReadsAtOnce)
         {
-            var operations = await PlanAsync(keyspacePath, bucket, now, entry, cancellationToken)
-                .ConfigureAwait(false);
-            if (operations.Count == 0)
+            var count = Math.Min(ReadsAtOnce, all.Length - first);
+            var plans = new Task<List<ConsulTxnKv>>[count];
+            for (var offset = 0; offset < count; offset++)
             {
-                continue;
+                var entry = all[first + offset];
+                plans[offset] = PlanAsync(keyspacePath, bucket, now, entry, cancellationToken)
+                    .AsTask();
             }
 
-            batch.Add(operations);
-            if (batch.Count < EntriesPerTransaction)
+            // Every read of the group ends before its first failure, in the entries' order, is thrown.
+            var planned = await Task.WhenAll(plans).ConfigureAwait(false);
+            foreach (var operations in planned)
             {
-                continue;
-            }
+                if (operations.Count == 0)
+                {
+                    continue;
+                }
 
-            await ApplyAsync(batch, cancellationToken).ConfigureAwait(false);
-            batch.Clear();
+                batch.Add(operations);
+                if (batch.Count < EntriesPerTransaction)
+                {
+                    continue;
+                }
+
+                await ApplyAsync(batch, cancellationToken).ConfigureAwait(false);
+                batch.Clear();
+            }
         }
 
         if (batch.Count > 0)
