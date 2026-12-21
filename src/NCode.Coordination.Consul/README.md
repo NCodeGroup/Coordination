@@ -23,10 +23,10 @@ The provider builds and disposes an `HttpClient` that allows only TLS 1.2 and 1.
 the host's, whose `Timeout` must be infinite or longer than its longest request, 63.125 seconds with the default
 settings, and never disposes it. The address uses `https` unless it is `localhost`, an address in 127.0.0.0/8 or `::1`,
 or the host's start fails as `unsupported`; `AllowUnencryptedConnections` allows plain http. The ACL `Token` goes only
-in the `X-Consul-Token` header. `Datacenter` names each request's datacenter, the agent's by default. `RequestTimeout`,
-10 seconds by default, bounds each request, but a read that waits for a change takes up to 50 seconds, a sixteenth of
-that and `RequestTimeout` more; an answer over `MaxResponseBytes`, 16,777,216 bytes by default, and a transaction of
-more than 64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
+in the `X-Consul-Token` header. `Datacenter` names the datacenter of each request but the agent's version request, the
+agent's by default. `RequestTimeout`, 10 seconds by default, bounds each request, but a read that waits for a change
+takes up to 50 seconds, a sixteenth of that and `RequestTimeout` more; an answer over `MaxResponseBytes`, 16,777,216
+bytes by default, and a transaction of more than 64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
 
 ## Profiles
 
@@ -40,6 +40,8 @@ The host's start fails on a release below 2.0, no leader, fewer servers than the
 can't write under its prefix or create a session.
 
 ## The ACL policy
+
+The token's policy names the key prefix, `ncode-coordination/` by default and the host's `KeyPrefix` otherwise:
 
 ```hcl
 key_prefix "ncode-coordination/" { policy = "write" }

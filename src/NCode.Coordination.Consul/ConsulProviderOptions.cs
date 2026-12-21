@@ -26,8 +26,8 @@ public sealed class ConsulProviderOptions
     public string? Token { get; set; }
 
     /// <summary>
-    /// Gets or sets the datacenter that every request names: 1 to 64 letters, digits, '-' and '_'. It is null by
-    /// default, and requests then go to the datacenter of the agent.
+    /// Gets or sets the datacenter that every request but the agent's version request names: 1 to 64 letters, digits,
+    /// '-' and '_'. It is null by default, and requests then go to the datacenter of the agent.
     /// </summary>
     public string? Datacenter { get; set; }
 

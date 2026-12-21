@@ -48,7 +48,7 @@ internal sealed class ConsulSettings(Uri address, string keyPrefix)
     public string? Token { get; init; }
 
     /// <summary>
-    /// Gets the datacenter that every request names, or null when requests name none.
+    /// Gets the datacenter that every request but the agent's version request names, or null when requests name none.
     /// </summary>
     public string? Datacenter { get; init; }
 
