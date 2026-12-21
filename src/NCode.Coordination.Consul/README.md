@@ -55,9 +55,9 @@ characters; a number is `n` and its decimal; a UUID is `u` and its hex digits.
 ## Primitives
 
 None yet: each arrives with its story under [#77](https://github.com/NCodeGroup/Coordination/issues/77), and until
-then the provider declares it unsupported. A time to live is a deadline on the host's clock that each read honors;
-a sweep deletes what is past it every `SweepInterval`, 5 seconds by default, or never with
-`Timeout.InfiniteTimeSpan`, which a large cluster sets on most nodes.
+then the provider declares it unsupported. A time to live is a deadline on the host's clock, and a sweep deletes what is
+past it every `SweepInterval`, 5 seconds by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster
+sets on most nodes.
 
 ## Logging
 
