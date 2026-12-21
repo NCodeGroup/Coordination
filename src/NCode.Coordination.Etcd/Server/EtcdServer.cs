@@ -42,6 +42,16 @@ internal sealed class EtcdServer(
     public const int FirstReadBytes = 16_384;
 
     /// <summary>
+    /// The media type of the body of every request.
+    /// </summary>
+    private const string JsonMediaType = "application/json";
+
+    /// <summary>
+    /// The name of the header that carries the token.
+    /// </summary>
+    private const string AuthorizationHeader = "Authorization";
+
+    /// <summary>
     /// The token that the requests send, or null before the first authentication.
     /// </summary>
     /// <remarks>
@@ -405,11 +415,11 @@ internal sealed class EtcdServer(
         var index = Volatile.Read(ref endpointIndex);
         var uri = new Uri(Settings.Endpoints[index], EtcdOperations.WatchPath);
         using var content = new ByteArrayContent(body);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        content.Headers.ContentType = new MediaTypeHeaderValue(JsonMediaType);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
         if (sent is not null)
         {
-            message.Headers.TryAddWithoutValidation("Authorization", sent);
+            message.Headers.TryAddWithoutValidation(AuthorizationHeader, sent);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -683,13 +693,13 @@ internal sealed class EtcdServer(
         var index = post.Endpoint ?? Volatile.Read(ref endpointIndex);
 
         using var content = new ReadOnlyMemoryContent(post.Body);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        content.Headers.ContentType = new MediaTypeHeaderValue(JsonMediaType);
 
         var uri = new Uri(Settings.Endpoints[index], post.Path);
         using var message = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
         if (post.Authorization is not null)
         {
-            message.Headers.TryAddWithoutValidation("Authorization", post.Authorization);
+            message.Headers.TryAddWithoutValidation(AuthorizationHeader, post.Authorization);
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
