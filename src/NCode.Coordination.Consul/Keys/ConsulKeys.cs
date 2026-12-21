@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Buffers;
 using System.Buffers.Text;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -113,6 +114,12 @@ internal sealed partial class ConsulKeys
     /// The most UTF-8 bytes of a text segment: 3 for each of its UTF-16 characters.
     /// </summary>
     private const int MaxTextBytes = KeySegment.MaxTextLength * 3;
+
+    /// <summary>
+    /// The most UTF-8 bytes of a path that <see cref="Digest"/> encodes on the stack; a longer path is encoded into a
+    /// rented array.
+    /// </summary>
+    private const int DigestStackBytes = 256;
 
     /// <summary>
     /// The letter that starts the part of a key path that holds the key's partition depth.
@@ -350,9 +357,28 @@ internal sealed partial class ConsulKeys
     {
         ArgumentNullException.ThrowIfNull(path);
 
-        var bytes = Encoding.UTF8.GetBytes(path);
+        var length = Encoding.UTF8.GetByteCount(path);
+        if (length <= DigestStackBytes)
+        {
+            Span<byte> buffer = stackalloc byte[DigestStackBytes];
+            var encoded = Encoding.UTF8.GetBytes(path, buffer);
 
-        return DigestOf(bytes);
+            return DigestOf(buffer[..encoded]);
+        }
+
+        // The path holds no secret, so its bytes go into an array from the shared pool.
+        var rented = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            var written = Encoding.UTF8.GetBytes(path, rented);
+            var bytes = rented.AsSpan(0, written);
+
+            return DigestOf(bytes);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 
     /// <summary>

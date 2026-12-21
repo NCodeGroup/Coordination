@@ -507,6 +507,17 @@ public sealed class ConsulKeysTests
         Assert.Equal("path", exception.ParamName);
     }
 
+    [Fact]
+    public void Digest_PathPastTheStackBuffer_IsItsDigest()
+    {
+        var path = new string('a', 1_000);
+
+        var digest = ConsulKeys.Digest(path);
+
+        // Python's base64.urlsafe_b64encode(hashlib.sha256(b"a" * 1000).digest()), without its "=".
+        Assert.Equal("Qe3s5C1j6Nm_UVqbppMuHCDLyfWl0TRkWttdsblzfqM", digest);
+    }
+
     #endregion
 
     #region EncodeSegment Tests

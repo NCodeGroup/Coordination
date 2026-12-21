@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Net;
@@ -9,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using System.Text.Unicode;
 using NCode.Coordination.Consul.Wire;
 
 namespace NCode.Coordination.Consul.Server;
@@ -403,14 +405,14 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
         AddDatacenter(builder, ref hasQuery);
 
         var write = !readOnly;
-        var body = JsonSerializer.SerializeToUtf8Bytes(
-            wire,
-            ConsulJsonContext.Default.ConsulTxnOperationArray
-        );
+        // The body holds no secret, as an answer doesn't, so it is written into an array from the shared pool, which
+        // stays rented until the request is sent.
+        using var body = new ConsulPooledBuffer();
+        WriteJson(body, wire, ConsulJsonContext.Default.ConsulTxnOperationArray);
         var requestPath = builder.ToString();
         var request = new ConsulRequest(HttpMethod.Put, requestPath, write)
         {
-            Body = body,
+            Body = body.WrittenMemory,
             ContentType = "application/json",
         };
         var info = ConsulJsonContext.Default.ConsulTxnResponse;
@@ -470,14 +472,12 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
         var hasQuery = false;
         AddDatacenter(builder, ref hasQuery);
 
-        var body = JsonSerializer.SerializeToUtf8Bytes(
-            create,
-            ConsulJsonContext.Default.ConsulSessionCreateRequest
-        );
+        using var body = new ConsulPooledBuffer();
+        WriteJson(body, create, ConsulJsonContext.Default.ConsulSessionCreateRequest);
         var requestPath = builder.ToString();
         var request = new ConsulRequest(HttpMethod.Put, requestPath, write: true)
         {
-            Body = body,
+            Body = body.WrittenMemory,
             ContentType = "application/json",
         };
         var info = ConsulJsonContext.Default.ConsulSessionCreateResponse;
@@ -820,6 +820,19 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     }
 
     /// <summary>
+    /// Writes a message as the JSON of a request's body.
+    /// </summary>
+    /// <typeparam name="T">The type of the message.</typeparam>
+    /// <param name="destination">The buffer that the JSON is written to.</param>
+    /// <param name="value">The message.</param>
+    /// <param name="info">The serialization metadata of the message.</param>
+    private static void WriteJson<T>(ConsulPooledBuffer destination, T value, JsonTypeInfo<T> info)
+    {
+        using var writer = new Utf8JsonWriter(destination);
+        JsonSerializer.Serialize(writer, value, info);
+    }
+
+    /// <summary>
     /// Creates the content of a request, which carries one only when the request names a media type.
     /// </summary>
     /// <param name="request">The request.</param>
@@ -1026,17 +1039,22 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
             return null;
         }
 
-        var strict = new UTF8Encoding(false, true);
-        var decoder = strict.GetDecoder();
-        var characters = new char[MaxErrorTextLength];
-        try
-        {
-            decoder.Convert(answer, characters, false, out _, out var used, out _);
-            return new string(characters, 0, used);
-        }
-        catch (DecoderFallbackException)
+        // Only the first MaxErrorTextLength characters are decoded, and a sequence that the answer cuts off at its
+        // end is dropped.
+        Span<char> characters = stackalloc char[MaxErrorTextLength];
+        var status = Utf8.ToUtf16(
+            answer,
+            characters,
+            out _,
+            out var written,
+            replaceInvalidSequences: false,
+            isFinalBlock: false
+        );
+        if (status == OperationStatus.InvalidData)
         {
             return null;
         }
+
+        return new string(characters[..written]);
     }
 }
