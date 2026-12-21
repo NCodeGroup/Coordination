@@ -221,7 +221,7 @@ public sealed class EtcdJsonContextTests
     }
 
     [Fact]
-    public void Read_WatchCanceledLineWithAReason_ReadsTheReason()
+    public void Read_WatchCanceledLineWithAReason_ReadsTheCancellation()
     {
         const string json =
             "{\"result\":{\"header\":{\"revision\":\"4\"},\"watch_id\":\"-1\",\"created\":true,\"canceled\":true,\"cancel_reason\":\"invalid auth token\"}}";
@@ -233,7 +233,6 @@ public sealed class EtcdJsonContextTests
         Assert.True(result.Created);
         Assert.True(result.Canceled);
         Assert.Equal(0L, result.CompactRevision);
-        Assert.Equal("invalid auth token", result.CancelReason);
     }
 
     [Fact]

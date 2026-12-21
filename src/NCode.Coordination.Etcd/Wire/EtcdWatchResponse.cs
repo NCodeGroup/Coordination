@@ -36,12 +36,6 @@ internal sealed class EtcdWatchResponse
     public long CompactRevision { get; init; }
 
     /// <summary>
-    /// Gets etcd's reason for ending the watch, or null when it gave none.
-    /// </summary>
-    [JsonPropertyName("cancel_reason")]
-    public string? CancelReason { get; init; }
-
-    /// <summary>
     /// Gets the changes, in revision order, empty when the response carries none.
     /// </summary>
     [JsonPropertyName("events")]
