@@ -56,12 +56,7 @@ public sealed class ConsulSweeperTests
         private TaskCompletionSource Entered { get; } =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        private TaskCompletionSource Stopped { get; } =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-
         public Task EnteredTask => Entered.Task;
-
-        public Task StoppedTask => Stopped.Task;
 
         public async ValueTask SweepAsync(CancellationToken cancellationToken)
         {
@@ -72,7 +67,6 @@ public sealed class ConsulSweeperTests
             }
             catch (OperationCanceledException)
             {
-                Stopped.TrySetResult();
                 throw new InvalidOperationException("stopped");
             }
         }
@@ -293,7 +287,8 @@ public sealed class ConsulSweeperTests
 
         sweeper.Dispose();
 
-        await sweep.StoppedTask.WaitAsync(WaitLimit, cancellationToken);
+        // The synchronous dispose leaves the loop running; a second dispose, the asynchronous one, waits for it to end.
+        await sweeper.DisposeAsync().AsTask().WaitAsync(WaitLimit, cancellationToken);
         var records = logger.Collector.GetSnapshot();
         Assert.Empty(records);
     }

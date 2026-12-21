@@ -134,6 +134,10 @@ internal sealed class ConsulSweeper(
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Cancels the loop without waiting for it to end, so a sweep may still be ending when the call returns; only
+    /// <see cref="DisposeAsync"/> waits for the loop.
+    /// </remarks>
     public void Dispose()
     {
         var (first, timer, _) = MarkCancelled();

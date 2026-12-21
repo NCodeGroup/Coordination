@@ -152,6 +152,10 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Stops the sweep of the expired keys without waiting for a sweep under way to end; only
+    /// <see cref="DisposeAsync"/> waits for it.
+    /// </remarks>
     public void Dispose()
     {
         Sweeper?.Dispose();
