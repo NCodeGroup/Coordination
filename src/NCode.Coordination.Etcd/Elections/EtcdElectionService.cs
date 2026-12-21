@@ -155,10 +155,7 @@ internal sealed class EtcdElectionService(
         ArgumentNullException.ThrowIfNull(timeToLive);
         EtcdCall.Check(options, cancellationToken);
 
-        if (leadership.Terms.IsBoundToSession)
-        {
-            throw new ArgumentException(EtcdLeaseService.BoundToSessionMessage, nameof(leadership));
-        }
+        EtcdLeaseService.ThrowIfBoundToSession(leadership.Terms, nameof(leadership));
 
         var held = Held(leadership);
         return await Grants.RenewAsync(held, timeToLive, cancellationToken).ConfigureAwait(false);
