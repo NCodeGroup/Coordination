@@ -141,6 +141,15 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         // and the read ends with the new index either way.
         await server.PutAsync(key, value, TestContext.Current.CancellationToken);
         var answer = await pending.AsTask().WaitAsync(limit, TestContext.Current.CancellationToken);
+        // A write to another key may end the read first, with a greater index and no entry: read again from that index.
+        while (answer.Entries.IsEmpty)
+        {
+            var again = new ConsulRead { WaitIndex = answer.Index };
+            answer = await server
+                .ReadAsync(key, again, TestContext.Current.CancellationToken)
+                .AsTask()
+                .WaitAsync(limit, TestContext.Current.CancellationToken);
+        }
 
         Assert.Empty(absent.Entries);
         Assert.True(answer.Index > absent.Index);
