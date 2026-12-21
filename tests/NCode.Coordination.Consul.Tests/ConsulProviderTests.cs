@@ -1,0 +1,295 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Tests.Servers;
+using static NCode.Coordination.Consul.Tests.Servers.ConsulTestScope;
+
+namespace NCode.Coordination.Consul.Tests;
+
+public sealed class ConsulProviderTests(ConsulServers servers)
+{
+    private static Uri ClosedAddress { get; } = new("http://127.0.0.1:1/");
+
+    private static ConsulProvider CreateProvider(
+        Uri address,
+        ConsulProfile? profile = null,
+        ConsulTransport? transport = null,
+        TimeSpan? sweepInterval = null,
+        ConsulHostServices? host = null
+    )
+    {
+        var effectiveTransport = transport ?? ConsulTransport.Create();
+        var settings = new ConsulSettings(address, KeyPrefix)
+        {
+            SweepInterval = sweepInterval ?? ConsulSettings.DefaultSweepInterval,
+        };
+
+        return new ConsulProvider(
+            effectiveTransport,
+            profile ?? ConsulProfiles.Cluster,
+            settings,
+            host ?? ConsulHostServices.Default
+        );
+    }
+
+    #region Constructor Tests
+
+    [Fact]
+    public void Constructor_NullArguments_Throw()
+    {
+        var transport = ConsulTransport.Create();
+        var settings = new ConsulSettings(ClosedAddress, KeyPrefix);
+        var host = ConsulHostServices.Default;
+        var profile = ConsulProfiles.Cluster;
+
+        var transportException = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulProvider(null!, profile, settings, host)
+        );
+        var profileException = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulProvider(transport, null!, settings, host)
+        );
+        var settingsException = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulProvider(transport, profile, null!, host)
+        );
+        var hostException = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulProvider(transport, profile, settings, null!)
+        );
+        transport.Dispose();
+
+        Assert.Equal("transport", transportException.ParamName);
+        Assert.Equal("profile", profileException.ParamName);
+        Assert.Equal("settings", settingsException.ParamName);
+        Assert.Equal("host", hostException.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_InfiniteSweepInterval_MakesNoSweeper()
+    {
+        using var provider = CreateProvider(ClosedAddress, sweepInterval: Timeout.InfiniteTimeSpan);
+
+        Assert.Null(provider.Sweeper);
+    }
+
+    [Fact]
+    public void Constructor_FiniteSweepInterval_MakesASweeper()
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        Assert.NotNull(provider.Sweeper);
+    }
+
+    #endregion
+
+    #region Declaration Property Tests
+
+    [Fact]
+    public void Declaration_Always_NamesTheProviderAndTheProfile()
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        Assert.Equal("consul", provider.Declaration.Provider);
+        Assert.Equal(ConsulProfiles.Cluster.Name, provider.Declaration.Profile);
+    }
+
+    [Fact]
+    public void Declaration_Always_DeclaresEveryPrimitiveUnsupported()
+    {
+        using var provider = CreateProvider(ClosedAddress, ConsulProfiles.SingleServer);
+
+        var primitives = provider.Declaration.Primitives;
+
+        Assert.Equal(14, primitives.Length);
+        Assert.Equal(ConsulProfiles.SingleServer.Name, provider.Declaration.Profile);
+        Assert.All(primitives, support =>
+        {
+            Assert.False(support.IsSupported);
+            Assert.Equal(ConsulProvider.NotBuiltReason, support.UnsupportedReason);
+        });
+    }
+
+    [Fact]
+    public void Declaration_Always_DeclaresEveryPrimitiveInOrder()
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        var declared = provider.Declaration.Primitives.Select(support => support.Primitive);
+
+        Assert.Equal<Primitive>(Primitives.All, declared);
+    }
+
+    #endregion
+
+    #region GetPrimitiveService Tests
+
+    [Fact]
+    public void GetPrimitiveService_AnyType_IsNull()
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        var service = provider.GetPrimitiveService(typeof(IRecordService));
+
+        Assert.Null(service);
+    }
+
+    [Fact]
+    public void GetPrimitiveService_NullServiceType_Throws()
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            provider.GetPrimitiveService(null!)
+        );
+
+        Assert.Equal("serviceType", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ProbeAsync Tests
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task ProbeAsync_OnTheCluster_PassesAndStartsTheSweeper(string release)
+    {
+        var address = servers.Cluster(release).Address;
+        var time = new CountingTimeProvider();
+        var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
+        using var provider = CreateProvider(address, host: host);
+
+        var exception = await Record.ExceptionAsync(() =>
+            provider.ProbeAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Null(exception);
+        Assert.Equal(1, time.Timers);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task ProbeAsync_OnTheClusterWithNoSweep_PassesAndStartsNoTimer(string release)
+    {
+        var address = servers.Cluster(release).Address;
+        var time = new CountingTimeProvider();
+        var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
+        using var provider = CreateProvider(
+            address,
+            sweepInterval: Timeout.InfiniteTimeSpan,
+            host: host
+        );
+
+        var exception = await Record.ExceptionAsync(() =>
+            provider.ProbeAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Null(exception);
+        Assert.Equal(0, time.Timers);
+    }
+
+    [Fact]
+    public async Task ProbeAsync_WhenTheConnectionIsRefused_IsUnavailable()
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            provider.ProbeAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+    }
+
+    #endregion
+
+    #region Dispose Tests
+
+    [Fact]
+    public void Dispose_OwnedClient_DisposesTheClient()
+    {
+        var transport = ConsulTransport.Create();
+        var provider = CreateProvider(ClosedAddress, transport: transport);
+
+        provider.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => transport.Client.CancelPendingRequests());
+    }
+
+    [Fact]
+    public void Dispose_HostClient_LeavesTheClientWorking()
+    {
+        using var client = new HttpClient();
+        var transport = ConsulTransport.FromHostClient(client);
+        var provider = CreateProvider(ClosedAddress, transport: transport);
+
+        provider.Dispose();
+
+        var exception = Record.Exception(client.CancelPendingRequests);
+        Assert.Null(exception);
+    }
+
+    #endregion
+
+    #region DisposeAsync Tests
+
+    [Fact]
+    public async Task DisposeAsync_OwnedClient_DisposesTheClient()
+    {
+        var transport = ConsulTransport.Create();
+        var provider = CreateProvider(ClosedAddress, transport: transport);
+
+        await provider.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(() => transport.Client.CancelPendingRequests());
+    }
+
+    [Fact]
+    public async Task DisposeAsync_HostClient_LeavesTheClientWorking()
+    {
+        using var client = new HttpClient();
+        var transport = ConsulTransport.FromHostClient(client);
+        var provider = CreateProvider(ClosedAddress, transport: transport);
+
+        await provider.DisposeAsync();
+
+        var exception = Record.Exception(client.CancelPendingRequests);
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_NoSweeper_DisposesTheClient()
+    {
+        var transport = ConsulTransport.Create();
+        var provider = CreateProvider(
+            ClosedAddress,
+            transport: transport,
+            sweepInterval: Timeout.InfiniteTimeSpan
+        );
+
+        await provider.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(() => transport.Client.CancelPendingRequests());
+    }
+
+    #endregion
+
+    private sealed class CountingTimeProvider : FakeTimeProvider
+    {
+        private int _timers;
+
+        public int Timers => Volatile.Read(ref _timers);
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period
+        )
+        {
+            Interlocked.Increment(ref _timers);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+}
