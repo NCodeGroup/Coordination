@@ -61,6 +61,20 @@ internal sealed class EtcdGrants(
     }
 
     /// <summary>
+    /// Reads the time to live of terms that bind a grant to no session.
+    /// </summary>
+    /// <param name="terms">The terms.</param>
+    /// <param name="parameterName">The name of the parameter that holds the terms.</param>
+    /// <returns>The time to live.</returns>
+    /// <exception cref="ArgumentException">The terms hold neither a session nor a time to live.</exception>
+    private static TimeToLive TimeToLiveOf(LeaseTerms terms, string parameterName) =>
+        terms.TimeToLive
+        ?? throw new ArgumentException(
+            "The terms bind the grant to neither a session nor a time to live.",
+            parameterName
+        );
+
+    /// <summary>
     /// Gets the seam to etcd.
     /// </summary>
     private EtcdServer Server { get; } = server ?? throw new ArgumentNullException(nameof(server));
@@ -105,11 +119,7 @@ internal sealed class EtcdGrants(
             return await CreateBoundAsync(grant, session, cancellationToken).ConfigureAwait(false);
         }
 
-        var timeToLive = grant.Terms.TimeToLive
-            ?? throw new ArgumentException(
-                "The terms bind the grant to neither a session nor a time to live.",
-                nameof(grant)
-            );
+        var timeToLive = TimeToLiveOf(grant.Terms, nameof(grant));
 
         return await Leases
             .AttachAsync(
@@ -414,13 +424,8 @@ internal sealed class EtcdGrants(
         }
 
         var unchanged = EtcdCompares.UnchangedSince(start, end, revision.Value);
-        var created = await CreateSlotAsync(
-                request,
-                free,
-                unchanged,
-                sessionLease,
-                cancellationToken
-            )
+        var chosen = new EtcdFreeSlot(free, unchanged, sessionLease);
+        var created = await CreateSlotAsync(request, chosen, cancellationToken)
             .ConfigureAwait(false);
         return created is null ? (false, SemaphoreAcquireResult.Full) : (true, created);
     }
@@ -429,20 +434,17 @@ internal sealed class EtcdGrants(
     /// Creates the key of a free slot of a semaphore in one transaction.
     /// </summary>
     /// <param name="request">The request for a slot.</param>
-    /// <param name="slot">The index of the free slot.</param>
-    /// <param name="unchanged">The compare that holds while no slot changed since the read.</param>
-    /// <param name="sessionLease">The ID of the lease of the session that the grant is bound to, or 0 for none.</param>
+    /// <param name="free">The free slot, with its compare and the lease of the grant's session.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>Acquired or session ended; null when a slot changed since the read.</returns>
     /// <exception cref="CoordinationException">A request failed.</exception>
     private async ValueTask<SemaphoreAcquireResult?> CreateSlotAsync(
         EtcdSlotRequest request,
-        int slot,
-        EtcdCompare unchanged,
-        long sessionLease,
+        EtcdFreeSlot free,
         CancellationToken cancellationToken
     )
     {
+        var (slot, unchanged, sessionLease) = free;
         var keyspace = request.Resource.Keyspace;
         var segment = KeySegment.FromInt64(slot);
         var name = Keys.ForOwnKey(request.Resource, EtcdKeys.Semaphores, segment);
@@ -486,11 +488,7 @@ internal sealed class EtcdGrants(
         }
         else
         {
-            var timeToLive = request.Terms.TimeToLive
-                ?? throw new ArgumentException(
-                    "The terms bind the grant to neither a session nor a time to live.",
-                    nameof(request)
-                );
+            var timeToLive = TimeToLiveOf(request.Terms, nameof(request));
             response = await Leases
                 .AttachAsync(
                     timeToLive,
