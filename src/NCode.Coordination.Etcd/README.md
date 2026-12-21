@@ -119,16 +119,19 @@ A wait for a session's end or a release reads etcd every 100 ms. Each subscripti
 election watch is one stream of etcd's watch, which opens again on the next endpoint from the revision after the last
 change it delivered when it breaks, and so misses nothing etcd's history still holds; every `WatchCheckInterval`, 30
 seconds by default, it reads from its member whether the stream missed a change, and moves the stream to the next
-endpoint when that read fails or the stream missed one. A time to live is an etcd lease of whole seconds, at least 2, which etcd ends; writes whose
-times to live end close together share one, so a record may outlive its time to live by an eighth of it, at most a
-minute. A transaction's values count toward `MaxRequestBytes`: raise it and etcd's `--max-request-bytes` together for
-transactions of many large values. Turn on etcd's auto-compaction: an uncompacted history fills etcd's space quota, and a
-watch further behind than the history etcd keeps resyncs.
+endpoint when that read fails or the stream missed one. A response longer than `MaxResponseBytes`, which a long replay
+may give, makes the watch read its keys again and resync. A time to live is an etcd lease of whole seconds, at least 2,
+which etcd ends; writes whose times to live end close together share one, so a record may outlive its time to live by
+an eighth of it, at most a minute. A transaction's values count toward `MaxRequestBytes`: raise it and etcd's
+`--max-request-bytes` together for transactions of many large values. Turn on etcd's auto-compaction: an uncompacted
+history fills etcd's space quota, and a watch further behind than the history etcd keeps resyncs.
 
 ## Logging
 
 The provider logs, at `Warning`, each failure that its watches go on from, with an event id from its band of 5000 to
 5999, as
 [ADR-1035](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
-says: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, and 5003 when a
-stream falls behind its check. No entry carries a key, a topic or an endpoint.
+says: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, 5003 when a
+stream falls behind its check, and 5004 when a stream carries a response longer than `MaxResponseBytes`. Each entry
+but 5003 carries the failure as its exception, whose message can name the endpoint that failed; no entry names a key
+or a topic, since they can name a tenant.
