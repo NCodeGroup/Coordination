@@ -226,6 +226,28 @@ internal static class EtcdStates
     }
 
     /// <summary>
+    /// Reads the payload of the last message that a topic's key holds.
+    /// </summary>
+    /// <param name="state">The state that the key's value holds.</param>
+    /// <returns>The payload, which may be empty.</returns>
+    /// <exception cref="ArgumentNullException">The state is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The state holds no payload, or one longer than <see cref="CoordinationLimits.MaxPayloadLength"/> bytes, with code
+    /// <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static byte[] ReadPayload(EtcdState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (state.Data is { Length: <= CoordinationLimits.MaxPayloadLength } payload)
+        {
+            return payload;
+        }
+
+        throw Unreadable(null);
+    }
+
+    /// <summary>
     /// Reads the member of a group that a key holds.
     /// </summary>
     /// <param name="state">The state that the key's value holds.</param>

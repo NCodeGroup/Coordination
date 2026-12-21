@@ -293,6 +293,60 @@ public sealed class EtcdStatesTests
 
     #endregion
 
+    #region ReadPayload Tests
+
+    [Fact]
+    public void ReadPayload_StateOfATopic_ReadsItsPayload()
+    {
+        var state = new EtcdState { Version = EtcdStates.CurrentVersion, Data = [1, 2] };
+
+        var payload = EtcdStates.ReadPayload(state);
+
+        Assert.Equal([1, 2], payload);
+    }
+
+    [Fact]
+    public void ReadPayload_APayloadAtTheLimit_ReadsIt()
+    {
+        var data = new byte[CoordinationLimits.MaxPayloadLength];
+        var state = new EtcdState { Version = EtcdStates.CurrentVersion, Data = data };
+
+        var payload = EtcdStates.ReadPayload(state);
+
+        Assert.Same(data, payload);
+    }
+
+    [Fact]
+    public void ReadPayload_APayloadOverTheLimit_ThrowsUnavailable()
+    {
+        var data = new byte[CoordinationLimits.MaxPayloadLength + 1];
+        var state = new EtcdState { Version = EtcdStates.CurrentVersion, Data = data };
+
+        var exception = Assert.Throws<CoordinationException>(() => EtcdStates.ReadPayload(state));
+
+        AssertUnreadable(exception);
+    }
+
+    [Fact]
+    public void ReadPayload_StateWithoutAPayload_ThrowsUnavailable()
+    {
+        var state = new EtcdState { Version = EtcdStates.CurrentVersion };
+
+        var exception = Assert.Throws<CoordinationException>(() => EtcdStates.ReadPayload(state));
+
+        AssertUnreadable(exception);
+    }
+
+    [Fact]
+    public void ReadPayload_NullState_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => EtcdStates.ReadPayload(null!));
+
+        Assert.Equal("state", exception.ParamName);
+    }
+
+    #endregion
+
     #region ReadGroupMember Tests
 
     [Fact]
