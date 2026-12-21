@@ -111,8 +111,9 @@ bullet.
   leases, semaphores, elections and claims declare the profile's consistency, `durability.durable` and
   `expiry.server-clock`, transactions and counters also `atomicity.across-partitions`, and sequences the profile's
   consistency and `durability.durable`; record watches and notifications are declared unsupported until the story of
-  [#35](https://github.com/NCodeGroup/Coordination/issues/35) that builds them lands. Its profiles, named in `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose
-  consistency is `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
+  [#35](https://github.com/NCodeGroup/Coordination/issues/35) that builds them lands. Its profiles, named in
+  `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
+  `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
   `consistency.linearizable-until-failover`.
 
 Only the etcd provider's primitives declare `consistency.linearizable-across-failover`, under the `etcd-cluster`
