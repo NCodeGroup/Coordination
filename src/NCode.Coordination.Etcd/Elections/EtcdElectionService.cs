@@ -45,6 +45,25 @@ internal sealed class EtcdElectionService(
     }
 
     /// <summary>
+    /// Reads the view of a role from its key.
+    /// </summary>
+    /// <param name="role">The role.</param>
+    /// <param name="holder">The role's key, or null when it is absent.</param>
+    /// <returns>The view, with no leader when the key is absent.</returns>
+    /// <exception cref="CoordinationException">The key holds a value the provider didn't write.</exception>
+    private static ElectionView ToView(CoordinationKey role, EtcdKeyValue? holder)
+    {
+        if (holder is null)
+        {
+            return new ElectionView(role, null);
+        }
+
+        var state = EtcdStates.Read(holder.Value);
+        var leader = ToLeader(role, holder, state);
+        return new ElectionView(role, leader);
+    }
+
+    /// <summary>
     /// Gets the grants' keys.
     /// </summary>
     private EtcdGrants Grants { get; } = grants ?? throw new ArgumentNullException(nameof(grants));
@@ -212,19 +231,14 @@ internal sealed class EtcdElectionService(
     {
         var name = Keys.ForKey(role, EtcdKeys.Elections);
         var holder = await Grants.ReadAsync(name, cancellationToken).ConfigureAwait(false);
-        if (holder is null)
-        {
-            return new ElectionView(role, null);
-        }
 
-        var state = EtcdStates.Read(holder.Value);
-        var leader = ToLeader(role, holder, state);
-        return new ElectionView(role, leader);
+        return ToView(role, holder);
     }
 
     /// <summary>
     /// Streams the views of a watch: the role at the start, then each view whose leader's term differs from the last
-    /// view's.
+    /// view's. A read of the role's key whose creation revision is the last view's term holds the same leader, so the
+    /// watch decodes no value of it.
     /// </summary>
     /// <param name="role">The role to watch.</param>
     /// <param name="cancellationToken">The token that cancels the stream.</param>
@@ -234,19 +248,23 @@ internal sealed class EtcdElectionService(
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        var last = await ReadViewAsync(role, cancellationToken).ConfigureAwait(false);
+        var name = Keys.ForKey(role, EtcdKeys.Elections);
+        var holder = await Grants.ReadAsync(name, cancellationToken).ConfigureAwait(false);
+        var last = ToView(role, holder);
         yield return last;
 
         while (true)
         {
             await Polling.DelayAsync(cancellationToken).ConfigureAwait(false);
 
-            var view = await ReadViewAsync(role, cancellationToken).ConfigureAwait(false);
-            if (!Equals(view.Leader?.Term, last.Leader?.Term))
+            var next = await Grants.ReadAsync(name, cancellationToken).ConfigureAwait(false);
+            if (next?.CreateRevision == last.Leader?.Term.Value)
             {
-                last = view;
-                yield return view;
+                continue;
             }
+
+            last = ToView(role, next);
+            yield return last;
         }
     }
 

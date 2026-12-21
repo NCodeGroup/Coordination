@@ -245,5 +245,39 @@ public sealed class EtcdElectionServiceTests : IDisposable
         Assert.Equal("role", exception.ParamName);
     }
 
+    [Fact]
+    public async Task WatchAsync_AReadOfTheSameTerm_DecodesNoValue()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var readable = Convert.ToBase64String("""{"v":1,"owner":"o1","data":"AQ=="}"""u8);
+        var server = EtcdScriptedServers.Create(
+            Scope,
+            $$"""{"header":{"revision":"8"},"kvs":[{"key":"YQ==","value":"{{readable}}","create_revision":"7","mod_revision":"7","version":"1","lease":"171"}],"count":"1"}""",
+            """{"header":{"revision":"9"},"kvs":[{"key":"YQ==","value":"AA==","create_revision":"7","mod_revision":"9","version":"2","lease":"171"}],"count":"1"}""",
+            $$"""{"header":{"revision":"10"},"kvs":[{"key":"YQ==","value":"{{readable}}","create_revision":"10","mod_revision":"10","version":"1","lease":"171"}],"count":"1"}"""
+        );
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var keys = CreateKeys();
+        var conflicts = CreateConflicts();
+        var grants = new EtcdGrants(server, leases, keys, conflicts);
+        var tokens = new EtcdRandomTokens();
+        var time = new EtcdImmediateTime();
+        var polling = new EtcdPolling(time);
+        var service = new EtcdElectionService(grants, keys, tokens, polling);
+        var role = Keyspace.CreateKey("role");
+
+        await using var views = service
+            .WatchAsync(role, null, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        var started = await views.MoveNextAsync();
+        var changed = await views.MoveNextAsync();
+
+        Assert.True(started);
+        Assert.True(changed);
+        var leader = views.Current.Leader;
+        Assert.NotNull(leader);
+        Assert.Equal(10, leader.Term.Value);
+    }
+
     #endregion
 }
