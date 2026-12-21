@@ -13,36 +13,6 @@ public sealed class EtcdRecordRequestsTests
 
     private static byte[] Name { get; } = "p/prod/_r/tcfg/"u8.ToArray();
 
-    #region Absent Tests
-
-    [Fact]
-    public void Absent_Always_ComparesTheCreationRevisionWithZero()
-    {
-        var compare = EtcdRecordRequests.Absent(Name);
-
-        Assert.Equal(EtcdCompare.Results.Equal, compare.Result);
-        Assert.Equal(EtcdCompare.Targets.Create, compare.Target);
-        Assert.Equal(Name, compare.Key);
-        Assert.Equal(0, compare.CreateRevision);
-    }
-
-    #endregion
-
-    #region RevisionEquals Tests
-
-    [Fact]
-    public void RevisionEquals_Always_ComparesTheModificationRevision()
-    {
-        var compare = EtcdRecordRequests.RevisionEquals(Name, 12);
-
-        Assert.Equal(EtcdCompare.Results.Equal, compare.Result);
-        Assert.Equal(EtcdCompare.Targets.Mod, compare.Target);
-        Assert.Equal(Name, compare.Key);
-        Assert.Equal(12, compare.ModRevision);
-    }
-
-    #endregion
-
     #region ValueEquals Tests
 
     [Fact]

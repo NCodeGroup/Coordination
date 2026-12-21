@@ -32,35 +32,6 @@ internal static class EtcdRecordRequests
         "The etcd server listed a key outside the range that was asked for.";
 
     /// <summary>
-    /// Creates the condition that holds when no key has the name.
-    /// </summary>
-    /// <param name="name">The etcd key.</param>
-    /// <returns>The condition that compares the key's creation revision with 0.</returns>
-    public static EtcdCompare Absent(byte[] name) =>
-        new()
-        {
-            Result = EtcdCompare.Results.Equal,
-            Target = EtcdCompare.Targets.Create,
-            Key = name,
-            CreateRevision = 0,
-        };
-
-    /// <summary>
-    /// Creates the condition that holds when the key was last modified at a revision.
-    /// </summary>
-    /// <param name="name">The etcd key.</param>
-    /// <param name="revision">The revision of the key's last modification.</param>
-    /// <returns>The condition that compares the key's modification revision with the revision.</returns>
-    public static EtcdCompare RevisionEquals(byte[] name, long revision) =>
-        new()
-        {
-            Result = EtcdCompare.Results.Equal,
-            Target = EtcdCompare.Targets.Mod,
-            Key = name,
-            ModRevision = revision,
-        };
-
-    /// <summary>
     /// Creates the condition that holds when the key holds an envelope.
     /// </summary>
     /// <param name="name">The etcd key.</param>
