@@ -121,6 +121,29 @@ internal sealed class EtcdServer(
     }
 
     /// <summary>
+    /// Reads a key or a range of keys from one endpoint, such as the member that a watch's stream reads from.
+    /// </summary>
+    /// <param name="endpoint">The index in the settings' endpoints of the endpoint to read from.</param>
+    /// <param name="request">The request.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The answer of etcd.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The index names no endpoint.</exception>
+    /// <exception cref="ArgumentNullException">The request is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public ValueTask<EtcdRangeResponse> RangeAtAsync(
+        int endpoint,
+        EtcdRangeRequest request,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(endpoint);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(endpoint, Settings.Endpoints.Length);
+        ArgumentNullException.ThrowIfNull(request);
+
+        return SendAsync(EtcdOperations.Range, request, cancellationToken, endpoint);
+    }
+
+    /// <summary>
     /// Reads whether a key is absent, with a range that returns only the count of its keys.
     /// </summary>
     /// <param name="name">The etcd key.</param>
@@ -367,11 +390,15 @@ internal sealed class EtcdServer(
     /// <param name="operation">The description of the request.</param>
     /// <param name="request">The request.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <param name="endpoint">
+    /// The index in the settings' endpoints of the endpoint to send to, or null for the current one.
+    /// </param>
     /// <returns>The answer of etcd.</returns>
     private async ValueTask<TResponse> SendAsync<TRequest, TResponse>(
         EtcdOperation<TRequest, TResponse> operation,
         TRequest request,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        int? endpoint = null
     )
         where TResponse : class
     {
@@ -419,6 +446,7 @@ internal sealed class EtcdServer(
         {
             Authorization = sent,
             NamesLease = namesLease,
+            Endpoint = endpoint,
         };
 
         // The answer holds no secret either, so it is read into an array from the shared pool, which stays rented
@@ -517,7 +545,7 @@ internal sealed class EtcdServer(
         CancellationToken cancellationToken
     )
     {
-        var index = Volatile.Read(ref endpointIndex);
+        var index = post.Endpoint ?? Volatile.Read(ref endpointIndex);
 
         using var content = new ReadOnlyMemoryContent(post.Body);
         content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
@@ -677,8 +705,8 @@ internal sealed class EtcdServer(
     /// <summary>
     /// Moves the next request to the next endpoint, unless another request already moved it.
     /// </summary>
-    /// <param name="index">The index of the endpoint the failed request went to.</param>
-    private void MoveToNextEndpoint(int index)
+    /// <param name="index">The index of the endpoint the failed request or watch went to.</param>
+    public void MoveToNextEndpoint(int index)
     {
         Interlocked.CompareExchange(
             ref endpointIndex,
