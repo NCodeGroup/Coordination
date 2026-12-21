@@ -92,13 +92,13 @@ internal sealed class EtcdSessionService(
         }
         catch
         {
-            await RevokeAfterFailureAsync(lease.Id).ConfigureAwait(false);
+            await RevokeAfterFailureAsync(lease.Id, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
 
         if (!created)
         {
-            await RevokeAfterFailureAsync(lease.Id).ConfigureAwait(false);
+            await RevokeAfterFailureAsync(lease.Id, CancellationToken.None).ConfigureAwait(false);
             throw new CoordinationException(
                 CoordinationErrorCodes.Unavailable,
                 outcomeUnknown: false,
@@ -228,11 +228,14 @@ internal sealed class EtcdSessionService(
     /// fails leaves the lease to end with its time to live.
     /// </summary>
     /// <param name="lease">The ID of the lease.</param>
-    private async ValueTask RevokeAfterFailureAsync(long lease)
+    /// <param name="cancellationToken">
+    /// The token that cancels the revoke, which the callers pass as none, so a canceled opening still revokes.
+    /// </param>
+    private async ValueTask RevokeAfterFailureAsync(long lease, CancellationToken cancellationToken)
     {
         try
         {
-            await Leases.RevokeAsync(lease, CancellationToken.None).ConfigureAwait(false);
+            await Leases.RevokeAsync(lease, cancellationToken).ConfigureAwait(false);
         }
         catch (CoordinationException)
         {
