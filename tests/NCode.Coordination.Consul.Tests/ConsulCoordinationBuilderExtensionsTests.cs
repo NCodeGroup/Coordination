@@ -155,7 +155,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
     {
         var builder = CreateBuilder();
 
-        var exception = Assert.Throws<ArgumentException>(() =>
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
             builder.Object.AddConsulProvider(options =>
             {
                 options.Address = Address;
@@ -164,6 +164,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         );
 
         Assert.Equal("configure", exception.ParamName);
+        Assert.Equal(datacenter, exception.ActualValue);
         Assert.StartsWith(
             ConsulCoordinationBuilderExtensions.DatacenterMessage,
             exception.Message,
@@ -177,7 +178,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         var builder = CreateBuilder();
         var datacenter = new string('d', 65);
 
-        var exception = Assert.Throws<ArgumentException>(() =>
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
             builder.Object.AddConsulProvider(options =>
             {
                 options.Address = Address;
@@ -186,6 +187,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         );
 
         Assert.Equal("configure", exception.ParamName);
+        Assert.Equal(datacenter, exception.ActualValue);
         Assert.StartsWith(
             ConsulCoordinationBuilderExtensions.DatacenterMessage,
             exception.Message,
@@ -223,7 +225,12 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
             })
         );
 
-        Assert.Equal("profile", exception.ParamName);
+        Assert.Equal("configure", exception.ParamName);
+        Assert.StartsWith(
+            ConsulCoordinationBuilderExtensions.NoProfileMessage,
+            exception.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Theory]

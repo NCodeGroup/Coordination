@@ -26,6 +26,12 @@ public static class ConsulCoordinationBuilderExtensions
         "Set ConsulProviderOptions.Address to the address of a Consul agent.";
 
     /// <summary>
+    /// The message that refuses options whose profile is null.
+    /// </summary>
+    internal const string NoProfileMessage =
+        "Set ConsulProviderOptions.Profile to a profile, such as ConsulProfiles.Cluster.";
+
+    /// <summary>
     /// The greatest length of the token.
     /// </summary>
     private const int MaxTokenLength = 256;
@@ -117,11 +123,11 @@ public static class ConsulCoordinationBuilderExtensions
         /// <returns>The builder, for chaining.</returns>
         /// <exception cref="ArgumentNullException">The builder or <paramref name="configure"/> is null, or the
         /// profile is null.</exception>
-        /// <exception cref="ArgumentException">No address is set, the address is not valid, the token or the
-        /// datacenter is not valid, or the key prefix is not valid.</exception>
-        /// <exception cref="ArgumentOutOfRangeException">The request timeout is less than one millisecond or one hour
-        /// or more, the answer size limit is less than 1,024, or the sweep interval is less than one second or more
-        /// than one hour and not infinite.</exception>
+        /// <exception cref="ArgumentException">No address is set, the address is not valid, the token is not valid,
+        /// or the key prefix is not valid.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The datacenter is not valid, the request timeout is less
+        /// than one millisecond or one hour or more, the answer size limit is less than 1,024, or the sweep interval
+        /// is less than one second or more than one hour and not infinite.</exception>
         public ICoordinationBuilder AddConsulProvider(Action<ConsulProviderOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(builder);
@@ -139,8 +145,8 @@ public static class ConsulCoordinationBuilderExtensions
                 throw new ArgumentException(ConsulKeys.PrefixMessage, nameof(configure));
             }
 
-            var profile = options.Profile;
-            ArgumentNullException.ThrowIfNull(profile);
+            var profile = options.Profile
+                ?? throw new ArgumentNullException(nameof(configure), NoProfileMessage);
 
             var settings = new ConsulSettings(address, options.KeyPrefix)
             {
@@ -229,7 +235,7 @@ public static class ConsulCoordinationBuilderExtensions
     /// <param name="datacenter">The datacenter that the host configured.</param>
     /// <param name="paramName">The name of the argument to report.</param>
     /// <returns>The datacenter, or null when the host set none.</returns>
-    /// <exception cref="ArgumentException">The datacenter is not valid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The datacenter is not valid.</exception>
     private static string? CheckDatacenter(string? datacenter, string paramName)
     {
         if (datacenter is null)
@@ -239,14 +245,14 @@ public static class ConsulCoordinationBuilderExtensions
 
         if (datacenter.Length == 0 || datacenter.Length > MaxDatacenterLength)
         {
-            throw new ArgumentException(DatacenterMessage, paramName);
+            throw new ArgumentOutOfRangeException(paramName, datacenter, DatacenterMessage);
         }
 
         foreach (var character in datacenter)
         {
             if (!char.IsAsciiLetterOrDigit(character) && character != '-' && character != '_')
             {
-                throw new ArgumentException(DatacenterMessage, paramName);
+                throw new ArgumentOutOfRangeException(paramName, datacenter, DatacenterMessage);
             }
         }
 
