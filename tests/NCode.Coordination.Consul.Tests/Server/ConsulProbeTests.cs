@@ -174,6 +174,14 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
     #region CheckVersion Tests
 
     [Fact]
+    public void CheckVersion_NullVersion_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => ConsulProbe.CheckVersion(null!));
+
+        Assert.Equal("version", exception.ParamName);
+    }
+
+    [Fact]
     public void CheckVersion_ForASupportedRelease_Passes()
     {
         var version = new ConsulVersion { HumanVersion = "2.1.1" };
@@ -205,6 +213,14 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
     #region CheckLeader Tests
 
     [Fact]
+    public void CheckLeader_NullLeader_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => ConsulProbe.CheckLeader(null!));
+
+        Assert.Equal("leader", exception.ParamName);
+    }
+
+    [Fact]
     public void CheckLeader_ForAnEmptyLeader_IsUnsupported()
     {
         var exception = Assert.Throws<CoordinationException>(() => ConsulProbe.CheckLeader(""));
@@ -225,6 +241,35 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
     #endregion
 
     #region CheckPeers Tests
+
+    [Fact]
+    public void CheckPeers_NullProfile_Throws()
+    {
+        ImmutableArray<string> peers = ["10.0.0.1:8300"];
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulProbe.CheckPeers(peers, null!)
+        );
+
+        Assert.Equal("profile", exception.ParamName);
+    }
+
+    [Fact]
+    public void CheckPeers_DefaultPeersAndTheClusterProfile_IsUnsupportedAndCountsNone()
+    {
+        ImmutableArray<string> peers = default;
+
+        var exception = Assert.Throws<CoordinationException>(() =>
+            ConsulProbe.CheckPeers(peers, ConsulProfiles.Cluster)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(
+            "The Consul datacenter has 0 servers, and the profile 'consul-cluster' needs 3 or more.",
+            exception.Message
+        );
+    }
 
     [Fact]
     public void CheckPeers_ForTwoPeersAndTheClusterProfile_IsUnsupportedAndCountsThem()
