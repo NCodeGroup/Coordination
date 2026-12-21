@@ -427,8 +427,11 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Func<IServiceProvider, ICoordinationProvider>? factory = null;
         var builder = CreateBuilder(f => factory = f);
         const string category = "NCode.Coordination.Etcd.Watches.EtcdWatches";
-        var loggerFactory = new Mock<ILoggerFactory>();
-        loggerFactory.Setup(f => f.CreateLogger(category)).Returns(NullLogger.Instance);
+        var loggerFactory = Mocks.Create<ILoggerFactory>();
+        loggerFactory
+            .Setup(x => x.CreateLogger(category))
+            .Returns(NullLogger.Instance)
+            .Verifiable();
         await using var services = new ServiceCollection()
             .AddSingleton(loggerFactory.Object)
             .BuildServiceProvider();
@@ -438,7 +441,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.NotNull(factory);
         var created = factory(services);
         using var provider = Assert.IsType<EtcdProvider>(created);
-        loggerFactory.Verify(f => f.CreateLogger(category), Times.Once);
+        loggerFactory.Verify(x => x.CreateLogger(category), Times.Once);
     }
 
     [Fact]
