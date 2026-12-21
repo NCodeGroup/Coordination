@@ -204,20 +204,26 @@ public sealed class EtcdStatesTests
 
     #region ReadSlot Tests
 
-    [Fact]
-    public void ReadSlot_StateOfASlot_ReadsTheSlotAndTheCapacity()
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(0, 1)]
+    [InlineData(1023, 1024)]
+    public void ReadSlot_StateOfASlot_ReadsTheSlotAndTheCapacity(
+        int expectedSlot,
+        int expectedCapacity
+    )
     {
         var state = new EtcdState
         {
             Version = EtcdStates.CurrentVersion,
-            Slot = 1,
-            Capacity = 2,
+            Slot = expectedSlot,
+            Capacity = expectedCapacity,
         };
 
         var (slot, capacity) = EtcdStates.ReadSlot(state);
 
-        Assert.Equal(1, slot);
-        Assert.Equal(2, capacity);
+        Assert.Equal(expectedSlot, slot);
+        Assert.Equal(expectedCapacity, capacity);
     }
 
     [Theory]
