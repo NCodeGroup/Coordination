@@ -22,7 +22,14 @@ public sealed class EtcdSessionServiceTests : IDisposable
 
     private EtcdSessionService CreateService(params IEnumerable<string> answers)
     {
-        var server = EtcdScriptedServers.Create(Scope, answers);
+        var handler = new EtcdScriptedHandler(answers);
+
+        return CreateService(handler);
+    }
+
+    private EtcdSessionService CreateService(EtcdScriptedHandler handler)
+    {
+        var server = EtcdScriptedServers.Create(Scope, handler);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = EtcdTestScope.CreateKeys();
         var polling = EtcdTestScope.CreatePolling();
@@ -158,7 +165,8 @@ public sealed class EtcdSessionServiceTests : IDisposable
     [Fact]
     public async Task KeepAliveAsync_SessionTheProviderNeverIssued_ReturnsEndedWithoutARequest()
     {
-        var service = CreateService();
+        var handler = new EtcdScriptedHandler();
+        var service = CreateService(handler);
 
         var result = await service.KeepAliveAsync(
             Unissued,
@@ -167,6 +175,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
         );
 
         Assert.Equal(KeepAliveStatus.Ended, result.Status);
+        Assert.Empty(handler.Uris);
     }
 
     #endregion
@@ -188,9 +197,12 @@ public sealed class EtcdSessionServiceTests : IDisposable
     [Fact]
     public async Task CloseAsync_SessionTheProviderNeverIssued_SendsNothing()
     {
-        var service = CreateService();
+        var handler = new EtcdScriptedHandler();
+        var service = CreateService(handler);
 
         await service.CloseAsync(Unissued, null, TestContext.Current.CancellationToken);
+
+        Assert.Empty(handler.Uris);
     }
 
     #endregion
@@ -212,9 +224,12 @@ public sealed class EtcdSessionServiceTests : IDisposable
     [Fact]
     public async Task WaitForEndAsync_SessionTheProviderNeverIssued_CompletesWithoutARequest()
     {
-        var service = CreateService();
+        var handler = new EtcdScriptedHandler();
+        var service = CreateService(handler);
 
         await service.WaitForEndAsync(Unissued, null, TestContext.Current.CancellationToken);
+
+        Assert.Empty(handler.Uris);
     }
 
     #endregion
