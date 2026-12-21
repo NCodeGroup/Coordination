@@ -214,6 +214,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
 
         Assert.Single(Handler.Uris);
         Assert.Same(EtcdWatchBatch.Compacted, batch);
+        Assert.Equal([EventIds.WatchEventUnreadable], Logger.EventIds);
     }
 
     [Fact]

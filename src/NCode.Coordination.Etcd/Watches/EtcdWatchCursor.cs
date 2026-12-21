@@ -42,6 +42,24 @@ internal sealed class EtcdWatchCursor(
     public static TimeSpan ResumePause { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
+    /// Determines whether each change of a response carries its key.
+    /// </summary>
+    /// <param name="events">The changes of the response.</param>
+    /// <returns>True when every change carries its key.</returns>
+    private static bool HoldKeys(EtcdWatchEvent[] events)
+    {
+        foreach (var change in events)
+        {
+            if (change.Kv is not { Key: not null })
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// The revision that the next stream starts from: one above the last revision that the watch delivered or that a
     /// progress notification reported.
     /// </summary>
@@ -104,8 +122,8 @@ internal sealed class EtcdWatchCursor(
     /// <param name="cancellationToken">The token that cancels the read, the same for every read.</param>
     /// <returns>
     /// The changes of the next response that holds any, or <see cref="EtcdWatchBatch.Compacted"/> when etcd compacted
-    /// the revision the stream starts from or a response was longer than the limit, after which the watch reads
-    /// nothing more.
+    /// the revision the stream starts from, a response was longer than the limit or a change came without its key,
+    /// after which the watch reads nothing more.
     /// </returns>
     /// <exception cref="CoordinationException">
     /// etcd ended the watch twice in a row, or refused it with a failure other than <c>unavailable</c>.
@@ -183,6 +201,15 @@ internal sealed class EtcdWatchCursor(
 
             if (response.Events is [.., var last])
             {
+                if (!HoldKeys(response.Events))
+                {
+                    // etcd sends each change with its key, so a change without one can't be read: the reader reads
+                    // its keys again and resyncs, as it does after a compaction.
+                    Logger.WatchEventUnreadable();
+                    await CloseAsync(false).ConfigureAwait(false);
+                    return EtcdWatchBatch.Compacted;
+                }
+
                 var delivered = last.Kv?.ModRevision ?? 0;
                 Advance(delivered + 1);
                 return EtcdWatchBatch.Of(response.Events);

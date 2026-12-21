@@ -60,4 +60,16 @@ internal static partial class Log
         Message = "A watch's stream carried a response longer than the limit; the watch reads its keys again and resyncs."
     )]
     public static partial void WatchResponseTooLong(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that a watch's stream carried a change without its key and that the watch reads its keys again and
+    /// resyncs.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    [LoggerMessage(
+        EventId = EventIds.WatchEventUnreadable,
+        Level = LogLevel.Warning,
+        Message = "A watch's stream carried a change without its key; the watch reads its keys again and resyncs."
+    )]
+    public static partial void WatchEventUnreadable(this ILogger logger);
 }

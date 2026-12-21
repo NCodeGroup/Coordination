@@ -34,4 +34,9 @@ internal static class EventIds
     /// A watch's stream carried a response longer than the limit, so the watch reads its keys again and resyncs.
     /// </summary>
     public const int WatchResponseTooLong = Base + 4;
+
+    /// <summary>
+    /// A watch's stream carried a change without its key, so the watch reads its keys again and resyncs.
+    /// </summary>
+    public const int WatchEventUnreadable = Base + 5;
 }
