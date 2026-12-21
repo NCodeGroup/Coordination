@@ -1,1 +1,17 @@
 #nullable enable
+NCode.Coordination.ConsulProfile
+NCode.Coordination.ConsulProfile.<Clone>$() -> NCode.Coordination.ConsulProfile!
+NCode.Coordination.ConsulProfile.Consistency.get -> NCode.Coordination.Guarantee!
+NCode.Coordination.ConsulProfile.ConsulProfile(string! name, NCode.Coordination.Guarantee! consistency, NCode.Coordination.Guarantee! durability, int minimumServers) -> void
+NCode.Coordination.ConsulProfile.Durability.get -> NCode.Coordination.Guarantee!
+NCode.Coordination.ConsulProfile.Equals(NCode.Coordination.ConsulProfile? other) -> bool
+NCode.Coordination.ConsulProfile.MinimumServers.get -> int
+NCode.Coordination.ConsulProfile.Name.get -> string!
+NCode.Coordination.ConsulProfiles
+override NCode.Coordination.ConsulProfile.Equals(object? obj) -> bool
+override NCode.Coordination.ConsulProfile.GetHashCode() -> int
+override NCode.Coordination.ConsulProfile.ToString() -> string!
+static NCode.Coordination.ConsulProfile.operator !=(NCode.Coordination.ConsulProfile? left, NCode.Coordination.ConsulProfile? right) -> bool
+static NCode.Coordination.ConsulProfile.operator ==(NCode.Coordination.ConsulProfile? left, NCode.Coordination.ConsulProfile? right) -> bool
+static NCode.Coordination.ConsulProfiles.Cluster.get -> NCode.Coordination.ConsulProfile!
+static NCode.Coordination.ConsulProfiles.SingleServer.get -> NCode.Coordination.ConsulProfile!
