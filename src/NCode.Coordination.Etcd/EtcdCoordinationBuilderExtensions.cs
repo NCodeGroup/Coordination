@@ -53,6 +53,16 @@ public static class EtcdCoordinationBuilderExtensions
     /// </summary>
     private static TimeSpan MaxRequestTimeout { get; } = TimeSpan.FromHours(1);
 
+    /// <summary>
+    /// Gets the least value of <see cref="EtcdProviderOptions.WatchCheckInterval"/>, which is included.
+    /// </summary>
+    private static TimeSpan MinWatchCheckInterval { get; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Gets the greatest value of <see cref="EtcdProviderOptions.WatchCheckInterval"/>, which is excluded.
+    /// </summary>
+    private static TimeSpan MaxWatchCheckInterval { get; } = TimeSpan.FromHours(1);
+
     // The messages follow the bounds they name, since static properties are set in the order they are written.
     /// <summary>
     /// Gets the message that refuses a request timeout outside its range.
@@ -90,6 +100,15 @@ public static class EtcdCoordinationBuilderExtensions
             $"EtcdProviderOptions.MaxConflictAttempts is 1 to {MaxConflictAttempts}."
         );
 
+    /// <summary>
+    /// Gets the message that refuses a check interval of watches outside its range.
+    /// </summary>
+    internal static string WatchCheckIntervalMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"EtcdProviderOptions.WatchCheckInterval is at least {MinWatchCheckInterval.TotalSeconds} second and less than {MaxWatchCheckInterval.TotalHours} hour."
+        );
+
     extension(ICoordinationBuilder builder)
     {
         /// <summary>
@@ -104,8 +123,8 @@ public static class EtcdCoordinationBuilderExtensions
         /// <exception cref="ArgumentException">No endpoint is set, an endpoint is not valid, only one of the user name
         /// and the password is set, or the key prefix is not valid.</exception>
         /// <exception cref="ArgumentOutOfRangeException">The request timeout is less than one millisecond or one hour
-        /// or more, the request or answer size limit is less than 1,024, or the number of conflict attempts is not 1
-        /// to 100.</exception>
+        /// or more, the request or answer size limit is less than 1,024, the number of conflict attempts is not 1 to
+        /// 100, or the check interval of watches is less than one second or one hour or more.</exception>
         public ICoordinationBuilder AddEtcdProvider(Action<EtcdProviderOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(builder);
@@ -144,6 +163,10 @@ public static class EtcdCoordinationBuilderExtensions
                 ),
                 MaxConflictAttempts = CheckConflictAttempts(
                     options.MaxConflictAttempts,
+                    nameof(configure)
+                ),
+                WatchCheckInterval = CheckWatchCheckInterval(
+                    options.WatchCheckInterval,
                     nameof(configure)
                 ),
                 AllowUnencryptedConnections = options.AllowUnencryptedConnections,
@@ -231,6 +254,23 @@ public static class EtcdCoordinationBuilderExtensions
         if (value < MinRequestTimeout || value >= MaxRequestTimeout)
         {
             throw new ArgumentOutOfRangeException(paramName, value, RequestTimeoutMessage);
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Checks that the check interval of watches is at least one second and less than one hour.
+    /// </summary>
+    /// <param name="value">The interval.</param>
+    /// <param name="paramName">The name of the argument to report.</param>
+    /// <returns>The interval.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The interval is out of range.</exception>
+    private static TimeSpan CheckWatchCheckInterval(TimeSpan value, string paramName)
+    {
+        if (value < MinWatchCheckInterval || value >= MaxWatchCheckInterval)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, WatchCheckIntervalMessage);
         }
 
         return value;
