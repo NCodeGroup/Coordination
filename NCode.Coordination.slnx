@@ -6,6 +6,7 @@
     <Project Path="src/NCode.Coordination.PostgreSql/NCode.Coordination.PostgreSql.csproj" />
     <Project Path="src/NCode.Coordination.Resp/NCode.Coordination.Resp.csproj" />
     <Project Path="src/NCode.Coordination.Etcd/NCode.Coordination.Etcd.csproj" />
+    <Project Path="src/NCode.Coordination.Consul/NCode.Coordination.Consul.csproj" />
     <Project Path="src/NCode.Coordination.Testing/NCode.Coordination.Testing.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
