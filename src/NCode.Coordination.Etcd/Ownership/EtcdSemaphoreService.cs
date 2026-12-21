@@ -89,7 +89,7 @@ internal sealed class EtcdSemaphoreService(
         ArgumentNullException.ThrowIfNull(timeToLive);
         EtcdCall.Check(options, cancellationToken);
 
-        EtcdLeaseService.ThrowIfBoundToSession(grant.Terms, nameof(grant));
+        EtcdRenewals.ThrowIfBoundToSession(grant.Terms, nameof(grant));
 
         var held = Held(grant);
         return await Grants.RenewAsync(held, timeToLive, cancellationToken).ConfigureAwait(false);

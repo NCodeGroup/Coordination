@@ -25,26 +25,6 @@ internal sealed class EtcdLeaseService(
 ) : ILeaseService
 {
     /// <summary>
-    /// The message of the failure of a renewal of a grant bound to a session, which lives as its session does.
-    /// </summary>
-    public const string BoundToSessionMessage =
-        "A grant bound to a session lives as its session does, so it has no time to live to renew.";
-
-    /// <summary>
-    /// Refuses to renew a grant bound to a session, which lives as its session does.
-    /// </summary>
-    /// <param name="terms">The terms of the grant to renew.</param>
-    /// <param name="parameterName">The name of the parameter that holds the grant.</param>
-    /// <exception cref="ArgumentException">The terms bind the grant to a session.</exception>
-    public static void ThrowIfBoundToSession(LeaseTerms terms, string parameterName)
-    {
-        if (terms.IsBoundToSession)
-        {
-            throw new ArgumentException(BoundToSessionMessage, parameterName);
-        }
-    }
-
-    /// <summary>
     /// Gets the grants' keys.
     /// </summary>
     private EtcdGrants Grants { get; } = grants ?? throw new ArgumentNullException(nameof(grants));
@@ -131,7 +111,7 @@ internal sealed class EtcdLeaseService(
         ArgumentNullException.ThrowIfNull(timeToLive);
         EtcdCall.Check(options, cancellationToken);
 
-        ThrowIfBoundToSession(grant.Terms, nameof(grant));
+        EtcdRenewals.ThrowIfBoundToSession(grant.Terms, nameof(grant));
 
         var held = Held(grant);
         return await Grants.RenewAsync(held, timeToLive, cancellationToken).ConfigureAwait(false);
