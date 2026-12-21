@@ -362,9 +362,9 @@ internal sealed class EtcdMembershipService(
     /// <param name="group">The group.</param>
     /// <param name="lease">The ID of the lease of the leaving session.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>Whether the attempt is done, and whether it deleted an entry.</returns>
+    /// <returns>True when the attempt is done: it deleted the session's entries, or the group holds none.</returns>
     /// <exception cref="CoordinationException">A request failed.</exception>
-    private async ValueTask<(bool Done, bool Left)> LeaveOnceAsync(
+    private async ValueTask<bool> LeaveOnceAsync(
         CoordinationKey group,
         long lease,
         CancellationToken cancellationToken
@@ -387,7 +387,7 @@ internal sealed class EtcdMembershipService(
 
         if (deletes.Count == 0)
         {
-            return (true, false);
+            return true;
         }
 
         var request = new EtcdTxnRequest
@@ -397,7 +397,7 @@ internal sealed class EtcdMembershipService(
         };
         var response = await Server.TxnAsync(request, cancellationToken).ConfigureAwait(false);
 
-        return (response.Succeeded, response.Succeeded);
+        return response.Succeeded;
     }
 
     /// <summary>
