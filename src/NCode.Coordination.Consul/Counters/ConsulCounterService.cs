@@ -245,6 +245,28 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
     {
         var now = ConsulDeadline.Now(Time);
         var counters = new List<ConsulCounterWrite>(batch.Length);
+        var index = GroupByKey(batch, counters);
+
+        await ReadCountersAsync(counters, now, cancellationToken).ConfigureAwait(false);
+
+        var (written, result) = Decide(batch, index);
+        var applied = await WriteCountersAsync(written, now, cancellationToken)
+            .ConfigureAwait(false);
+
+        return (applied, result);
+    }
+
+    /// <summary>
+    /// Gives each key of a batch one counter, in the order that the batch first names it.
+    /// </summary>
+    /// <param name="batch">The increments of the batch.</param>
+    /// <param name="counters">The list that receives each counter once, in that order.</param>
+    /// <returns>The counters by their keys.</returns>
+    private Dictionary<CoordinationKey, ConsulCounterWrite> GroupByKey(
+        CounterIncrement[] batch,
+        List<ConsulCounterWrite> counters
+    )
+    {
         var index = new Dictionary<CoordinationKey, ConsulCounterWrite>(batch.Length);
         foreach (var increment in batch)
         {
@@ -259,10 +281,24 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
             counters.Add(counter);
         }
 
-        await ReadCountersAsync(counters, now, cancellationToken).ConfigureAwait(false);
+        return index;
+    }
 
+    /// <summary>
+    /// Decides a batch from its counters as an attempt read them: adds each increment in order, and stops after the
+    /// first that passes its limit.
+    /// </summary>
+    /// <param name="batch">The increments of the batch.</param>
+    /// <param name="index">The counters of the batch by their keys, as the attempt read them.</param>
+    /// <returns>The counters to write, with their new counts, and the result of the batch.</returns>
+    /// <exception cref="CoordinationException">A sum would pass <see cref="long.MaxValue"/>.</exception>
+    private static (List<ConsulCounterWrite> Written, CounterBatchResult Result) Decide(
+        CounterIncrement[] batch,
+        Dictionary<CoordinationKey, ConsulCounterWrite> index
+    )
+    {
         var counts = new List<long>(batch.Length);
-        var written = new List<ConsulCounterWrite>(counters.Count);
+        var written = new List<ConsulCounterWrite>(index.Count);
         int? exceeded = null;
 
         for (var position = 0; position < batch.Length; position++)
@@ -292,10 +328,9 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
             }
         }
 
-        var applied = await WriteCountersAsync(written, now, cancellationToken)
-            .ConfigureAwait(false);
+        var result = new CounterBatchResult(counts) { ExceededIndex = exceeded };
 
-        return (applied, new CounterBatchResult(counts) { ExceededIndex = exceeded });
+        return (written, result);
     }
 
     /// <summary>
