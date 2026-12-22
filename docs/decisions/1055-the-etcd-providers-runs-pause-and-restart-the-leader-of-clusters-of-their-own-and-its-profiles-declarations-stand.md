@@ -117,6 +117,9 @@ declarations stand.**
   that loses an acknowledged write across one fails a run.
 - The provider's failure mapping is tested against real servers with injected faults, as ADR-1047 expects.
 - The clusters and the fault tests need a Docker daemon on the machine that runs the tests, as every etcd test does.
+- Each cluster has a Docker network of its own, and a test run holds about fourteen at once, so another test run or
+  other networks beside it can use up Docker's default address pools, which then refuse a new network with "all
+  predefined address pools have been fully subnetted".
 - You chose wrong if a fault run fails for a reason the provider can't see, such as an election that a pause of under a
   second doesn't start, or if Docker's pause stops being invisible to the paused member.
 
