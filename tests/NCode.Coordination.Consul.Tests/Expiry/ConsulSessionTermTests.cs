@@ -65,4 +65,49 @@ public sealed class ConsulSessionTermTests
     }
 
     #endregion
+
+    #region TryParse Tests
+
+    [Theory]
+    [InlineData("10s", 10_000)]
+    [InlineData("1m30s", 90_000)]
+    [InlineData("1h0m0s", 3_600_000)]
+    [InlineData("1.5s", 1_500)]
+    [InlineData("500ms", 500)]
+    [InlineData("8784h", 31_622_400_000)]
+    public void TryParse_DurationAsConsulWritesIt_ReturnsTrueWithTheDuration(
+        string text,
+        long milliseconds
+    )
+    {
+        var expected = TimeSpan.FromMilliseconds(milliseconds);
+
+        var parsed = ConsulSessionTerm.TryParse(text, out var timeToLive);
+
+        Assert.True(parsed);
+        Assert.Equal(expected, timeToLive?.Duration);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("10")]
+    [InlineData("s")]
+    [InlineData("10x")]
+    [InlineData("-10s")]
+    [InlineData("0s")]
+    [InlineData("10 s")]
+    [InlineData("9000h")]
+    [InlineData("8784h1ms")]
+    public void TryParse_TextThatIsNoDurationOfAValidTimeToLive_ReturnsFalseWithoutATimeToLive(
+        string? text
+    )
+    {
+        var parsed = ConsulSessionTerm.TryParse(text, out var timeToLive);
+
+        Assert.False(parsed);
+        Assert.Null(timeToLive);
+    }
+
+    #endregion
 }

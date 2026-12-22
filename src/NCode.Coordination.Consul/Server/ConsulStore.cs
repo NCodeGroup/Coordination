@@ -10,15 +10,22 @@ namespace NCode.Coordination.Consul.Server;
 
 /// <summary>
 /// What the services of the primitives share: the seam to Consul, the key encoding, the expiry index, the clock of the
-/// deadlines and the loop that repeats an attempt; and the sending of their transactions, whose checks come first.
+/// deadlines and the loop that repeats an attempt; the sending of their transactions, whose checks come first; their
+/// consistent reads of one key; and the creation of a key with a deadline that no live key holds.
 /// </summary>
-// ADR-1040 rules 2 to 4.
+// ADR-1040 rules 2 to 4, and ADR-1041 rules 6 and 7.
 internal sealed class ConsulStore
 {
     /// <summary>
     /// What a send of a transaction returns when Consul applied it, in place of a failed check's position.
     /// </summary>
     public const int Applied = -1;
+
+    /// <summary>
+    /// What a send of a transaction returns when Consul refused a lock after each check passed, since another session
+    /// holds the key or a lock delay keeps it free, in place of a failed check's position.
+    /// </summary>
+    public const int LockRefused = -2;
 
     /// <summary>
     /// The message of the failure of a transaction whose write Consul refused after each of its checks passed.
@@ -56,17 +63,19 @@ internal sealed class ConsulStore
     /// back.
     /// </summary>
     /// <param name="operations">
-    /// The operations: the checks first, each a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>,
-    /// then the writes, the first of which is none of these.
+    /// The operations: the checks first, each a <c>check-session</c>, a <c>check-not-exists</c>, a <c>check-index</c>
+    /// or a <c>delete-cas</c>, then the writes, the first of which is none of these.
     /// </param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
-    /// -1 when Consul applied the transaction, or else the position of the first check that failed.
+    /// -1 when Consul applied the transaction, -2 when it refused a lock after each check passed, or else the position
+    /// of the first check that failed.
     /// </returns>
     /// <exception cref="ArgumentNullException">The operations are null.</exception>
     /// <exception cref="CoordinationException">
     /// The request failed, or Consul refused a write after each check passed: <c>access-denied</c> when the token may
-    /// not read the write's key, and <c>unavailable</c> otherwise, each with nothing written.
+    /// not read the write's key, and, for a write other than a lock, <c>unavailable</c> otherwise, each with nothing
+    /// written.
     /// </exception>
     public async ValueTask<int> TransactAsync(
         IReadOnlyList<ConsulTxnKv> operations,
@@ -89,7 +98,8 @@ internal sealed class ConsulStore
     /// <param name="keyspacePath">The path of the keyspace of the keys.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
-    /// -1 when Consul applied the transaction, or else the position of the first check that failed.
+    /// -1 when Consul applied the transaction, -2 when it refused a lock after each check passed, or else the position
+    /// of the first check that failed.
     /// </returns>
     /// <exception cref="ArgumentNullException">The operations or the keyspace's path are null.</exception>
     /// <exception cref="CoordinationException">
@@ -121,15 +131,210 @@ internal sealed class ConsulStore
     /// <param name="keyspacePath">The path of the keyspace of the keys, or null when none carries a deadline.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
-    /// The position of the first check that failed, or -1 when Consul applied the transaction; and the highest
-    /// <c>ModifyIndex</c> of the results of an applied transaction, which is 0 when the answer names none or when a
-    /// check failed.
+    /// The position of the first check that failed, -1 when Consul applied the transaction or -2 when it refused a
+    /// lock after each check passed; and the highest <c>ModifyIndex</c> of the results of an applied transaction,
+    /// which is 0 when the answer names none or when the transaction wasn't applied.
     /// </returns>
     /// <exception cref="ArgumentNullException">The operations are null.</exception>
     /// <exception cref="CoordinationException">
     /// The request failed, or Consul refused a write after each check passed.
     /// </exception>
     public async ValueTask<(int Failed, ulong Index)> TransactWritingAsync(
+        IReadOnlyList<ConsulTxnKv> operations,
+        string? keyspacePath,
+        CancellationToken cancellationToken
+    )
+    {
+        var (failed, results) = await SendMarkingAsync(operations, keyspacePath, cancellationToken)
+            .ConfigureAwait(false);
+        var index = HighestIndexOf(results);
+
+        return (failed, index);
+    }
+
+    /// <summary>
+    /// Sends a transaction that creates a key, such as a grant's, as <see cref="TransactWritingAsync"/> does, and
+    /// returns the index at which Consul created the key, which the transaction's results give for it.
+    /// </summary>
+    /// <param name="operations">
+    /// The operations: the checks first, then the writes, the last write of the key among them, with the key's expiry
+    /// entry and the keyspace's registration when it carries a deadline.
+    /// </param>
+    /// <param name="path">The path of the key that the transaction creates.</param>
+    /// <param name="keyspacePath">The path of the keyspace of the key, or null when it carries no deadline.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// The position of the first check that failed, -1 when Consul applied the transaction or -2 when it refused a
+    /// lock after each check passed; and the <c>CreateIndex</c> of the last result for the key's path, which is 0 when
+    /// the answer names none or when the transaction wasn't applied.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The operations or the path are null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or Consul refused a write after each check passed.
+    /// </exception>
+    public async ValueTask<(int Failed, ulong CreateIndex)> TransactCreatingAsync(
+        IReadOnlyList<ConsulTxnKv> operations,
+        string path,
+        string? keyspacePath,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        var (failed, results) = await SendMarkingAsync(operations, keyspacePath, cancellationToken)
+            .ConfigureAwait(false);
+        var index = CreateIndexOf(results, path);
+
+        return (failed, index);
+    }
+
+    /// <summary>
+    /// Reads one key consistently.
+    /// </summary>
+    /// <param name="path">The key's path.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The key, or null when it is absent.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<ConsulKvEntry?> ReadKeyAsync(
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var read = new ConsulRead { Consistent = true };
+        var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+
+        return found.Entries.IsEmpty ? null : found.Entries[0];
+    }
+
+    /// <summary>
+    /// Reads one key consistently, and leaves it out when it is past its deadline.
+    /// </summary>
+    /// <param name="path">The key's path.</param>
+    /// <param name="now">The instant that the attempt read, as Unix milliseconds.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The key, or null when it is absent or past its deadline.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<ConsulKvEntry?> ReadLiveAsync(
+        string path,
+        long now,
+        CancellationToken cancellationToken
+    )
+    {
+        var stored = await ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return null;
+        }
+
+        return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
+    }
+
+    /// <summary>
+    /// Creates a key with a deadline unless a key before its deadline holds its path: one transaction creates the key
+    /// only when it is absent; when the key exists, a consistent read decides, and a key past its deadline is replaced
+    /// in a transaction that deletes it by the index read. A key that another writer changed or deleted between the
+    /// two repeats the attempt.
+    /// </summary>
+    /// <param name="write">The write of the key, with its value and its time to live.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when the key was created, and false when a key before its deadline holds the path.</returns>
+    /// <exception cref="ArgumentNullException">The write is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// A request failed, Consul refused the write, or every attempt met a change by another writer.
+    /// </exception>
+    public async ValueTask<bool> CreateExpiringAsync(
+        ConsulExpiringWrite write,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(write);
+
+        return await Conflicts
+            .RunAsync(token => CreateExpiringOnceAsync(write, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Makes one attempt to create a key with a deadline.
+    /// </summary>
+    /// <param name="write">The write of the key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt decided, and whether it created the key.</returns>
+    /// <exception cref="CoordinationException">A request failed, or Consul refused the write.</exception>
+    private async ValueTask<(bool Done, bool Result)> CreateExpiringOnceAsync(
+        ConsulExpiringWrite write,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = ConsulDeadline.Now(Time);
+        var absent = ConsulOperations.CheckNotExists(write.Path);
+        var created = await WriteExpiringAsync(write, absent, now, cancellationToken)
+            .ConfigureAwait(false);
+        if (created == Applied)
+        {
+            return (true, true);
+        }
+
+        // The key exists: one before its deadline holds the path, and one past it is replaced.
+        var stored = await ReadKeyAsync(write.Path, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return (false, false);
+        }
+
+        if (!ConsulDeadline.IsPast(stored.Flags, now))
+        {
+            return (true, false);
+        }
+
+        var expired = ConsulOperations.DeleteCas(write.Path, stored.ModifyIndex);
+        var replaced = await WriteExpiringAsync(write, expired, now, cancellationToken)
+            .ConfigureAwait(false);
+
+        return (replaced == Applied, true);
+    }
+
+    /// <summary>
+    /// Writes a key with its deadline and its expiry entry, in a transaction that one check guards.
+    /// </summary>
+    /// <param name="write">The write of the key.</param>
+    /// <param name="check">The check that guards the write.</param>
+    /// <param name="now">The instant that the attempt read, as Unix milliseconds.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>-1 when the write was applied, or else 0, the position of the check.</returns>
+    /// <exception cref="CoordinationException">The request failed, or Consul refused the write.</exception>
+    private async ValueTask<int> WriteExpiringAsync(
+        ConsulExpiringWrite write,
+        ConsulTxnKv check,
+        long now,
+        CancellationToken cancellationToken
+    )
+    {
+        var deadline = ConsulDeadline.From(now, write.TimeToLive);
+        var set = ConsulOperations.Set(write.Path, write.Value, deadline);
+        List<ConsulTxnKv> operations = [check, set];
+        var expiring = write.At(deadline);
+        Expiry.AddEntries(operations, expiring);
+
+        return await TransactExpiringAsync(operations, write.KeyspacePath, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a transaction as <see cref="SendAsync"/> does, and marks the keyspace registered with the expiry index
+    /// when Consul applied it and the path isn't null.
+    /// </summary>
+    /// <param name="operations">The operations: the checks first, then the writes.</param>
+    /// <param name="keyspacePath">The path of the keyspace of the keys, or null when none carries a deadline.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>What <see cref="SendAsync"/> returns.</returns>
+    /// <exception cref="ArgumentNullException">The operations are null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or Consul refused a write after each check passed.
+    /// </exception>
+    private async ValueTask<(int Failed, ImmutableArray<ConsulKvEntry> Results)> SendMarkingAsync(
         IReadOnlyList<ConsulTxnKv> operations,
         string? keyspacePath,
         CancellationToken cancellationToken
@@ -151,14 +356,14 @@ internal sealed class ConsulStore
     /// <param name="operations">The operations: the checks first, then the writes.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
-    /// <see cref="Applied"/> and the highest <c>ModifyIndex</c> of the results when Consul applied the transaction, or
-    /// else the position of the first check that failed and 0.
+    /// <see cref="Applied"/> and the results when Consul applied the transaction; <see cref="LockRefused"/> and none
+    /// when it refused a lock after each check passed; or else the position of the first check that failed and none.
     /// </returns>
     /// <exception cref="ArgumentNullException">The operations are null.</exception>
     /// <exception cref="CoordinationException">
     /// The request failed, or Consul refused a write after each check passed.
     /// </exception>
-    private async ValueTask<(int Failed, ulong Index)> SendAsync(
+    private async ValueTask<(int Failed, ImmutableArray<ConsulKvEntry> Results)> SendAsync(
         IReadOnlyList<ConsulTxnKv> operations,
         CancellationToken cancellationToken
     )
@@ -171,23 +376,26 @@ internal sealed class ConsulStore
             .ConfigureAwait(false);
         if (outcome.Applied)
         {
-            var index = HighestIndexOf(outcome.Results);
-
-            return (Applied, index);
+            return (Applied, outcome.Results);
         }
 
         var failed = outcome.FirstFailedIndex();
         if (failed >= 0 && failed < checks)
         {
-            return (failed, 0);
+            return (failed, []);
         }
 
         if (failed >= checks && failed < operations.Count && operations[failed].Key is { } path)
         {
             // Only a write failed, after each check before it passed. A read of its key with the same token fails as
-            // access-denied when the token may not touch the key, which is how Consul refuses such a write.
+            // access-denied when the token may not touch the key, which is how Consul refuses such a write; otherwise
+            // a lock that failed met another session's lock or a lock delay.
             var read = new ConsulRead();
             await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+            if (operations[failed].Verb == ConsulTxnKv.Verbs.Lock)
+            {
+                return (LockRefused, []);
+            }
         }
 
         throw new CoordinationException(
@@ -199,7 +407,7 @@ internal sealed class ConsulStore
 
     /// <summary>
     /// Counts the checks at the start of a transaction's operations: each operation before the first that isn't a
-    /// <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.
+    /// <c>check-session</c>, a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.
     /// </summary>
     /// <param name="operations">The operations.</param>
     /// <returns>The number of checks.</returns>
@@ -231,13 +439,36 @@ internal sealed class ConsulStore
     }
 
     /// <summary>
-    /// Returns whether an operation checks a key as a read found it.
+    /// Finds the index at which Consul created a key, from the last result of a committed transaction for its path.
+    /// </summary>
+    /// <param name="results">The entries that the operations read or wrote.</param>
+    /// <param name="path">The key's path.</param>
+    /// <returns>The <c>CreateIndex</c> of the last result for the path, or 0 when no result names it.</returns>
+    private static ulong CreateIndexOf(ImmutableArray<ConsulKvEntry> results, string path)
+    {
+        ulong index = 0;
+        foreach (var result in results)
+        {
+            if (string.Equals(result.Key, path, StringComparison.Ordinal))
+            {
+                index = result.CreateIndex;
+            }
+        }
+
+        return index;
+    }
+
+    /// <summary>
+    /// Returns whether an operation checks a key as a read found it, or checks that a session holds a key.
     /// </summary>
     /// <param name="operation">The operation.</param>
-    /// <returns>True for a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.</returns>
+    /// <returns>
+    /// True for a <c>check-session</c>, a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.
+    /// </returns>
     private static bool IsCheck(ConsulTxnKv operation) =>
         operation.Verb
-            is ConsulTxnKv.Verbs.CheckNotExists
+            is ConsulTxnKv.Verbs.CheckSession
+                or ConsulTxnKv.Verbs.CheckNotExists
                 or ConsulTxnKv.Verbs.CheckIndex
                 or ConsulTxnKv.Verbs.DeleteCas;
 }

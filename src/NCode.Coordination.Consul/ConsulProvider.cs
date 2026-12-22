@@ -4,21 +4,25 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
+using NCode.Coordination.Consul.Claims;
 using NCode.Coordination.Consul.Counters;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Occurrences;
+using NCode.Coordination.Consul.Ownership;
 using NCode.Coordination.Consul.Records;
 using NCode.Coordination.Consul.Sequences;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Sessions;
 using NCode.Coordination.Consul.Sets;
 
 namespace NCode.Coordination.Consul;
 
 /// <summary>
-/// The provider that keeps primitives in Consul, through its HTTP API. It serves occurrences, counters, sequences, sets
-/// and records, declares transactions unsupported, since Consul's transactions compare no values and have no else
-/// branch, and declares every other primitive unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in Consul, through its HTTP API. It serves sessions, leases, semaphores, claims,
+/// records, occurrences, sets, counters and sequences, declares transactions unsupported, since Consul's transactions
+/// compare no values and have no else branch, and declares every other primitive unsupported until the story of the
+/// primitive lands.
 /// </summary>
 // ADR-1038 rule 1.
 internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -168,7 +172,7 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     private ConsulProfile Profile { get; }
 
     /// <summary>
-    /// Gets the source of the tokens that name the probe's keys.
+    /// Gets the source of the tokens that name the probe's keys and of the grants' owner tokens.
     /// </summary>
     private IConsulTokens Tokens { get; }
 
@@ -215,6 +219,9 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             primitive == Primitives.Occurrence
             || primitive == Primitives.Set
             || primitive == Primitives.Record
+            || primitive == Primitives.Lease
+            || primitive == Primitives.Semaphore
+            || primitive == Primitives.Claim
         )
         {
             return PrimitiveSupport.Supported(
@@ -222,6 +229,16 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
                 profile.Consistency,
                 profile.Durability,
                 Guarantees.CallerClock
+            );
+        }
+
+        if (primitive == Primitives.Session)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                profile.Durability,
+                Guarantees.ServerClock
             );
         }
 
@@ -270,6 +287,10 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             [typeof(ISequenceService)] = new ConsulSequenceService(Store),
             [typeof(ISetService)] = new ConsulSetService(Store),
             [typeof(IRecordService)] = new ConsulRecordService(Store),
+            [typeof(ISessionService)] = new ConsulSessionService(Store),
+            [typeof(ILeaseService)] = new ConsulLeaseService(Store, Tokens),
+            [typeof(ISemaphoreService)] = new ConsulSemaphoreService(Store, Tokens),
+            [typeof(IClaimService)] = new ConsulClaimService(Store),
         };
 
         return services.ToFrozenDictionary();

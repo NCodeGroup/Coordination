@@ -20,6 +20,8 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
     private sealed class FixedTokens(string token) : IConsulTokens
     {
         public string NextProbeToken() => token;
+
+        public OwnerToken NextOwnerToken() => new(token);
     }
 
     private sealed class NoRequestHandler : HttpMessageHandler

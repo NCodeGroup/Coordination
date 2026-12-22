@@ -21,6 +21,10 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         Primitives.Sequence,
         Primitives.Set,
         Primitives.Record,
+        Primitives.Session,
+        Primitives.Lease,
+        Primitives.Semaphore,
+        Primitives.Claim,
     ];
 
     public static TheoryData<ConsulProfile> Profiles { get; } =
@@ -217,7 +221,7 @@ public sealed class ConsulProviderTests(ConsulServers servers)
             )
             .ToList();
 
-        Assert.Equal(8, unserved.Count);
+        Assert.Equal(4, unserved.Count);
         Assert.All(unserved, support =>
         {
             Assert.False(support.IsSupported);
@@ -315,6 +319,54 @@ public sealed class ConsulProviderTests(ConsulServers servers)
 
     [Theory]
     [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresSessionsWithTheProfilesGuaranteesOnConsulsClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Session);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.ServerClock];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresLeasesWithTheProfilesGuaranteesOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Lease);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresSemaphoresWithTheProfilesGuaranteesOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Semaphore);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresClaimsWithTheProfilesGuaranteesOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Claim);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
     public void Declare_Profile_DeclaresTransactionsUnsupported(ConsulProfile profile)
     {
         var support = SupportOf(profile, Primitives.Transaction);
@@ -343,6 +395,10 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     [InlineData(typeof(ISequenceService))]
     [InlineData(typeof(ISetService))]
     [InlineData(typeof(IRecordService))]
+    [InlineData(typeof(ISessionService))]
+    [InlineData(typeof(ILeaseService))]
+    [InlineData(typeof(ISemaphoreService))]
+    [InlineData(typeof(IClaimService))]
     public void GetPrimitiveService_ServedType_ImplementsIt(Type serviceType)
     {
         using var provider = CreateProvider(ClosedAddress);

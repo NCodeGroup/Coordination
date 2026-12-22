@@ -13,6 +13,13 @@ public sealed class ConsulKeysTests
 
     private const string KeyspacePath = "p/prod/ttcell/n7/";
 
+    private const string CapacityName = "capacity";
+
+    private const string SessionId = "0ddbea7d-4e4a-8513-5874-b4f82890d678";
+
+    private const string NameMessage =
+        "A name in a key path is 1 or more lowercase letters, digits and '-'.";
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell", 7L);
 
     private static ConsulKeys CreateKeys() => new(Prefix);
@@ -397,6 +404,169 @@ public sealed class ConsulKeysTests
         var exception = Assert.Throws<ArgumentException>(() => keys.ForOwnKeys(key, "s"));
 
         Assert.Equal("tag", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForOwnKey Tests
+
+    [Fact]
+    public void ForOwnKey_Name_AddsTheMarkTheNameAndASlash()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("sem");
+
+        var path = keys.ForOwnKey(key, ConsulKeys.Semaphores, CapacityName);
+
+        Assert.Equal("p/prod/ttcell/n7/_m/tsem/_capacity/", path);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(null!, ConsulKeys.Semaphores, CapacityName)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("sem");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(key, null!, CapacityName)
+        );
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("sem");
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            keys.ForOwnKey(key, "m", CapacityName)
+        );
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForOwnKey_NullName_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("sem");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForOwnKey(key, ConsulKeys.Semaphores, null!)
+        );
+
+        Assert.Equal("name", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Capacity")]
+    [InlineData("a/b")]
+    public void ForOwnKey_InvalidName_ThrowsForTheName(string name)
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("sem");
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            keys.ForOwnKey(key, ConsulKeys.Semaphores, name)
+        );
+
+        Assert.Equal("name", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Capacity")]
+    [InlineData("a/b")]
+    public void ForOwnKey_InvalidName_ThrowsTheNameMessage(string name)
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("sem");
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            keys.ForOwnKey(key, ConsulKeys.Semaphores, name)
+        );
+
+        Assert.StartsWith(NameMessage, exception.Message, StringComparison.Ordinal);
+    }
+
+    #endregion
+
+    #region ForSession Tests
+
+    [Fact]
+    public void ForSession_Id_IsTheStartOfTheSessionsTheIdAndASlash()
+    {
+        var keys = CreateKeys();
+
+        var path = keys.ForSession(Keyspace, SessionId);
+
+        var expected = $"p/prod/ttcell/n7/_a/{SessionId}/";
+        Assert.Equal(expected, path);
+    }
+
+    [Fact]
+    public void ForSession_NullKeyspace_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForSession(null!, SessionId)
+        );
+
+        Assert.Equal("keyspace", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForSession_NullId_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForSession(Keyspace, null!)
+        );
+
+        Assert.Equal("id", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0DDBEA7D")]
+    [InlineData("a/b")]
+    public void ForSession_InvalidId_ThrowsForTheId(string id)
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForSession(Keyspace, id));
+
+        Assert.Equal("id", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("0DDBEA7D")]
+    [InlineData("a/b")]
+    public void ForSession_InvalidId_ThrowsTheNameMessage(string id)
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForSession(Keyspace, id));
+
+        Assert.StartsWith(NameMessage, exception.Message, StringComparison.Ordinal);
     }
 
     #endregion

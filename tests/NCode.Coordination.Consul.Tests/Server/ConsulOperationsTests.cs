@@ -11,6 +11,12 @@ public sealed class ConsulOperationsTests
 
     private const ulong Index = 42;
 
+    private const ulong Flags = 7;
+
+    private const string Session = "0ddbea7d-4e4a-8513-5874-b4f82890d678";
+
+    private static byte[] Value { get; } = [1, 2];
+
     #region CheckNotExists Tests
 
     [Fact]
@@ -34,6 +40,20 @@ public sealed class ConsulOperationsTests
         Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operation.Verb);
         Assert.Equal(Path, operation.Key);
         Assert.Equal(Index, operation.Index);
+    }
+
+    #endregion
+
+    #region CheckSession Tests
+
+    [Fact]
+    public void CheckSession_PathAndSession_ChecksTheSessionsLock()
+    {
+        var operation = ConsulOperations.CheckSession(Path, Session);
+
+        Assert.Equal(ConsulTxnKv.Verbs.CheckSession, operation.Verb);
+        Assert.Equal(Path, operation.Key);
+        Assert.Equal(Session, operation.Session);
     }
 
     #endregion
@@ -109,15 +129,92 @@ public sealed class ConsulOperationsTests
     [Fact]
     public void Set_PathValueAndFlags_WritesThem()
     {
-        const ulong flags = 7;
-        byte[] value = [1, 2];
-
-        var operation = ConsulOperations.Set(Path, value, flags);
+        var operation = ConsulOperations.Set(Path, Value, Flags);
 
         Assert.Equal(ConsulTxnKv.Verbs.Set, operation.Verb);
         Assert.Equal(Path, operation.Key);
-        Assert.Equal(value, operation.Value);
-        Assert.Equal(flags, operation.Flags);
+        Assert.Equal(Value, operation.Value);
+        Assert.Equal(Flags, operation.Flags);
+    }
+
+    #endregion
+
+    #region Lock Tests
+
+    [Fact]
+    public void Lock_SetAndSession_LocksTheKeyWithTheSetsValueAndFlags()
+    {
+        var set = ConsulOperations.Set(Path, Value, Flags);
+
+        var operation = ConsulOperations.Lock(set, Session);
+
+        Assert.Equal(ConsulTxnKv.Verbs.Lock, operation.Verb);
+        Assert.Equal(Path, operation.Key);
+        Assert.Equal(Value, operation.Value);
+        Assert.Equal(Flags, operation.Flags);
+        Assert.Equal(Session, operation.Session);
+    }
+
+    [Fact]
+    public void Lock_NullWrite_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulOperations.Lock(null!, Session)
+        );
+
+        Assert.Equal("write", exception.ParamName);
+    }
+
+    [Fact]
+    public void Lock_NullSession_Throws()
+    {
+        var set = ConsulOperations.Set(Path, Value, Flags);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulOperations.Lock(set, null!)
+        );
+
+        Assert.Equal("session", exception.ParamName);
+    }
+
+    #endregion
+
+    #region Unlock Tests
+
+    [Fact]
+    public void Unlock_SetAndSession_UnlocksTheKeyWithTheSetsValueAndFlags()
+    {
+        var set = ConsulOperations.Set(Path, Value, Flags);
+
+        var operation = ConsulOperations.Unlock(set, Session);
+
+        Assert.Equal(ConsulTxnKv.Verbs.Unlock, operation.Verb);
+        Assert.Equal(Path, operation.Key);
+        Assert.Equal(Value, operation.Value);
+        Assert.Equal(Flags, operation.Flags);
+        Assert.Equal(Session, operation.Session);
+    }
+
+    [Fact]
+    public void Unlock_NullWrite_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulOperations.Unlock(null!, Session)
+        );
+
+        Assert.Equal("write", exception.ParamName);
+    }
+
+    [Fact]
+    public void Unlock_NullSession_Throws()
+    {
+        var set = ConsulOperations.Set(Path, Value, Flags);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulOperations.Unlock(set, null!)
+        );
+
+        Assert.Equal("session", exception.ParamName);
     }
 
     #endregion

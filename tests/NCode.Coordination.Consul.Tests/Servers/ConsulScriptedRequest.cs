@@ -28,4 +28,24 @@ internal sealed record ConsulScriptedRequest(HttpMethod Method, string Target, s
         return operations
             ?? throw new InvalidOperationException("The request holds no operations.");
     }
+
+    /// <summary>
+    /// Reads the key-value operation of each operation of the transaction that the request sent.
+    /// </summary>
+    /// <returns>The key-value operations, in the order the request sent them.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// The body holds no operations, or an operation holds no key-value operation.
+    /// </exception>
+    public ConsulTxnKv[] KvOperations()
+    {
+        var operations = OperationsOf(Body);
+        var kvs = new ConsulTxnKv[operations.Length];
+        for (var position = 0; position < kvs.Length; position++)
+        {
+            kvs[position] = operations[position].Kv
+                ?? throw new InvalidOperationException("The operation holds no key-value.");
+        }
+
+        return kvs;
+    }
 }

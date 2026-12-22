@@ -111,6 +111,45 @@ internal static class ConsulStates
     }
 
     /// <summary>
+    /// Writes the value of a grant's key, such as a lease's or a semaphore slot's.
+    /// </summary>
+    /// <param name="key">The key of the resource that the grant holds.</param>
+    /// <param name="owner">The owner token of the grant.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The key or the owner token is null.</exception>
+    public static byte[] WriteGrant(CoordinationKey key, OwnerToken owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+
+        var segments = SegmentsOf(key);
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = segments,
+            Count = 0,
+            Owner = owner.Value,
+        };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
+    /// Writes the value of a session's marker key, which belongs to no key of a primitive.
+    /// </summary>
+    /// <returns>The value's UTF-8 JSON, whose key has no segment.</returns>
+    public static byte[] WriteMarker()
+    {
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = [],
+            Count = 0,
+        };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
     /// Writes a state that was read again with another count, keeping the key it belongs to.
     /// </summary>
     /// <param name="state">The state as it was read.</param>
@@ -235,6 +274,41 @@ internal static class ConsulStates
     }
 
     /// <summary>
+    /// Reads the owner token that a grant's key holds.
+    /// </summary>
+    /// <param name="value">The value's bytes, or null when the key holds none.</param>
+    /// <returns>The owner token.</returns>
+    /// <exception cref="CoordinationException">
+    /// The value isn't one the provider wrote, or holds no owner token or one that isn't valid, with code
+    /// <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static OwnerToken ReadOwner(byte[]? value)
+    {
+        var state = Read(value);
+        if (state.Owner is not { } owner)
+        {
+            throw Unreadable(null);
+        }
+
+        try
+        {
+            return new OwnerToken(owner);
+        }
+        catch (ArgumentException exception)
+        {
+            throw Unreadable(exception);
+        }
+    }
+
+    /// <summary>
+    /// Creates the failure of a value that isn't one the provider wrote.
+    /// </summary>
+    /// <param name="inner">The exception that showed it, or null.</param>
+    /// <returns>The failure, which is <c>unavailable</c> and not applied.</returns>
+    public static CoordinationException Unreadable(Exception? inner) =>
+        new(CoordinationErrorCodes.Unavailable, outcomeUnknown: false, UnreadableMessage, inner);
+
+    /// <summary>
     /// Maps a segment as a value holds it to a key segment.
     /// </summary>
     /// <param name="value">The segment's value, or null.</param>
@@ -300,12 +374,4 @@ internal static class ConsulStates
     /// <returns>The value's UTF-8 JSON.</returns>
     private static byte[] Serialize(ConsulState state) =>
         JsonSerializer.SerializeToUtf8Bytes(state, ConsulStateContext.Default.ConsulState);
-
-    /// <summary>
-    /// Creates the failure of a value that isn't one the provider wrote.
-    /// </summary>
-    /// <param name="inner">The exception that showed it, or null.</param>
-    /// <returns>The failure, which is <c>unavailable</c> and not applied.</returns>
-    private static CoordinationException Unreadable(Exception? inner) =>
-        new(CoordinationErrorCodes.Unavailable, outcomeUnknown: false, UnreadableMessage, inner);
 }

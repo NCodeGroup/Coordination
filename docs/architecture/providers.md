@@ -68,7 +68,7 @@ READMEs list what each profile declares and the settings its probe checks.
 | RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
 | PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
 | etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves every primitive |
-| Consul | `consul` | NCode.Coordination.Consul | `AddConsulProvider` | Consul, through requests of its own to Consul's HTTP API; it serves occurrences, counters, sequences, sets and records, declares transactions unsupported, and its other primitives arrive with the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77) |
+| Consul | `consul` | NCode.Coordination.Consul | `AddConsulProvider` | Consul, through requests of its own to Consul's HTTP API; it serves sessions, leases, semaphores, claims, records, occurrences, sets, counters and sequences, declares transactions unsupported, and its other primitives arrive with the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77) |
 
 The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
 [NCode.Coordination](../../src/NCode.Coordination/README.md),
@@ -86,15 +86,16 @@ One provider is planned and not finished:
 
 - Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), whose foundation,
   [#79](https://github.com/NCodeGroup/Coordination/issues/79), occurrences, counters, sequences and sets,
-  [#80](https://github.com/NCodeGroup/Coordination/issues/80), and records,
-  [#81](https://github.com/NCodeGroup/Coordination/issues/81), are built, with stories
-  [#82](https://github.com/NCodeGroup/Coordination/issues/82) to
+  [#80](https://github.com/NCodeGroup/Coordination/issues/80), records,
+  [#81](https://github.com/NCodeGroup/Coordination/issues/81), and sessions, leases, semaphores and claims,
+  [#82](https://github.com/NCodeGroup/Coordination/issues/82), are built, with stories
+  [#83](https://github.com/NCodeGroup/Coordination/issues/83) and
   [#84](https://github.com/NCodeGroup/Coordination/issues/84) for its other primitives.
 
 It is for a server that keeps sessions, leases and watches natively. It may ship in a prerelease, and the first stable
 release does not wait for it (ADR-1038), as ADR-1046 decided for the etcd provider. The Consul package serves
-occurrences, counters, sequences, sets and records, declares transactions unsupported, and declares every other
-primitive unsupported until the story that builds it lands.
+sessions, leases, semaphores, claims, records, occurrences, sets, counters and sequences, declares transactions
+unsupported, and declares every other primitive unsupported until the story that builds it lands.
 
 ## Writing a Provider
 
@@ -129,9 +130,11 @@ A provider meets this contract, and adds one entry to the "What the Providers De
 
 `NCode.Coordination.Testing` holds a contract suite per primitive, from `SessionContractTests` to
 `NotificationContractTests`, and `ProviderContractTests` for the provider itself. A provider's test project derives a
-sealed class from each suite and gives it a `ConformanceTarget`: the provider under test, a way to advance its clock and
-a `DropConnections` delegate that ends its connections. The last two are optional, and a test that needs one is skipped
-when the target has none.
+sealed class from each suite and gives it a `ConformanceTarget`: the provider under test, a way to advance its clock, a
+`DropConnections` delegate that ends its connections and a `SessionTiming`. The last three are optional, and a test that
+needs the clock or the connections is skipped when the target has none. A `SessionTiming` names the shortest time to
+live the server grants a session and the longest it takes to end one, for a server that ends sessions on a clock of its
+own; the tests that let a session end then wait in real time instead of advancing the clock.
 
 - Each suite covers its primitive's operations, edge cases and expiry, and skips what the provider declares unsupported.
 - Concurrent runs race three clients on each primitive, record every call and return as a history, and a checker
