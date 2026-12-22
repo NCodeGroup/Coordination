@@ -10,7 +10,9 @@ that a provider's xUnit tests derive from.
 ## Using it
 
 Derive a sealed class from each suite the provider keeps and give it the provider under test, and, where the tests can,
-a way to advance its clock and a way to drop its connections:
+a way to advance its clock and a way to drop its connections. A server that ends sessions on a clock of its own, which
+the target can't advance, names its `SessionTiming`: the shortest time to live it grants a session and the longest it
+takes to end one, so the tests that let a session end wait in real time.
 
 ```csharp
 public sealed class ValkeyLeaseContractTests : LeaseContractTests
