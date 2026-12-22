@@ -17,7 +17,13 @@ namespace NCode.Coordination.Consul.Expiry;
 internal sealed class ConsulExpiryIndex(ConsulKeys keys)
 {
     /// <summary>
-    /// Gets the keyspaces whose registration an applied transaction has written, by path.
+    /// Gets the encoding of the key paths.
+    /// </summary>
+    private ConsulKeys Keys { get; } = keys;
+
+    /// <summary>
+    /// Gets the keyspaces whose registration an applied transaction has written, by path. It holds one entry for each
+    /// keyspace that a key with a deadline was written in, so it grows with the keyspaces, never with the keys.
     /// </summary>
     private ConcurrentDictionary<string, bool> Registered { get; } = new(StringComparer.Ordinal);
 
@@ -44,7 +50,7 @@ internal sealed class ConsulExpiryIndex(ConsulKeys keys)
         ArgumentNullException.ThrowIfNull(keyspacePath);
         ArgumentNullException.ThrowIfNull(keyPath);
 
-        if (!keyspacePath.StartsWith(keys.Prefix, StringComparison.Ordinal))
+        if (!keyspacePath.StartsWith(Keys.Prefix, StringComparison.Ordinal))
         {
             throw new ArgumentException(
                 "The keyspace's path is outside the key prefix.",
@@ -73,7 +79,7 @@ internal sealed class ConsulExpiryIndex(ConsulKeys keys)
             return;
         }
 
-        var registrationPath = keys.ForRegistration(keyspacePath);
+        var registrationPath = Keys.ForRegistration(keyspacePath);
 
         var registration = new ConsulTxnKv
         {

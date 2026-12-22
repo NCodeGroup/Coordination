@@ -63,7 +63,10 @@ internal static class ConsulAddress
     /// Determines whether an address is on the local host: its host is localhost or a loopback address.
     /// </summary>
     /// <param name="address">The address.</param>
-    /// <returns>True for localhost in any case, an address in 127.0.0.0/8 and ::1.</returns>
+    /// <returns>
+    /// True for localhost in any case, an address in 127.0.0.0/8, ::1, and an address in 127.0.0.0/8 mapped to IPv6,
+    /// such as ::ffff:127.0.0.1.
+    /// </returns>
     /// <exception cref="ArgumentNullException">The address is null.</exception>
     public static bool IsLocal(Uri address)
     {

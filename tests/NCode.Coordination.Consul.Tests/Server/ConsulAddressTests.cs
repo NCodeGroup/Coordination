@@ -76,6 +76,7 @@ public sealed class ConsulAddressTests
     [InlineData("http://127.10.0.2:8500/")]
     [InlineData("http://127.1.2.3:8500/")]
     [InlineData("http://[::1]:8500/")]
+    [InlineData("http://[::ffff:127.0.0.1]:8500/")]
     [InlineData("http://0x7f000001:8500/")]
     [InlineData("http://loopback:8500/")]
     public void IsLocal_LocalHost_ReturnsTrue(string text)
@@ -92,6 +93,7 @@ public sealed class ConsulAddressTests
     [InlineData("http://10.0.0.1:8500/")]
     [InlineData("http://128.0.0.1:8500/")]
     [InlineData("http://[::2]:8500/")]
+    [InlineData("http://[::ffff:10.0.0.1]:8500/")]
     [InlineData("http://localhost.:8500/")]
     [InlineData("http://localhost.example:8500/")]
     public void IsLocal_RemoteHost_ReturnsFalse(string text)
