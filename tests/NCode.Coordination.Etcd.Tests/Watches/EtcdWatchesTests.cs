@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Etcd.Keys;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Wire;
 
@@ -235,6 +236,21 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         );
 
         Assert.Equal(5L, revision);
+    }
+
+    [Fact]
+    public async Task ReadPresentRevisionAsync_AKeyWithNoRevision_IsUnavailableAndKnown()
+    {
+        var server = EtcdScriptedServers.Create(Scope, """{"count":"1"}""");
+        var watches = EtcdTestScope.CreateWatches(server);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await watches.ReadPresentRevisionAsync(Range, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains(EtcdRecordRequests.NoRevisionMessage, exception.Message);
     }
 
     #endregion

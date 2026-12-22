@@ -4,6 +4,7 @@
 using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Tests.Servers;
 
 namespace NCode.Coordination.Etcd.Ownership.Tests;
@@ -269,6 +270,24 @@ public sealed class EtcdGrantsTests : IDisposable
         );
 
         Assert.Null(revision);
+    }
+
+    [Fact]
+    public async Task ReadFullRevisionAsync_EverySlotHeldWithNoRevision_IsUnavailableAndKnown()
+    {
+        var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":1}"""u8);
+        var grants = CreateGrants(
+            $$"""{"kvs":[{"key":"YQ==","value":"{{slot}}","create_revision":"7","mod_revision":"7","version":"1","lease":"0"}],"count":"1"}"""
+        );
+        var resource = Keyspace.CreateKey("resource");
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            grants.ReadFullRevisionAsync(resource, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains(EtcdRecordRequests.NoRevisionMessage, exception.Message);
     }
 
     #endregion
