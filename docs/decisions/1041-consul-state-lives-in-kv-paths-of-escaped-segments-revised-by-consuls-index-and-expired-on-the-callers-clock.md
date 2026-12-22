@@ -90,7 +90,9 @@ removed by a sweep.**
    after it.
 5. **Listing.** Each page is one consistent recursive read of the prefix; its live records are ordered by the SHA-256
    digest of their paths, and a page holds up to its limit after the token. The continuation token is the base64url
-   digest of the page's last path, 43 characters, and the page's revision is the read's `X-Consul-Index`.
+   digest of the page's last path, 43 characters, and the page's revision is the read's `X-Consul-Index`, raised to the
+   greatest `ModifyIndex` the read found and to at least 1, so a page never reports a revision below a record it lists,
+   and an index of 0, which Consul reports for none, counts as 1, as Consul's guidance on blocking queries asks.
 6. **Expiry on the caller's clock.** A key with a time to live holds its deadline in `Flags`: the Unix milliseconds of
    the `TimeProvider` the host registers, read once before the request is sent, plus the time to live rounded up to the
    millisecond. Every read treats a key past its deadline on the reader's clock as absent, and a write replaces it with
@@ -180,8 +182,8 @@ removed by a sweep.**
   live's range, a session reaped up to twice its time to live late, and the `delete` behavior
 - [Consul: Sessions and distributed locks overview](https://developer.hashicorp.com/consul/docs/automate/session), read
   2026-11-29: the time to live as a lower bound that restarts on a leader failover, and the advice to keep sessions few
-- [Consul: Blocking queries](https://developer.hashicorp.com/consul/api-docs/features/blocking), read 2026-11-29:
-  `index` and `wait`, and the indexes that go backwards
+- [Consul: Blocking queries](https://developer.hashicorp.com/consul/api-docs/features/blocking), read 2026-11-29 and
+  2026-12-22: `index` and `wait`, the indexes that go backwards, and an index below 1 used as 1
 - A test run on 2026-11-29 with `Invoke-WebRequest` against `hashicorp/consul:2.1.0` and `2.0.4`, one server each, on
   Docker Desktop for Windows: the `%2F` stored as `/`, keys ending in `/` and the 60,000-character key, the session's
   2-second time to live refused, and a recursive read's index after a deletion and a write elsewhere
