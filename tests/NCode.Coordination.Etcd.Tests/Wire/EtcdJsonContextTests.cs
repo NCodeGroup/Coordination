@@ -159,6 +159,94 @@ public sealed class EtcdJsonContextTests
         );
     }
 
+    [Fact]
+    public void Read_WatchCreatedLine_ReadsTheCreation()
+    {
+        const string json =
+            "{\"result\":{\"header\":{\"cluster_id\":\"1\",\"member_id\":\"2\",\"revision\":\"4\",\"raft_term\":\"2\"},\"created\":true}}";
+
+        var message = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdWatchMessage);
+
+        Assert.NotNull(message);
+        Assert.Null(message.Error);
+        var result = Assert.IsType<EtcdWatchResponse>(message.Result);
+        Assert.True(result.Created);
+        Assert.False(result.Canceled);
+        Assert.Equal(0L, result.CompactRevision);
+        Assert.Empty(result.Events);
+        Assert.Equal(4L, result.Header?.Revision);
+    }
+
+    [Fact]
+    public void Read_WatchEventsLine_ReadsAPutAndADeleteWithItsPreviousValue()
+    {
+        const string json =
+            "{\"result\":{\"header\":{\"revision\":\"4\"},\"events\":[{\"kv\":{\"key\":\"Zm9v\",\"create_revision\":\"2\",\"mod_revision\":\"3\",\"version\":\"2\",\"value\":\"YmF6\"}},"
+            + "{\"type\":\"DELETE\",\"kv\":{\"key\":\"Zm9v\",\"mod_revision\":\"4\"},\"prev_kv\":{\"key\":\"Zm9v\",\"create_revision\":\"2\",\"mod_revision\":\"3\",\"version\":\"2\",\"value\":\"YmF6\"}}]}}";
+
+        var message = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdWatchMessage);
+
+        Assert.NotNull(message);
+        var result = Assert.IsType<EtcdWatchResponse>(message.Result);
+        Assert.Collection(
+            result.Events,
+            put =>
+            {
+                Assert.False(put.IsDelete);
+                Assert.Null(put.PrevKv);
+                Assert.Equal(3L, put.Kv?.ModRevision);
+                Assert.Equal(2L, put.Kv?.Version);
+            },
+            delete =>
+            {
+                Assert.True(delete.IsDelete);
+                Assert.Equal(4L, delete.Kv?.ModRevision);
+                Assert.Equal(3L, delete.PrevKv?.ModRevision);
+            }
+        );
+    }
+
+    [Fact]
+    public void Read_WatchCanceledLine_ReadsTheCompactedRevision()
+    {
+        const string json =
+            "{\"result\":{\"header\":{\"raft_term\":\"2\"},\"canceled\":true,\"compact_revision\":\"3\"}}";
+
+        var message = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdWatchMessage);
+
+        Assert.NotNull(message);
+        var result = Assert.IsType<EtcdWatchResponse>(message.Result);
+        Assert.True(result.Canceled);
+        Assert.Equal(3L, result.CompactRevision);
+    }
+
+    [Fact]
+    public void Read_WatchCanceledLineWithAReason_ReadsTheCancellation()
+    {
+        const string json =
+            "{\"result\":{\"header\":{\"revision\":\"4\"},\"watch_id\":\"-1\",\"created\":true,\"canceled\":true,\"cancel_reason\":\"invalid auth token\"}}";
+
+        var message = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdWatchMessage);
+
+        Assert.NotNull(message);
+        var result = Assert.IsType<EtcdWatchResponse>(message.Result);
+        Assert.True(result.Created);
+        Assert.True(result.Canceled);
+        Assert.Equal(0L, result.CompactRevision);
+    }
+
+    [Fact]
+    public void Read_WatchErrorLine_ReadsTheErrorAndNoResult()
+    {
+        const string json = "{\"error\":{\"code\":14,\"message\":\"unavailable\"}}";
+
+        var message = JsonSerializer.Deserialize(json, EtcdJsonContext.Default.EtcdWatchMessage);
+
+        Assert.NotNull(message);
+        Assert.Null(message.Result);
+        Assert.NotNull(message.Error);
+    }
+
     #endregion
 
     #region Write Tests
@@ -253,6 +341,53 @@ public sealed class EtcdJsonContextTests
             "{\"compare\":[],\"success\":[{\"request_range\":{\"key\":\"Yi8=\"}}],\"failure\":[]}",
             json
         );
+    }
+
+    [Fact]
+    public void Write_WatchRequest_WritesTheCreationWithStringRevisions()
+    {
+        var create = new EtcdWatchCreateRequest
+        {
+            Key = "a/"u8.ToArray(),
+            RangeEnd = "a0"u8.ToArray(),
+            StartRevision = 7,
+            ProgressNotify = true,
+            PrevKv = true,
+        };
+        var request = new EtcdWatchRequest { CreateRequest = create };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdWatchRequest);
+
+        Assert.Equal(
+            "{\"create_request\":{\"key\":\"YS8=\",\"range_end\":\"YTA=\",\"start_revision\":\"7\",\"progress_notify\":true,\"prev_kv\":true}}",
+            json
+        );
+    }
+
+    [Fact]
+    public void Write_WatchRequestOfOneKey_OmitsTheRangeEnd()
+    {
+        var create = new EtcdWatchCreateRequest { Key = "a/"u8.ToArray(), StartRevision = 1 };
+        var request = new EtcdWatchRequest { CreateRequest = create };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdWatchRequest);
+
+        Assert.Equal("{\"create_request\":{\"key\":\"YS8=\",\"start_revision\":\"1\"}}", json);
+    }
+
+    [Fact]
+    public void Write_RangeRequestWithALeastModification_WritesItAsString()
+    {
+        var request = new EtcdRangeRequest
+        {
+            Key = "a/"u8.ToArray(),
+            CountOnly = true,
+            MinModRevision = 9,
+        };
+
+        var json = JsonSerializer.Serialize(request, EtcdJsonContext.Default.EtcdRangeRequest);
+
+        Assert.Equal("{\"key\":\"YS8=\",\"count_only\":true,\"min_mod_revision\":\"9\"}", json);
     }
 
     #endregion

@@ -3,12 +3,14 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using Microsoft.Extensions.Logging;
 using NCode.Coordination.Etcd.Claims;
 using NCode.Coordination.Etcd.Counters;
 using NCode.Coordination.Etcd.Elections;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Membership;
+using NCode.Coordination.Etcd.Notifications;
 using NCode.Coordination.Etcd.Occurrences;
 using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Records;
@@ -17,12 +19,12 @@ using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Sessions;
 using NCode.Coordination.Etcd.Sets;
 using NCode.Coordination.Etcd.Transactions;
+using NCode.Coordination.Etcd.Watches;
 
 namespace NCode.Coordination.Etcd;
 
 /// <summary>
-/// The provider that keeps primitives in etcd, through its JSON gateway. It serves every primitive but record watches
-/// and notifications, which it declares unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in etcd, through its JSON gateway. It serves every primitive.
 /// </summary>
 // ADR-1046 rule 1.
 internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -31,12 +33,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// The name that the provider declares.
     /// </summary>
     internal const string Name = "etcd";
-
-    /// <summary>
-    /// The reason that the provider gives for every primitive it declares unsupported.
-    /// </summary>
-    internal const string NotBuiltReason =
-        "The etcd provider doesn't serve this primitive yet: its story under https://github.com/NCodeGroup/Coordination/issues/35 hasn't landed.";
 
     /// <summary>
     /// Creates the provider and the services that share its seam to etcd.
@@ -52,22 +48,28 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// <param name="profile">The profile that the cluster must match.</param>
     /// <param name="settings">The settings of the provider.</param>
     /// <param name="credentials">The user that the provider authenticates with, or null when etcd needs none.</param>
-    /// <param name="time">The clock that the lease layer measures its leases on.</param>
+    /// <param name="host">
+    /// What the provider takes from its host: the factory of the loggers of the failures that the watches go on from,
+    /// and the clock that the lease layer measures its leases on and the watches check on.
+    /// </param>
     /// <exception cref="ArgumentNullException">
-    /// The transport, the profile, the settings or the clock is null.
+    /// The transport, the profile, the settings or the host services are null.
     /// </exception>
     public EtcdProvider(
         EtcdTransport transport,
         EtcdProfile profile,
         EtcdSettings settings,
         EtcdCredentials? credentials,
-        TimeProvider time
+        EtcdHostServices host
     )
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(settings);
-        ArgumentNullException.ThrowIfNull(time);
+        ArgumentNullException.ThrowIfNull(host);
+
+        var time = host.Time;
+        var loggerFactory = host.LoggerFactory;
 
         Transport = transport;
         Profile = profile;
@@ -78,6 +80,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         var jitter = new EtcdRandomJitter();
         Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
         Polling = new EtcdPolling(time);
+        var watchLogger = loggerFactory.CreateLogger<EtcdWatches>();
+        Watches = new EtcdWatches(Server, time, watchLogger);
         Grants = new EtcdGrants(Server, Leases, Keys, Conflicts);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
@@ -105,9 +109,14 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     internal EtcdConflicts Conflicts { get; }
 
     /// <summary>
-    /// Gets the reads that the waits and watches repeat.
+    /// Gets the reads that the waits repeat.
     /// </summary>
     internal EtcdPolling Polling { get; }
+
+    /// <summary>
+    /// Gets the watches that record watches, subscriptions and the membership and election watches read.
+    /// </summary>
+    internal EtcdWatches Watches { get; }
 
     /// <summary>
     /// Gets the keys of the grants of leases, semaphores and elections.
@@ -138,8 +147,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: the primitives it serves with the profile's guarantees,
-    /// and the others unsupported.
+    /// Returns what the provider declares for every primitive, each of which it serves.
     /// </summary>
     /// <param name="profile">The profile whose consistency the provider declares.</param>
     /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
@@ -152,12 +160,13 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     }
 
     /// <summary>
-    /// Describes one primitive: the guarantees of a primitive the provider serves, or the reason it doesn't.
+    /// Describes one primitive: the guarantees that the provider declares for it.
     /// </summary>
     /// <param name="primitive">The primitive.</param>
     /// <param name="profile">The profile whose consistency the provider declares.</param>
     /// <returns>The support of the primitive.</returns>
-    // ADR-1047 rule 8, ADR-1048 rule 7, ADR-1049 rule 7 and ADR-1050 rule 4.
+    /// <exception cref="ArgumentOutOfRangeException">The primitive is none of <see cref="Primitives.All"/>.</exception>
+    // ADR-1047 rule 8, ADR-1048 rule 7, ADR-1049 rule 7, ADR-1050 rule 4 and ADR-1051 rule 10.
     private static PrimitiveSupport Declare(Primitive primitive, EtcdProfile profile)
     {
         if (
@@ -196,7 +205,25 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             return PrimitiveSupport.Supported(primitive, profile.Consistency, Guarantees.Durable);
         }
 
-        return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+        if (primitive == Primitives.RecordWatch)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.AtMostOnceWithGapDetection
+            );
+        }
+
+        if (primitive == Primitives.Notification)
+        {
+            return PrimitiveSupport.Supported(primitive, Guarantees.AtMostOnceWithGapDetection);
+        }
+
+        throw new ArgumentOutOfRangeException(
+            nameof(primitive),
+            primitive,
+            "The etcd provider has no declaration for the primitive."
+        );
     }
 
     /// <inheritdoc />
@@ -216,6 +243,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         var services = new Dictionary<Type, object>
         {
             [typeof(IRecordService)] = new EtcdRecordService(Server, Leases, Keys),
+            [typeof(IRecordWatchService)] = new EtcdRecordWatchService(Keys, Watches),
             [typeof(ITransactionService)] = new EtcdTransactionService(Server, Leases, Keys),
             [typeof(IOccurrenceService)] = new EtcdOccurrenceService(Server, Leases, Keys),
             [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
@@ -224,14 +252,15 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Polling),
             [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
             [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Polling),
-            [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Polling),
+            [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Watches),
             [typeof(IMembershipService)] = new EtcdMembershipService(
                 Server,
                 Keys,
                 Conflicts,
-                Polling
+                Watches
             ),
             [typeof(IClaimService)] = new EtcdClaimService(Server, Leases, Keys),
+            [typeof(INotificationService)] = new EtcdNotificationService(Server, Keys, Watches),
         };
 
         return services.ToFrozenDictionary();

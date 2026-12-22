@@ -86,7 +86,7 @@ internal static class EtcdConformance
             profile,
             settings,
             credentials,
-            TimeProvider.System
+            EtcdHostServices.Default
         );
 
         try

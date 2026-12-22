@@ -12,6 +12,11 @@ namespace NCode.Coordination.Etcd.Server;
 internal static class EtcdOperations
 {
     /// <summary>
+    /// The path of a watch, relative to the endpoint, whose answer is a stream that the seam reads itself.
+    /// </summary>
+    public const string WatchPath = "v3/watch";
+
+    /// <summary>
     /// Gets the read of a key or a range of keys.
     /// </summary>
     public static EtcdOperation<EtcdRangeRequest, EtcdRangeResponse> Range { get; } =

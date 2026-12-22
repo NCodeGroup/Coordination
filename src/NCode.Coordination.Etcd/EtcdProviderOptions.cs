@@ -82,4 +82,12 @@ public sealed class EtcdProviderOptions
     /// nothing written. It is 1 to 100, and 8 by default.
     /// </summary>
     public int MaxConflictAttempts { get; set; } = EtcdSettings.DefaultMaxConflictAttempts;
+
+    /// <summary>
+    /// Gets or sets the time between two checks of each watch and subscription, each of which reads from the member
+    /// that the watch's stream reads from whether the stream missed a change, and moves the stream to the next endpoint
+    /// when the read fails or the stream missed one. It is at least one second and less than one hour, and 30 seconds
+    /// by default.
+    /// </summary>
+    public TimeSpan WatchCheckInterval { get; set; } = EtcdSettings.DefaultWatchCheckInterval;
 }
