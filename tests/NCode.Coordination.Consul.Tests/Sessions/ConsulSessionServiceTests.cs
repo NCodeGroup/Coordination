@@ -65,9 +65,9 @@ public sealed class ConsulSessionServiceTests : IDisposable
 
     private static TimeToLive TimeToLive { get; } = new(Short);
 
-    private static TimeSpan TwoDays { get; } = TimeSpan.FromDays(2);
+    private static TimeSpan OneDay { get; } = TimeSpan.FromDays(1);
 
-    private static TimeToLive TooLong { get; } = new(TwoDays);
+    private static TimeToLive Longest { get; } = new(OneDay);
 
     private static ImmutableDictionary<string, string> NoExtensions { get; } =
         ImmutableDictionary<string, string>.Empty;
@@ -226,20 +226,40 @@ public sealed class ConsulSessionServiceTests : IDisposable
         Assert.Empty(handler.Requests);
     }
 
-    [Fact]
-    public async Task OpenAsync_TimeToLiveAboveConsulsLongest_ThrowsLimitExceededWithoutARequest()
+    [Theory]
+    [InlineData(86_400_001)]
+    [InlineData(86_401_000)]
+    [InlineData(172_800_000)]
+    public async Task OpenAsync_TimeToLiveAboveConsulsLongest_ThrowsLimitExceededWithoutARequest(
+        long milliseconds
+    )
     {
         var handler = new ConsulScriptedHandler();
         var service = CreateService(handler);
+        var duration = TimeSpan.FromMilliseconds(milliseconds);
+        var timeToLive = new TimeToLive(duration);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             service
-                .OpenAsync(Keyspace, TooLong, null, TestContext.Current.CancellationToken)
+                .OpenAsync(Keyspace, timeToLive, null, TestContext.Current.CancellationToken)
                 .AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task OpenAsync_TimeToLiveOfConsulsLongest_CreatesTheSessionWithIt()
+    {
+        var handler = new ConsulScriptedHandler(Created, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.OpenAsync(Keyspace, Longest, null, TestContext.Current.CancellationToken);
+
+        var request = handler.Requests[0];
+        var create = CreateOf(request);
+        Assert.Equal("86400s", create.Ttl);
     }
 
     [Fact]
