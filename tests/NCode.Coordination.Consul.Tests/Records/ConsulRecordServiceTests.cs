@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Time.Testing;
+using NCode.Coordination.Consul.Expiry;
+using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Values;
@@ -22,9 +24,15 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     private const int PageLimit = 10;
 
+    private const string SessionMessage =
+        "The Consul provider doesn't bind records to sessions yet: its story under https://github.com/NCodeGroup/Coordination/issues/77 hasn't landed.";
+
+    private const string ValueTooLongMessage = "A value has at most 65,536 bytes.";
+
     private const ulong RecordIndex = 7;
 
     private const ulong ChangedIndex = 8;
+
     private const ulong WrittenIndex = 9;
 
     private const ulong NoDeadline = 0;
@@ -40,6 +48,11 @@ public sealed class ConsulRecordServiceTests : IDisposable
     private static CoordinationKey Key { get; } = Keyspace.CreateKey("cfg");
 
     private static Revision Expected { get; } = new((long)RecordIndex);
+
+    private static Revision ChangedRevision { get; } = new((long)ChangedIndex);
+
+    private static Revision WrittenRevision { get; } = new((long)WrittenIndex);
+
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
@@ -173,10 +186,23 @@ public sealed class ConsulRecordServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateAsync_ValueTooLong_ThrowsTheValueTooLongMessage()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .CreateAsync(Key, TooLong, Expiring, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.StartsWith(ValueTooLongMessage, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CreateAsync_LifetimeOfASession_ThrowsUnsupportedNotAppliedWithTheSessionMessage()
     {
-        const string expected =
-            "The Consul provider doesn't bind records to sessions yet: its story under https://github.com/NCodeGroup/Coordination/issues/77 hasn't landed.";
         var handler = new ConsulScriptedHandler();
         var service = CreateService(handler);
 
@@ -188,7 +214,7 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(expected, exception.Message);
+        Assert.Equal(SessionMessage, exception.Message);
     }
 
     [Fact]
@@ -197,7 +223,6 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var written = Written();
         var handler = new ConsulScriptedHandler(written);
         var service = CreateService(handler);
-        var expected = new Revision(9);
 
         var result = await service.CreateAsync(
             Key,
@@ -208,7 +233,7 @@ public sealed class ConsulRecordServiceTests : IDisposable
         );
 
         Assert.True(result.IsWritten);
-        Assert.Equal(expected, result.Revision);
+        Assert.Equal(WrittenRevision, result.Revision);
     }
 
     [Fact]
@@ -253,11 +278,13 @@ public sealed class ConsulRecordServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CreateAsync_TimeToLive_WritesTheExpiryEntryAndTheKeyspacesRegistration()
+    public async Task CreateAsync_TimeToLive_WritesTheExpiryEntryInTheBucketOfTheDeadline()
     {
         var written = Written();
         var handler = new ConsulScriptedHandler(written);
         var service = CreateService(handler);
+        var bucket = ConsulDeadline.BucketOf(WrittenDeadline);
+        var expected = ConsulKeys.ForExpiryEntry(KeyspacePath, bucket, RecordPath);
 
         await service.CreateAsync(
             Key,
@@ -269,7 +296,29 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
         var request = Assert.Single(handler.Requests);
         var operations = OperationsOf(request);
-        Assert.Equal(4, operations.Length);
+        Assert.Equal(expected, operations[2].Key);
+    }
+
+    [Fact]
+    public async Task CreateAsync_TimeToLive_WritesTheKeyspacesRegistration()
+    {
+        var written = Written();
+        var handler = new ConsulScriptedHandler(written);
+        var store = CreateStore(handler);
+        var service = new ConsulRecordService(store);
+        var expected = store.Keys.ForRegistration(KeyspacePath);
+
+        await service.CreateAsync(
+            Key,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var request = Assert.Single(handler.Requests);
+        var operations = OperationsOf(request);
+        Assert.Equal(expected, operations[3].Key);
     }
 
     [Fact]
@@ -379,7 +428,6 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var written = Written();
         var handler = new ConsulScriptedHandler(existed, stored, written);
         var service = CreateService(handler);
-        var expected = new Revision(9);
 
         var result = await service.CreateAsync(
             Key,
@@ -390,7 +438,7 @@ public sealed class ConsulRecordServiceTests : IDisposable
         );
 
         Assert.True(result.IsWritten);
-        Assert.Equal(expected, result.Revision);
+        Assert.Equal(WrittenRevision, result.Revision);
     }
 
     [Fact]
@@ -445,7 +493,6 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var written = Written();
         var handler = new ConsulScriptedHandler(existed, gone, written);
         var service = CreateService(handler);
-        var expected = new Revision(9);
 
         var result = await service.CreateAsync(
             Key,
@@ -456,7 +503,7 @@ public sealed class ConsulRecordServiceTests : IDisposable
         );
 
         Assert.True(result.IsWritten);
-        Assert.Equal(expected, result.Revision);
+        Assert.Equal(WrittenRevision, result.Revision);
     }
 
     [Fact]
@@ -521,12 +568,11 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var stored = Stored(LiveDeadline, RecordIndex);
         var handler = new ConsulScriptedHandler(stored);
         var service = CreateService(handler);
-        var expected = new Revision(7);
 
         var record = await service.ReadAsync(Key, null, TestContext.Current.CancellationToken);
 
         Assert.NotNull(record);
-        Assert.Equal(expected, record.Revision);
+        Assert.Equal(Expected, record.Revision);
     }
 
     [Fact]
@@ -648,6 +694,28 @@ public sealed class ConsulRecordServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task CompareAndSwapAsync_ValueTooLong_ThrowsTheValueTooLongMessage()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .CompareAndSwapAsync(
+                    Key,
+                    Expected,
+                    TooLong,
+                    Expiring,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.StartsWith(ValueTooLongMessage, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CompareAndSwapAsync_LifetimeOfASession_ThrowsUnsupported()
     {
         var handler = new ConsulScriptedHandler();
@@ -667,6 +735,47 @@ public sealed class ConsulRecordServiceTests : IDisposable
         );
 
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_LifetimeOfASession_ThrowsTheSessionMessage()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            service
+                .CompareAndSwapAsync(
+                    Key,
+                    Expected,
+                    Value,
+                    Bound,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal(SessionMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_Key_ReadsItConsistently()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(ReadRoute, request.Target);
     }
 
     [Fact]
@@ -732,7 +841,6 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var written = Written();
         var handler = new ConsulScriptedHandler(stored, written);
         var service = CreateService(handler);
-        var expected = new Revision(9);
 
         var result = await service.CompareAndSwapAsync(
             Key,
@@ -744,7 +852,7 @@ public sealed class ConsulRecordServiceTests : IDisposable
         );
 
         Assert.True(result.IsWritten);
-        Assert.Equal(expected, result.Revision);
+        Assert.Equal(WrittenRevision, result.Revision);
     }
 
     [Fact]
@@ -767,6 +875,48 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var operations = OperationsOf(handler.Requests[1]);
         Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
         Assert.Equal(RecordIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_TimeToLive_WritesTheDeadlineInTheFlags()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var written = Written();
+        var handler = new ConsulScriptedHandler(stored, written);
+        var service = CreateService(handler);
+
+        await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[1]);
+        Assert.Equal(WrittenDeadline, operations[1].Flags);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_Persistent_WritesNoDeadline()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var written = Written();
+        var handler = new ConsulScriptedHandler(stored, written);
+        var service = CreateService(handler);
+
+        await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            RecordLifetime.Persistent,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[1]);
+        Assert.Equal(NoDeadline, operations[1].Flags);
     }
 
     [Fact]
@@ -822,6 +972,23 @@ public sealed class ConsulRecordServiceTests : IDisposable
         );
 
         Assert.Equal("expected", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_Key_ReadsItConsistently()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(ReadRoute, request.Target);
     }
 
     [Fact]
@@ -966,6 +1133,18 @@ public sealed class ConsulRecordServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task TakeAsync_Key_ReadsItConsistently()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(ReadRoute, request.Target);
+    }
+
+    [Fact]
     public async Task TakeAsync_AbsentKey_ReturnsNull()
     {
         var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
@@ -1051,12 +1230,11 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var applied = ConsulScriptedAnswer.Applied;
         var handler = new ConsulScriptedHandler(stored, changed, storedAgain, applied);
         var service = CreateService(handler);
-        var expected = new Revision(8);
 
         var record = await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
 
         Assert.NotNull(record);
-        Assert.Equal(expected, record.Revision);
+        Assert.Equal(ChangedRevision, record.Revision);
     }
 
     [Fact]
