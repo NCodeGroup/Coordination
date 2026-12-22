@@ -1,0 +1,170 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using NCode.Coordination.Consul.Tests.Servers;
+using NCode.Coordination.Consul.Wire;
+
+namespace NCode.Coordination.Consul.Server.Tests;
+
+public sealed class ConsulStoreTests : IDisposable
+{
+    private const string CheckedPath = "ncode-coordination/checked/";
+
+    private const string WrittenPath = "ncode-coordination/written/";
+
+    private const string WrittenRoute = "/v1/kv/ncode-coordination/written/";
+
+    private const string StoredBody =
+        """[{"Key":"ncode-coordination/written/","Value":"AQ==","ModifyIndex":5}]""";
+
+    private ConsulTestScope Scope { get; } = new();
+
+    public void Dispose() => Scope.Dispose();
+
+    private static ConsulTxnKv[] CheckThenWrite()
+    {
+        var check = ConsulOperations.CheckNotExists(CheckedPath);
+        byte[] value = [1];
+        var write = ConsulOperations.Set(WrittenPath, value, 0);
+
+        return [check, write];
+    }
+
+    private ConsulStore CreateStore(ConsulScriptedHandler handler) =>
+        ConsulScriptedServers.CreateStore(Scope, handler, TimeProvider.System);
+
+    #region TransactAsync Tests
+
+    [Fact]
+    public async Task TransactAsync_Applied_ReturnsApplied()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var failed = await store.TransactAsync(
+            operations,
+            1,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(ConsulStore.Applied, failed);
+    }
+
+    [Fact]
+    public async Task TransactAsync_CheckFailed_ReturnsItsPosition()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var failed = await store.TransactAsync(
+            operations,
+            1,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0, failed);
+    }
+
+    [Fact]
+    public async Task TransactAsync_WriteRefusedWhileItsKeyIsReadable_ThrowsTheRefusalNotApplied()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(1);
+        var stored = ConsulScriptedAnswer.Ok(StoredBody);
+        var handler = new ConsulScriptedHandler(rolledBack, stored);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+        const string expected =
+            "Consul refused a write of the transaction after each of its checks passed, so the transaction wrote nothing.";
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(expected, exception.Message);
+    }
+
+    [Fact]
+    public async Task TransactAsync_WriteRefused_ReadsTheKeyOfTheWrite()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(1);
+        var stored = ConsulScriptedAnswer.Ok(StoredBody);
+        var handler = new ConsulScriptedHandler(rolledBack, stored);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var exception = await Record.ExceptionAsync(() =>
+            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.IsType<CoordinationException>(exception);
+        var requests = handler.Requests;
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(HttpMethod.Get, requests[1].Method);
+        Assert.Equal(WrittenRoute, requests[1].Target);
+    }
+
+    [Fact]
+    public async Task TransactAsync_WriteRefusedWhileItsKeyIsForbidden_ThrowsAccessDenied()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(1);
+        var handler = new ConsulScriptedHandler(rolledBack, ConsulScriptedAnswer.Forbidden);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+    }
+
+    [Fact]
+    public async Task TransactAsync_FailureOfNoOperationItSent_ThrowsWithoutReadingAKey()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(9);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task TransactAsync_NullOperations_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store.TransactAsync(null!, 1, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("operations", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TransactAsync_NegativeChecks_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            store.TransactAsync(operations, -1, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("checks", exception.ParamName);
+    }
+
+    #endregion
+}
