@@ -26,6 +26,13 @@ internal sealed record ConsulScriptedAnswer(HttpStatusCode Status, string Body)
     public static ConsulScriptedAnswer Applied { get; } = new(HttpStatusCode.OK, AppliedBody);
 
     /// <summary>
+    /// Gets the answer that never comes: the handler holds the request until it is canceled, as Consul holds a blocking
+    /// query until what it reads changes.
+    /// </summary>
+    public static ConsulScriptedAnswer Unanswered { get; } =
+        new(HttpStatusCode.OK, "") { Held = true };
+
+    /// <summary>
     /// Gets the answer to a read of a key that does not exist.
     /// </summary>
     public static ConsulScriptedAnswer NotFound { get; } = new(HttpStatusCode.NotFound, "");
@@ -88,4 +95,9 @@ internal sealed record ConsulScriptedAnswer(HttpStatusCode Status, string Body)
 
         return new ConsulScriptedAnswer(HttpStatusCode.Conflict, body);
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the handler holds the request until it is canceled, in place of the answer.
+    /// </summary>
+    public bool Held { get; init; }
 }

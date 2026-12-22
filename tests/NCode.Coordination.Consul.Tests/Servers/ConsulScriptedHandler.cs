@@ -19,6 +19,14 @@ internal sealed class ConsulScriptedHandler(params IEnumerable<ConsulScriptedAns
 
     private Lock Gate { get; } = new();
 
+    private TaskCompletionSource HeldSource { get; } =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Gets a task that completes when the handler holds a request that the script leaves unanswered.
+    /// </summary>
+    public Task Holding => HeldSource.Task;
+
     /// <summary>
     /// Gets a copy of each request the handler received, in the order it received them.
     /// </summary>
@@ -57,6 +65,12 @@ internal sealed class ConsulScriptedHandler(params IEnumerable<ConsulScriptedAns
         if (answer is null)
         {
             throw new InvalidOperationException($"The script holds no answer for {target}.");
+        }
+
+        if (answer.Held)
+        {
+            HeldSource.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
 
         var answered = new StringContent(answer.Body, Encoding.UTF8, "application/json");
