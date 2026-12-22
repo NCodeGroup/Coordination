@@ -60,9 +60,9 @@ public sealed class ConsulProviderOptions
     public bool AllowUnencryptedConnections { get; set; }
 
     /// <summary>
-    /// Gets or sets the longest that a request may take, from its start to the end of its answer, but for a read that
-    /// waits for a change, which may take 50 seconds, a sixteenth of that and this time besides. It is at least one
-    /// millisecond and less than one hour, and 10 seconds by default.
+    /// Gets or sets the longest that a request may take, from its start to the end of its answer. A read that waits for
+    /// a change may take longer: up to 50 seconds, plus a sixteenth of that, plus <see cref="RequestTimeout"/>. It is
+    /// at least one millisecond and less than one hour, and 10 seconds by default.
     /// </summary>
     public TimeSpan RequestTimeout { get; set; } = ConsulSettings.DefaultRequestTimeout;
 
