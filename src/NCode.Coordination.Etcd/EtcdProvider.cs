@@ -79,7 +79,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Tokens = new EtcdRandomTokens();
         var jitter = new EtcdRandomJitter();
         Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
-        Polling = new EtcdPolling(time);
         var watchLogger = loggerFactory.CreateLogger<EtcdWatches>();
         Watches = new EtcdWatches(Server, time, watchLogger);
         Grants = new EtcdGrants(Server, Leases, Keys, Conflicts);
@@ -109,12 +108,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     internal EtcdConflicts Conflicts { get; }
 
     /// <summary>
-    /// Gets the reads that the waits repeat.
-    /// </summary>
-    internal EtcdPolling Polling { get; }
-
-    /// <summary>
-    /// Gets the watches that record watches, subscriptions and the membership and election watches read.
+    /// Gets the watches that record watches, subscriptions, the membership and election watches, and the waits for a
+    /// session's end or a release read.
     /// </summary>
     internal EtcdWatches Watches { get; }
 
@@ -249,9 +244,9 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
             [typeof(ICounterService)] = new EtcdCounterService(Server, Leases, Keys, Conflicts),
             [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
-            [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Polling),
-            [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
-            [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Polling),
+            [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Watches),
+            [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Watches),
+            [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Watches),
             [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Watches),
             [typeof(IMembershipService)] = new EtcdMembershipService(
                 Server,

@@ -4,6 +4,7 @@
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Values;
+using NCode.Coordination.Etcd.Watches;
 
 namespace NCode.Coordination.Etcd.Ownership;
 
@@ -14,14 +15,14 @@ namespace NCode.Coordination.Etcd.Ownership;
 /// <param name="grants">The grants' keys.</param>
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <param name="tokens">The source of the grants' owner tokens.</param>
-/// <param name="polling">The reads that a wait repeats until the resource is free.</param>
-/// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the polling is null.</exception>
+/// <param name="watches">The watches that a wait follows until the resource is free.</param>
+/// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the watches are null.</exception>
 // ADR-1013 rules 3 and 4, and ADR-1050 rules 4 and 5.
 internal sealed class EtcdLeaseService(
     EtcdGrants grants,
     EtcdKeys keys,
     IEtcdTokens tokens,
-    EtcdPolling polling
+    EtcdWatches watches
 ) : ILeaseService
 {
     /// <summary>
@@ -40,10 +41,10 @@ internal sealed class EtcdLeaseService(
     private IEtcdTokens Tokens { get; } = tokens ?? throw new ArgumentNullException(nameof(tokens));
 
     /// <summary>
-    /// Gets the reads that a wait repeats until the resource is free.
+    /// Gets the watches that a wait follows until the resource is free.
     /// </summary>
-    private EtcdPolling Polling { get; } =
-        polling ?? throw new ArgumentNullException(nameof(polling));
+    private EtcdWatches Watches { get; } =
+        watches ?? throw new ArgumentNullException(nameof(watches));
 
     /// <inheritdoc />
     /// <remarks>
@@ -137,7 +138,8 @@ internal sealed class EtcdLeaseService(
 
     /// <inheritdoc />
     /// <remarks>
-    /// The wait reads the resource's key at once and then every <see cref="EtcdPolling.Interval"/> until it is absent.
+    /// The wait reads the resource's key, and while the key is present, watches it from the read's revision until etcd
+    /// deletes it, so the wait ends at the deletion.
     /// </remarks>
     public async ValueTask WaitForReleaseAsync(
         CoordinationKey resource,
@@ -149,8 +151,13 @@ internal sealed class EtcdLeaseService(
         EtcdCall.Check(options, cancellationToken);
 
         var name = Keys.ForKey(resource, EtcdKeys.Leases);
-        await Polling
-            .UntilAsync(token => Grants.IsAbsentAsync(name, token), cancellationToken)
+        var range = new EtcdWatchRange(name, null);
+        await Watches
+            .WaitForDeletionAsync(
+                range,
+                token => Watches.ReadPresentRevisionAsync(range, token),
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 

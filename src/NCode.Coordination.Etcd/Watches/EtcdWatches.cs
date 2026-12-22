@@ -3,6 +3,7 @@
 
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Wire;
 
@@ -88,6 +89,69 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
     }
 
     /// <summary>
+    /// Reads whether a range holds a key, with a read of its count alone.
+    /// </summary>
+    /// <param name="range">The keys to read.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The revision of the read when the range holds a key, or null when it holds none.</returns>
+    /// <exception cref="ArgumentNullException">The range is null.</exception>
+    /// <exception cref="CoordinationException">The request failed, or its answer holds no revision.</exception>
+    public async ValueTask<long?> ReadPresentRevisionAsync(
+        EtcdWatchRange range,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(range);
+
+        var read = await ReadAsync(range, true, cancellationToken).ConfigureAwait(false);
+        if (read.Count == 0)
+        {
+            return null;
+        }
+
+        var revision = EtcdRecordRequests.RevisionOf(read.Header, false);
+        return revision.Value;
+    }
+
+    /// <summary>
+    /// Waits until a key of a range is deleted: reads what the wait waits on, and while the read finds it, watches the
+    /// range from the read's revision until a deletion, and reads again when the watch can't go on from its revision.
+    /// </summary>
+    /// <param name="range">The keys to watch.</param>
+    /// <param name="read">
+    /// Reads what the wait waits on: the revision of the read while there is something to wait for, or null once there
+    /// is nothing.
+    /// </param>
+    /// <param name="cancellationToken">The token that ends the wait.</param>
+    /// <returns>
+    /// A task that completes once the read finds nothing to wait for or a key of the range is deleted.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The range or the read is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// A read failed, or etcd refused the watch or ended it twice in a row.
+    /// </exception>
+    /// <exception cref="OperationCanceledException">The token is canceled.</exception>
+    public async ValueTask WaitForDeletionAsync(
+        EtcdWatchRange range,
+        Func<CancellationToken, ValueTask<long?>> read,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(range);
+        ArgumentNullException.ThrowIfNull(read);
+
+        while (await read(cancellationToken).ConfigureAwait(false) is { } revision)
+        {
+            var deleted = await WatchForDeletionAsync(range, revision + 1, cancellationToken)
+                .ConfigureAwait(false);
+            if (deleted)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>
     /// Streams the batches of one watch.
     /// </summary>
     /// <param name="range">The keys to watch.</param>
@@ -113,5 +177,38 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
                 yield break;
             }
         }
+    }
+
+    /// <summary>
+    /// Watches a range of keys from a revision until a key of it is deleted.
+    /// </summary>
+    /// <param name="range">The keys to watch.</param>
+    /// <param name="start">The revision to watch from, inclusive.</param>
+    /// <param name="cancellationToken">The token that ends the watch.</param>
+    /// <returns>True once a key is deleted; false when the watch can't go on from its revision.</returns>
+    private async ValueTask<bool> WatchForDeletionAsync(
+        EtcdWatchRange range,
+        long start,
+        CancellationToken cancellationToken
+    )
+    {
+        var batches = WatchCoreAsync(range, start, cancellationToken);
+        await foreach (var batch in batches.ConfigureAwait(false))
+        {
+            if (batch.IsResync)
+            {
+                return false;
+            }
+
+            foreach (var change in batch.Events)
+            {
+                if (change.IsDelete)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }
