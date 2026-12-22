@@ -62,8 +62,12 @@ internal sealed class EtcdWatchShare(
     /// <summary>
     /// Starts reading the stream, once, after the first watch joined.
     /// </summary>
-    public void Start() =>
+    public void Start()
+    {
+        // The pump runs on the thread pool, not on the call of the watch that starts it, which it outlives, and nothing
+        // awaits it: it hands any failure to the watches and closes its cursor itself.
         _ = Task.Run(() => PumpAsync(Stop.Token).AsTask(), CancellationToken.None);
+    }
 
     /// <summary>
     /// Joins a watch to the stream when the stream hasn't passed the watch's revision, so the stream still owes every
@@ -73,17 +77,15 @@ internal sealed class EtcdWatchShare(
     /// <returns>The watch's place in the stream, or null when the share stopped or the stream passed the revision.</returns>
     public EtcdWatchSubscriber? TryJoin(long start)
     {
-        lock (Gate)
+        using var scope = Gate.EnterScope();
+        if (Stopped || start < Cursor.Next)
         {
-            if (Stopped || start < Cursor.Next)
-            {
-                return null;
-            }
-
-            var subscriber = new EtcdWatchSubscriber();
-            Subscribers.Add(subscriber);
-            return subscriber;
+            return null;
         }
+
+        var subscriber = new EtcdWatchSubscriber();
+        Subscribers.Add(subscriber);
+        return subscriber;
     }
 
     /// <summary>
@@ -98,6 +100,8 @@ internal sealed class EtcdWatchShare(
     {
         ArgumentNullException.ThrowIfNull(subscriber);
 
+        // A lock block, so the callback and the stop below run once the lock is released: the callback takes the
+        // registry's lock, which the registry holds while it takes this one.
         lock (Gate)
         {
             if (!Subscribers.Remove(subscriber) || Subscribers.Count > 0 || Stopped)
@@ -151,6 +155,8 @@ internal sealed class EtcdWatchShare(
     /// <returns>True while the share goes on; false once it has stopped.</returns>
     private bool Deliver(EtcdWatchBatch batch)
     {
+        // A lock block, so the callback below runs once the lock is released: it takes the registry's lock, which the
+        // registry holds while it takes this one.
         lock (Gate)
         {
             if (Stopped)
@@ -190,6 +196,9 @@ internal sealed class EtcdWatchShare(
     private void Fail(Exception exception)
     {
         EtcdWatchSubscriber[] failed;
+
+        // A lock block, so the callback and the failures below run once the lock is released: the callback takes the
+        // registry's lock, which the registry holds while it takes this one.
         lock (Gate)
         {
             if (Stopped)

@@ -224,6 +224,8 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
         var key = KeyOf(range);
         EtcdWatchShare share;
         EtcdWatchSubscriber? subscriber;
+
+        // A lock block, so the stream starts once the lock is released, and the registry's lock covers only its shares.
         lock (Gate)
         {
             if (Shares.TryGetValue(key, out var held))
@@ -248,12 +250,10 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
     /// <param name="share">The share.</param>
     private void Remove(EtcdWatchShare share)
     {
-        lock (Gate)
+        using var scope = Gate.EnterScope();
+        if (Shares.TryGetValue(share.Key, out var held) && ReferenceEquals(held, share))
         {
-            if (Shares.TryGetValue(share.Key, out var held) && ReferenceEquals(held, share))
-            {
-                Shares.Remove(share.Key);
-            }
+            Shares.Remove(share.Key);
         }
     }
 
