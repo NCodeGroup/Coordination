@@ -23,8 +23,7 @@ public sealed class ConsulServerTheoryAttribute : TheoryAttribute
     {
         if (!ConsulServers.Enabled)
         {
-            Skip =
-                $"Set {ConsulServers.EnvironmentVariable}=docker to run the tests against Consul in Docker.";
+            Skip = ConsulServers.SkipMessage;
         }
     }
 }
