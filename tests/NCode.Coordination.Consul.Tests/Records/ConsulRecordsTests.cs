@@ -311,6 +311,26 @@ public sealed class ConsulRecordsTests
     }
 
     [Fact]
+    public void PageOf_EntryWithoutAPath_LeavesItOut()
+    {
+        var live = EntryAt(FirstKey, RecordIndex);
+        var value = ConsulStates.WriteRecord(SecondKey, Data);
+        var unnamed = new ConsulKvEntry
+        {
+            Value = value,
+            Flags = LiveDeadline,
+            ModifyIndex = RecordIndex,
+        };
+        var found = Found([live, unnamed], ReadIndex);
+        var listing = Listing(Limit, null);
+
+        var page = ConsulRecords.PageOf(found, listing);
+
+        var only = Assert.Single(page.Records);
+        Assert.Equal(FirstKey, only.Key);
+    }
+
+    [Fact]
     public void PageOf_RecordsPastTheLimit_ListsThoseOfTheLeastDigests()
     {
         var entries = ThreeEntries();

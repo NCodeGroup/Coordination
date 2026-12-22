@@ -126,7 +126,13 @@ internal static class ConsulRecords
                 continue;
             }
 
-            var digest = ConsulKeys.Digest(entry.Key ?? string.Empty);
+            // An entry without a path can't be ordered, so the page leaves it out.
+            if (entry.Key is not { } path)
+            {
+                continue;
+            }
+
+            var digest = ConsulKeys.Digest(path);
             if (listing.After is { } after && string.CompareOrdinal(digest, after) <= 0)
             {
                 continue;
