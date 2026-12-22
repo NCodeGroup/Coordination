@@ -36,12 +36,6 @@ public sealed class RespProviderFailoverTests
     private const int FailoverAttempts = 3;
 
     /// <summary>
-    /// Gets how long a test waits after the promotion before the old primary takes its writes, which gives the old
-    /// Garnet primary the time to learn of the promotion first, as a loaded runner does.
-    /// </summary>
-    private static TimeSpan PromotionPause { get; } = TimeSpan.FromSeconds(5);
-
-    /// <summary>
     /// Runs failovers, each on servers of its own, until one has the old primary take the writes made after the
     /// promotion, and fails the test when none does within <see cref="FailoverAttempts"/>.
     /// </summary>
@@ -164,7 +158,10 @@ public sealed class RespProviderFailoverTests
     /// </summary>
     /// <param name="start">The function that starts the primary and its replica.</param>
     /// <param name="profile">The profile of the provider that subscribes.</param>
-    /// <param name="pause">How long to wait after the promotion before the old primary takes its writes.</param>
+    /// <param name="awaitDemotion">
+    /// Whether to wait after the promotion until the old primary reports that it serves no slots, so it has learned of
+    /// the promotion before it takes its writes, as it does on a loaded runner.
+    /// </param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <returns>
     /// A task whose result is true when the checks pass, or false when the old primary learned of the promotion before
@@ -173,7 +170,7 @@ public sealed class RespProviderFailoverTests
     private static async ValueTask<bool> TrySubscriptionsAcrossAFailoverAsync(
         Func<CancellationToken, ValueTask<IRespFailoverServer>> start,
         RespProfile profile,
-        TimeSpan pause,
+        bool awaitDemotion,
         CancellationToken cancellationToken
     )
     {
@@ -201,7 +198,11 @@ public sealed class RespProviderFailoverTests
 
         await server.WaitForReplicaAsync(cancellationToken);
         await server.PromoteReplicaAsync(cancellationToken);
-        await Task.Delay(pause, cancellationToken);
+        if (awaitDemotion)
+        {
+            await server.DemotePrimaryAsync(cancellationToken);
+        }
+
         var lostPayload = Encoding.UTF8.GetBytes(LostName);
         await notifications.PublishAsync(topic, lostPayload, null, cancellationToken);
         var lostKey = keyspace.CreateKey(RespTestSupport.WatchedName, LostName);
@@ -279,7 +280,7 @@ public sealed class RespProviderFailoverTests
                 TrySubscriptionsAcrossAFailoverAsync(
                     RespValkeyFailoverServer.StartAsync,
                     RespProfiles.Valkey,
-                    TimeSpan.Zero,
+                    false,
                     cancellationToken
                 ),
             TestContext.Current.CancellationToken
@@ -292,7 +293,7 @@ public sealed class RespProviderFailoverTests
                 TrySubscriptionsAcrossAFailoverAsync(
                     RespGarnetFailoverServer.StartAsync,
                     RespProfiles.Garnet,
-                    TimeSpan.Zero,
+                    false,
                     cancellationToken
                 ),
             TestContext.Current.CancellationToken
@@ -305,7 +306,7 @@ public sealed class RespProviderFailoverTests
                 TrySubscriptionsAcrossAFailoverAsync(
                     RespGarnetFailoverServer.StartAsync,
                     RespProfiles.Garnet,
-                    round == 0 ? PromotionPause : TimeSpan.Zero,
+                    round == 0,
                     cancellationToken
                 ),
             TestContext.Current.CancellationToken
