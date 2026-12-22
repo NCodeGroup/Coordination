@@ -346,6 +346,26 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         return EntriesBody([stored]);
     }
 
+    // One expired member of the scripted set, at index 7, and the set's key at index 9.
+    private static ScriptedHandler CreateCountedMemberHandler()
+    {
+        var entries = MemberEntries(FirstMemberPath);
+        var firstBody = MemberBody(FirstMemberPath, 7);
+        var countBody = CountBody(5, 9);
+        var handler = BucketHandler(entries, target =>
+        {
+            return target switch
+            {
+                FirstMemberRoute => Answer(firstBody),
+                SetRoute => Answer(countBody),
+                TransactionRoute => Answer(AppliedBody),
+                _ => null,
+            };
+        });
+
+        return handler;
+    }
+
     private static List<ConsulKvEntry> MemberEntries(params IEnumerable<string> memberPaths)
     {
         List<ConsulKvEntry> entries = [];
@@ -817,8 +837,8 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
         var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
         var operations = ReadOperations(sent.Body);
-        Assert.Equal(5, operations.Length);
-        var write = operations[4].Kv;
+        Assert.Equal(7, operations.Length);
+        var write = operations[6].Kv;
         Assert.NotNull(write);
         Assert.Equal(ConsulTxnKv.Verbs.Cas, write.Verb);
         Assert.Equal(SetPath, write.Key);
@@ -850,6 +870,39 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var operations = ReadOperations(sent.Body);
         Assert.Equal(2, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, operations[0].Kv?.Verb);
+    }
+
+    [Fact]
+    public async Task SweepAsync_ExpiredMemberOfASetWithACount_ChecksTheMembersIndexFirst()
+    {
+        var handler = CreateCountedMemberHandler();
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
+        var operations = ReadOperations(sent.Body);
+        var check = operations[0].Kv;
+        Assert.NotNull(check);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, check.Verb);
+        Assert.Equal(FirstMemberPath, check.Key);
+        Assert.Equal(7UL, check.Index);
+    }
+
+    [Fact]
+    public async Task SweepAsync_ExpiredMemberOfASetWithACount_DeletesTheMemberAfterTheCheck()
+    {
+        var handler = CreateCountedMemberHandler();
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
+        var operations = ReadOperations(sent.Body);
+        var deleted = operations[1].Kv;
+        Assert.NotNull(deleted);
+        Assert.Equal(ConsulTxnKv.Verbs.Delete, deleted.Verb);
+        Assert.Equal(FirstMemberPath, deleted.Key);
     }
 
     [Fact]

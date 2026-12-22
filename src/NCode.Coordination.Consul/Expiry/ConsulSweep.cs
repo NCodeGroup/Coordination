@@ -31,9 +31,10 @@ internal sealed class ConsulSweep(
 {
     /// <summary>
     /// The operations that the sweep of one entry takes in a transaction, but for a set's count: one on the entry's
-    /// key, a check or a delete, and the delete of the entry itself. An entry that deletes a set's member adds a third,
-    /// the write of the set's count, unless an earlier entry of the transaction lowers the same set's count. A
-    /// transaction takes entries in order while their operations fit in Consul's 64.
+    /// key, a check or a delete, and the delete of the entry itself. An entry that deletes a set's member whose
+    /// count it lowers takes a check of the member as well, and adds the write of the set's count, unless an earlier
+    /// entry of the transaction lowers the same set's count. A transaction takes entries in order while their
+    /// operations fit in Consul's 64.
     /// </summary>
     public const int OperationsPerEntry = 2;
 
@@ -366,13 +367,23 @@ internal sealed class ConsulSweep(
             return ConsulSweepEntry.None;
         }
 
-        var deleteKey = Operation(ConsulTxnKv.Verbs.DeleteCas, keyPath, key.ModifyIndex);
         var setPath = ConsulKeys.SetOfMember(keyspacePath, keyPath);
         var count = setPath is null
             ? null
             : await ReadCountOnceAsync(setPath, cancellationToken).ConfigureAwait(false);
+        if (count is null)
+        {
+            var deleteKey = Operation(ConsulTxnKv.Verbs.DeleteCas, keyPath, key.ModifyIndex);
 
-        return new ConsulSweepEntry([deleteKey, deleteEntry], count);
+            return new ConsulSweepEntry([deleteKey, deleteEntry], null);
+        }
+
+        // A delete-cas of a member that another sweep or a remove already deleted applies, and the set's count would
+        // then be lowered a second time, so the member's own check comes before its delete.
+        var present = Operation(ConsulTxnKv.Verbs.CheckIndex, keyPath, key.ModifyIndex);
+        var deleteMember = Operation(ConsulTxnKv.Verbs.Delete, keyPath, 0);
+
+        return new ConsulSweepEntry([present, deleteMember, deleteEntry], count);
     }
 
     /// <summary>

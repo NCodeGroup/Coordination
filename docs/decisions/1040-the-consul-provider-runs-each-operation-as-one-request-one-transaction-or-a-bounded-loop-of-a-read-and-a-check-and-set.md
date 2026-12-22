@@ -75,8 +75,7 @@ Transactions are declared unsupported.**
    for any write that binds a key to a session, and `check-not-exists` or `check-index` for each key whose state it
    relies on. A `delete-cas` applies to a key that is already gone, so a delete that relies on the key being there
    follows a `check-index` of it. Then come its writes, `set`, `lock`, `unlock`, `delete`, `delete-cas` and
-   `delete-tree`, with the expiry
-   index entries of
+   `delete-tree`, with the expiry index entries of
    [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
    rule 7. It holds at most 64 operations, the documented limit, whatever a server accepts, and its body stays under
    512 KB.
