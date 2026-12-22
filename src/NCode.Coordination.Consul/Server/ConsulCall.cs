@@ -11,6 +11,15 @@ namespace NCode.Coordination.Consul.Server;
 internal static class ConsulCall
 {
     /// <summary>
+    /// Gets the message that refuses a value longer than the largest value.
+    /// </summary>
+    public static string ValueTooLongMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"A value has at most {CoordinationLimits.MaxValueLength:N0} bytes."
+        );
+
+    /// <summary>
     /// Checks the cancellation token and the options of an operation.
     /// </summary>
     /// <param name="options">The options of the operation, or null for the defaults.</param>
@@ -34,6 +43,22 @@ internal static class ConsulCall
         if (extensions.MoveNext())
         {
             throw Refuse(extensions.Current.Key);
+        }
+    }
+
+    /// <summary>
+    /// Checks that a value is no longer than the largest value.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="paramName">The name of the parameter that holds the value.</param>
+    /// <exception cref="ArgumentException">
+    /// The value is longer than <see cref="CoordinationLimits.MaxValueLength"/> bytes.
+    /// </exception>
+    public static void CheckValue(ReadOnlyMemory<byte> value, string paramName)
+    {
+        if (value.Length > CoordinationLimits.MaxValueLength)
+        {
+            throw new ArgumentException(ValueTooLongMessage, paramName);
         }
     }
 
