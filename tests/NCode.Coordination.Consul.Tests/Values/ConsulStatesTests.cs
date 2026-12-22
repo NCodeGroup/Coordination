@@ -210,6 +210,7 @@ public sealed class ConsulStatesTests
     }
 
     #endregion
+
     #region WithCount Tests
 
     [Fact]

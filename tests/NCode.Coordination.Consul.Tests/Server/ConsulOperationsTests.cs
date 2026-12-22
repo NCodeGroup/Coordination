@@ -57,6 +57,7 @@ public sealed class ConsulOperationsTests
     }
 
     #endregion
+
     #region Unchanged Tests
 
     [Fact]
@@ -217,6 +218,7 @@ public sealed class ConsulOperationsTests
     }
 
     #endregion
+
     #region Delete Tests
 
     [Fact]

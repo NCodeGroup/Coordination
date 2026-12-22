@@ -85,7 +85,6 @@ sequences `expiry.caller-clock`, and counters `atomicity.across-partitions`.
   transaction that writes the capacity again while it is unchanged, so the acquires of one semaphore follow one another.
 - **Claims**: one transaction creates the window's key under the name only when it is absent, with the time to live's
   deadline; a key past its deadline is replaced.
-
 - **Occurrences**: one transaction that creates the key only when it is absent; a key past its deadline is replaced.
 - **Counters**: an increment reads the counter, then writes the sum in a transaction that holds only while no other
   writer changed it; its time to live applies when it creates the counter. A batch of up to 16 reads its counters at
