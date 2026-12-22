@@ -58,7 +58,8 @@ internal sealed class EtcdWatchShare(
     /// <summary>
     /// Starts reading the stream, once, after the first watch joined.
     /// </summary>
-    public void Start() => _ = Task.Run(PumpAsync);
+    public void Start() =>
+        _ = Task.Run(() => PumpAsync(Stop.Token).AsTask(), CancellationToken.None);
 
     /// <summary>
     /// Joins a watch to the stream when the stream hasn't passed the watch's revision, so the stream still owes every
@@ -101,27 +102,31 @@ internal sealed class EtcdWatchShare(
         }
 
         Ended(this);
+
+        // The source is never disposed: it holds no timer or handle to free, and the pump may still be reading its
+        // token.
         Stop.Cancel();
     }
 
     /// <summary>
     /// Reads the stream until it stops, and hands each batch to every watch.
     /// </summary>
+    /// <param name="stop">The token that stops the stream once the last watch leaves.</param>
     /// <returns>A task that completes once the stream has stopped and its cursor is closed.</returns>
-    private async Task PumpAsync()
+    private async ValueTask PumpAsync(CancellationToken stop)
     {
         try
         {
             while (true)
             {
-                var batch = await Cursor.NextAsync(Stop.Token).ConfigureAwait(false);
+                var batch = await Cursor.NextAsync(stop).ConfigureAwait(false);
                 if (!Deliver(batch))
                 {
                     return;
                 }
             }
         }
-        catch (OperationCanceledException) when (Stop.IsCancellationRequested)
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
             // The last watch left.
         }
