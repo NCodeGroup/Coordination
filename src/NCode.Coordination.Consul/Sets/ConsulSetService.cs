@@ -313,11 +313,12 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         // The member past its deadline makes room: it leaves and the new member joins, so the count stays, and the
         // sweep deletes the leaving member's expiry entry.
         var deadline = ConsulDeadline.From(now, member.TimeToLive);
-        var leaving = ConsulOperations.DeleteCas(expiredPath, expired.ModifyIndex);
+        var present = ConsulOperations.CheckIndex(expiredPath, expired.ModifyIndex);
         var absent = ConsulOperations.CheckNotExists(member.Path);
         var unchanged = ConsulOperations.Unchanged(add.CountPath, countStored);
+        var leaving = ConsulOperations.Delete(expiredPath);
         var written = ConsulOperations.Set(member.Path, member.Value, deadline);
-        List<ConsulTxnKv> operations = [leaving, absent, unchanged, written];
+        List<ConsulTxnKv> operations = [present, absent, unchanged, leaving, written];
         var expiring = member.At(deadline);
 
         var failed = await TransactAsync(operations, expiring, cancellationToken)
@@ -346,7 +347,9 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
     )
     {
         var live = !ConsulDeadline.IsPast(stored.Flags, now);
-        var guard = ConsulOperations.Guard(member.Path, stored, live);
+        // The check holds for a member past its deadline too, which the write replaces in place: a delete-cas would
+        // apply for a member that the sweep already deleted, whose count it already lowered.
+        var guard = ConsulOperations.CheckIndex(member.Path, stored.ModifyIndex);
         var deadline = ConsulDeadline.From(now, member.TimeToLive);
         var written = ConsulOperations.Set(member.Path, member.Value, deadline);
         List<ConsulTxnKv> operations = [guard, written];
@@ -396,10 +399,13 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         var lowered = count > 0 ? count - 1 : 0;
         var countValue = ConsulStates.WriteCount(key, lowered);
 
-        var leaving = ConsulOperations.DeleteCas(memberPath, stored.ModifyIndex);
+        // A delete-cas of a key that is already gone applies, so the member's own check comes before its delete: a
+        // second remove of the member that finds it gone would otherwise lower the count again and report it present.
+        var present = ConsulOperations.CheckIndex(memberPath, stored.ModifyIndex);
         var unchanged = ConsulOperations.Unchanged(countPath, countStored);
+        var leaving = ConsulOperations.Delete(memberPath);
         var written = ConsulOperations.Set(countPath, countValue, 0);
-        ConsulTxnKv[] operations = [leaving, unchanged, written];
+        ConsulTxnKv[] operations = [present, unchanged, leaving, written];
 
         var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
 

@@ -19,6 +19,8 @@ public sealed class ConsulSetServiceTests : IDisposable
 
     private const string MembersPath = "ncode-coordination/prod/ttcell/_s/tset/_/";
 
+    private const ulong MemberIndex = 7;
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static CoordinationKey Key { get; } = Keyspace.CreateKey("set");
@@ -49,7 +51,7 @@ public sealed class ConsulSetServiceTests : IDisposable
             Key = path,
             Value = value,
             Flags = flags,
-            ModifyIndex = 7,
+            ModifyIndex = MemberIndex,
         };
     }
 
@@ -58,6 +60,54 @@ public sealed class ConsulSetServiceTests : IDisposable
         var entry = MemberEntry(MemberPath, Member, deadline);
 
         return ConsulScriptedAnswer.Stored(entry);
+    }
+
+    private static ConsulScriptedAnswer StoredCount(long count)
+    {
+        var value = ConsulStates.WriteCount(Key, count);
+        var entry = new ConsulKvEntry
+        {
+            Key = CountPath,
+            Value = value,
+            ModifyIndex = 9,
+        };
+
+        return ConsulScriptedAnswer.Stored(entry);
+    }
+
+    private static ConsulScriptedAnswer FoundMembers(ConsulKvEntry[] entries)
+    {
+        var body = JsonSerializer.Serialize(entries, ConsulJsonContext.Default.ConsulKvEntryArray);
+
+        return ConsulScriptedAnswer.Ok(body);
+    }
+
+    // The count read, a transaction that finds the member present, the read of the member and the applied retry.
+    private static ConsulScriptedHandler CreateExpiredMemberHandler()
+    {
+        var past = Start.AddSeconds(-1);
+        var existed = ConsulScriptedAnswer.RolledBack(0);
+        var stored = StoredMember(past);
+
+        return new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            existed,
+            stored,
+            ConsulScriptedAnswer.Applied
+        );
+    }
+
+    // The count read at the largest count, the read of the members and the applied transaction.
+    private static ConsulScriptedHandler CreateFullSetHandler()
+    {
+        var past = Start.AddSeconds(-1);
+        var expiredMember = KeySegment.FromString("m2");
+        var expiredEntry = MemberEntry(ExpiredMemberPath, expiredMember, past);
+        ConsulKvEntry[] entries = [expiredEntry];
+        var full = StoredCount(CoordinationLimits.MaxSetMembers);
+        var members = FoundMembers(entries);
+
+        return new ConsulScriptedHandler(full, members, ConsulScriptedAnswer.Applied);
     }
 
     private static ConsulTxnOperation[] OperationsOf(ConsulScriptedRequest request)
@@ -199,6 +249,82 @@ public sealed class ConsulSetServiceTests : IDisposable
         Assert.Equal(5, handler.Requests.Count);
     }
 
+    [Fact]
+    public async Task AddAsync_MemberPastItsDeadline_ReturnsTrue()
+    {
+        var handler = CreateExpiredMemberHandler();
+        var service = CreateService(handler);
+
+        var added = await service.AddAsync(
+            Key,
+            Member,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(added);
+    }
+
+    [Fact]
+    public async Task AddAsync_MemberPastItsDeadline_ChecksItsIndexBeforeTheWrite()
+    {
+        var handler = CreateExpiredMemberHandler();
+        var service = CreateService(handler);
+
+        await service.AddAsync(
+            Key,
+            Member,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[3]);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Kv?.Verb);
+        Assert.Equal(MemberPath, operations[0].Kv?.Key);
+        Assert.Equal<ulong?>(MemberIndex, operations[0].Kv?.Index);
+    }
+
+    [Fact]
+    public async Task AddAsync_FullSetWithAMemberPastItsDeadline_ChecksItsIndexBeforeTheDelete()
+    {
+        var handler = CreateFullSetHandler();
+        var service = CreateService(handler);
+
+        await service.AddAsync(
+            Key,
+            Member,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[2]);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Kv?.Verb);
+        Assert.Equal(ExpiredMemberPath, operations[0].Kv?.Key);
+        Assert.Equal<ulong?>(MemberIndex, operations[0].Kv?.Index);
+    }
+
+    [Fact]
+    public async Task AddAsync_FullSetWithAMemberPastItsDeadline_DeletesItAfterTheChecks()
+    {
+        var handler = CreateFullSetHandler();
+        var service = CreateService(handler);
+
+        await service.AddAsync(
+            Key,
+            Member,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[2]);
+        Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[3].Kv?.Verb);
+        Assert.Equal(ExpiredMemberPath, operations[3].Kv?.Key);
+    }
+
     #endregion
 
     #region RemoveAsync Tests
@@ -267,10 +393,49 @@ public sealed class ConsulSetServiceTests : IDisposable
 
         var requests = handler.Requests;
         var operations = OperationsOf(requests[2]);
-        var written = operations[2].Kv;
+        var written = operations[3].Kv;
         Assert.NotNull(written);
         var state = ConsulStates.Read(written.Value);
         Assert.Equal(0, state.Count);
+    }
+
+    [Fact]
+    public async Task RemoveAsync_LiveMember_ChecksItsIndexBeforeTheDelete()
+    {
+        var live = Start.AddHours(1);
+        var stored = StoredMember(live);
+        var handler = new ConsulScriptedHandler(
+            stored,
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+
+        await service.RemoveAsync(Key, Member, null, TestContext.Current.CancellationToken);
+
+        var operations = OperationsOf(handler.Requests[2]);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Kv?.Verb);
+        Assert.Equal(MemberPath, operations[0].Kv?.Key);
+        Assert.Equal<ulong?>(MemberIndex, operations[0].Kv?.Index);
+    }
+
+    [Fact]
+    public async Task RemoveAsync_LiveMember_DeletesItAfterTheChecks()
+    {
+        var live = Start.AddHours(1);
+        var stored = StoredMember(live);
+        var handler = new ConsulScriptedHandler(
+            stored,
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+
+        await service.RemoveAsync(Key, Member, null, TestContext.Current.CancellationToken);
+
+        var operations = OperationsOf(handler.Requests[2]);
+        Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[2].Kv?.Verb);
+        Assert.Equal(MemberPath, operations[2].Kv?.Key);
     }
 
     #endregion

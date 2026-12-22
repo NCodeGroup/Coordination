@@ -44,7 +44,8 @@ internal static class ConsulOperations
         stored is null ? CheckNotExists(path) : CheckIndex(path, stored.ModifyIndex);
 
     /// <summary>
-    /// Creates the deletion of a key that holds only while the key is as a read found it, which checks it too.
+    /// Creates the deletion of a key that holds only while the key, when it exists, is as a read found it. A key that
+    /// is already gone passes, so a delete that needs the key present follows a <c>check-index</c> of it.
     /// </summary>
     /// <param name="path">The key's path.</param>
     /// <param name="index">The modify index that the read found.</param>
@@ -65,7 +66,7 @@ internal static class ConsulOperations
     /// <param name="live">Whether the key was before its deadline when the read found it.</param>
     /// <returns>
     /// A <c>check-index</c> for a key before its deadline, and a <c>delete-cas</c> for one past it, which the write
-    /// then replaces.
+    /// then replaces, or creates when the key is already gone, since a <c>delete-cas</c> passes for such a key.
     /// </returns>
     public static ConsulTxnKv Guard(string path, ConsulKvEntry stored, bool live) =>
         live ? CheckIndex(path, stored.ModifyIndex) : DeleteCas(path, stored.ModifyIndex);

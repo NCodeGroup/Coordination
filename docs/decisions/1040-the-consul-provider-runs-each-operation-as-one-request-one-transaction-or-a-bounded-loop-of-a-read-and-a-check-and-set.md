@@ -57,6 +57,8 @@ What Consul offers (read 2026-11-29; sources under References):
   - A `delete-cas` and a `set` of one key in one transaction gave the key a `CreateIndex` equal to the transaction's
     index.
   - A read-only transaction took `?consistent`.
+- **Observed** in a test run on 2026-12-22 against `hashicorp/consul:2.1.1`: a transaction's `delete-cas` of a key that
+  was absent, or deleted since its index was read, applied, and its `check-index` of an absent key answered 409.
 
 ## Decision
 
@@ -71,7 +73,9 @@ Transactions are declared unsupported.**
 2. **One transaction otherwise.** A transaction places its checks first: `check-session` on the session's marker key
    ([ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
    for any write that binds a key to a session, and `check-not-exists` or `check-index` for each key whose state it
-   relies on. Then come its writes, `set`, `lock`, `unlock`, `delete`, `delete-cas` and `delete-tree`, with the expiry
+   relies on. A `delete-cas` applies to a key that is already gone, so a delete that relies on the key being there
+   follows a `check-index` of it. Then come its writes, `set`, `lock`, `unlock`, `delete`, `delete-cas` and
+   `delete-tree`, with the expiry
    index entries of
    [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
    rule 7. It holds at most 64 operations, the documented limit, whatever a server accepts, and its body stays under
@@ -110,8 +114,8 @@ Transactions are declared unsupported.**
    one member, and the sweep lowers the count in the transaction that removes an expired member. The count includes
    members past their deadline until the sweep removes them, so an add that finds it at 10,000 reads the members in one
    recursive read of `<set path>_/`, and when one is past its deadline on the caller's clock, deletes that member
-   with `delete-cas` in the transaction that adds its own, leaving the count as it is and the deleted member's expiry
-   entry to the sweep (ADR-1041 rule 7); only 10,000 live members fail the add as `limit-exceeded`.
+   after a `check-index` of it in the transaction that adds its own, leaving the count as it is and the deleted
+   member's expiry entry to the sweep (ADR-1041 rule 7); only 10,000 live members fail the add as `limit-exceeded`.
 
 ## Options considered
 
