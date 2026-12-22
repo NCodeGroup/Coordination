@@ -199,14 +199,11 @@ internal static class EtcdConformance
             connections.Release();
         }
 
-        try
-        {
-            _ = await cluster.WaitForLeaderAsync(leader, cancellationToken);
-        }
-        finally
-        {
-            await cluster.UnpauseAsync(leader, cancellationToken);
-        }
+        _ = await EtcdFaultSupport.RunThenRepairAsync(
+            token => cluster.WaitForLeaderAsync(leader, token),
+            token => cluster.UnpauseAsync(leader, token),
+            cancellationToken
+        );
 
         _ = await cluster.WaitForLeaderAsync(EtcdCluster.NoMember, cancellationToken);
     }
@@ -236,14 +233,11 @@ internal static class EtcdConformance
             connections.Release();
         }
 
-        try
-        {
-            _ = await cluster.WaitForLeaderAsync(leader, cancellationToken);
-        }
-        finally
-        {
-            await cluster.StartAgainAsync(leader, cancellationToken);
-        }
+        _ = await EtcdFaultSupport.RunThenRepairAsync(
+            token => cluster.WaitForLeaderAsync(leader, token),
+            token => cluster.StartAgainAsync(leader, token),
+            cancellationToken
+        );
 
         _ = await cluster.WaitForLeaderAsync(EtcdCluster.NoMember, cancellationToken);
     }

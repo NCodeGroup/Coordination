@@ -66,8 +66,5 @@ public abstract class EtcdFaultCluster(string release, bool restartsLeader) : IA
         {
             await started.DisposeAsync();
         }
-
-        // CA1816: a derived fixture may declare a finalizer, which disposal suppresses here.
-        GC.SuppressFinalize(this);
     }
 }
