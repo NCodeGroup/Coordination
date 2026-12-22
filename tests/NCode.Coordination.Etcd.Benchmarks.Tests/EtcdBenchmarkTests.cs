@@ -69,9 +69,29 @@ public sealed class EtcdBenchmarkTests
                 var cells = row.Split('|', StringSplitOptions.TrimEntries);
 
                 // The writers of one counter contend for one key, so some increments fail once their attempts run
-                // out (ADR-1048); every other workload runs with no error.
+                // out (ADR-1048): its row counts them and the increments that went through, and every other workload
+                // runs with no error.
                 if (cells[2] == "counter")
                 {
+                    var counted = long.TryParse(
+                        cells[8],
+                        NumberStyles.AllowThousands,
+                        CultureInfo.InvariantCulture,
+                        out _
+                    );
+                    Assert.True(
+                        counted,
+                        $"The counter's errors on {cells[1]} are no count: {cells[8]}"
+                    );
+                    var throughput = double.Parse(
+                        cells[3],
+                        NumberStyles.AllowThousands,
+                        CultureInfo.InvariantCulture
+                    );
+                    Assert.True(
+                        throughput > 0,
+                        $"The counter on {cells[1]} completed no increment."
+                    );
                     continue;
                 }
 
