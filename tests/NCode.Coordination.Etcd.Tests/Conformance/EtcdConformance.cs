@@ -14,12 +14,6 @@ namespace NCode.Coordination.Etcd.Tests.Conformance;
 internal static class EtcdConformance
 {
     /// <summary>
-    /// Gets how long a request of a fault target waits for its answer: longer than an election, and shorter than the 7
-    /// seconds that a member takes to give up on a paused leader, so the request moves to the next member sooner.
-    /// </summary>
-    private static TimeSpan FaultRequestTimeout { get; } = TimeSpan.FromSeconds(3);
-
-    /// <summary>
     /// Creates the target of one conformance test on the authenticated single member of a release.
     /// </summary>
     /// <param name="servers">The servers that the test run started.</param>
@@ -126,7 +120,7 @@ internal static class EtcdConformance
         var transport = EtcdTransport.Create(handler);
         var requestTimeout = fault is null
             ? EtcdSettings.DefaultRequestTimeout
-            : FaultRequestTimeout;
+            : EtcdFaultSupport.FaultRequestTimeout;
         var settings = new EtcdSettings(endpoints, EtcdTestScope.KeyPrefix)
         {
             RequestTimeout = requestTimeout,

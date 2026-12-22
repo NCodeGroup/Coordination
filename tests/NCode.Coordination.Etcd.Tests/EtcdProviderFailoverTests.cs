@@ -32,12 +32,6 @@ public sealed class EtcdProviderFailoverTests
     /// </summary>
     private static TimeToLive Lifetime { get; } = new(LifetimeDuration);
 
-    /// <summary>
-    /// Gets how long a request waits for its answer while the leader is paused: longer than an election, and shorter
-    /// than the 7 seconds that a member takes to give up on a paused leader.
-    /// </summary>
-    private static TimeSpan FailoverRequestTimeout { get; } = TimeSpan.FromSeconds(3);
-
     #region KeepAliveAsync Tests
 
     [EtcdServerTheory]
@@ -59,7 +53,7 @@ public sealed class EtcdProviderFailoverTests
         await using var provider = await EtcdFaultSupport.CreateProviderAsync(
             endpoints,
             EtcdProfiles.Cluster,
-            FailoverRequestTimeout,
+            EtcdFaultSupport.FaultRequestTimeout,
             cancellationToken
         );
         var sessions = EtcdFaultSupport.GetService<ISessionService>(provider);

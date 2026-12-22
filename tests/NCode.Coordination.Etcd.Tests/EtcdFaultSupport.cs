@@ -23,6 +23,15 @@ internal static class EtcdFaultSupport
     /// </summary>
     private static TimeSpan RetryPause { get; } = TimeSpan.FromMilliseconds(200);
 
+    // ADR-1055 F6 gives how long an election takes and how long a member whose leader is paused waits before it fails
+    // a write.
+    /// <summary>
+    /// Gets how long a request of a fault test waits for its answer, 3 seconds: longer than an election, and shorter
+    /// than a member whose leader is paused waits before it fails a write, so the request moves to the next member
+    /// sooner.
+    /// </summary>
+    public static TimeSpan FaultRequestTimeout { get; } = TimeSpan.FromSeconds(3);
+
     /// <summary>
     /// Creates a keyspace with a unique id, so that no other test sees its keys.
     /// </summary>
