@@ -201,6 +201,88 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             ?? throw new InvalidOperationException("The request holds no operations.");
     }
 
+    private async ValueTask<List<SeenRequest>> SweepAbsentKeysAsync(
+        int count,
+        CancellationToken cancellationToken
+    )
+    {
+        const string keyspacePath = "p/prod/";
+        var entries = new List<ConsulKvEntry>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var keyPath = string.Create(CultureInfo.InvariantCulture, $"p/prod/_r/t{index}/");
+            var entryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, keyPath);
+            var entry = Entry(entryPath, keyPath, 5);
+            entries.Add(entry);
+        }
+
+        var registryBody = RegistryBody(keyspacePath);
+        var namesBody = NamesBody("p/prod/_x/10/");
+        var bucketBody = EntriesBody(entries);
+        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
+        var handler = new ScriptedHandler(request =>
+        {
+            var target = request.RequestUri?.PathAndQuery ?? string.Empty;
+            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            {
+                return Answer(registryBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            {
+                return Answer(namesBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
+            {
+                return Answer(bucketBody);
+            }
+
+            if (target.StartsWith("/v1/kv/p/prod/_r/", StringComparison.Ordinal))
+            {
+                return Answer([], HttpStatusCode.NotFound);
+            }
+
+            if (target == "/v1/txn")
+            {
+                return Answer(appliedBody);
+            }
+
+            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+        });
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(cancellationToken);
+
+        return handler.Requests.Where(seen => seen.PathAndQuery == "/v1/txn").ToList();
+    }
+
+    private static ScriptedHandler CancellingHandler(
+        CancellationTokenSource source,
+        Exception failure
+    )
+    {
+        var registryBody = RegistryBody("p/prod/");
+
+        return new ScriptedHandler(request =>
+        {
+            var target = request.RequestUri?.PathAndQuery;
+            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            {
+                return Answer(registryBody);
+            }
+
+            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            {
+                // The sweep is cancelled while the keyspace's pass runs, and the pass then fails.
+                source.Cancel();
+                throw failure;
+            }
+
+            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+        });
+    }
+
     #region SweepAsync Tests
 
     [ConsulServerTheory]
@@ -615,6 +697,28 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     }
 
     [Fact]
+    public async Task SweepAsync_32EntriesOfABucket_SendsOneTransaction()
+    {
+        var sent = await SweepAbsentKeysAsync(32, TestContext.Current.CancellationToken);
+
+        var transaction = Assert.Single(sent);
+        var operations = ReadOperations(transaction.Body);
+        Assert.Equal(64, operations.Length);
+    }
+
+    [Fact]
+    public async Task SweepAsync_33EntriesOfABucket_SendsTheLastEntryInASecondTransaction()
+    {
+        var sent = await SweepAbsentKeysAsync(33, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, sent.Count);
+        var first = ReadOperations(sent[0].Body);
+        var second = ReadOperations(sent[1].Body);
+        Assert.Equal(64, first.Length);
+        Assert.Equal(2, second.Length);
+    }
+
+    [Fact]
     public async Task SweepAsync_TwoEntriesOfABucket_ReadsTheirKeysAtOnce()
     {
         const string keyspacePath = "p/prod/";
@@ -826,6 +930,49 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         );
     }
 
+    [Fact]
+    public async Task SweepAsync_CancelledDuringAPass_ThrowsAndLogsNothing()
+    {
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        var failure = new OperationCanceledException(source.Token);
+        var handler = CancellingHandler(source, failure);
+        var logger = new FakeLogger<ConsulSweep>();
+        var sweep = CreateScriptedSweep(handler, logger);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            sweep.SweepAsync(source.Token).AsTask()
+        );
+
+        var records = logger.Collector.GetSnapshot();
+        Assert.Empty(records);
+    }
+
+    [Fact]
+    public async Task SweepAsync_PassFailsAfterTheCancellation_ThrowsTheFailureAndLogsNothing()
+    {
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        var failure = new CoordinationException(
+            CoordinationErrorCodes.Unavailable,
+            outcomeUnknown: false,
+            "down"
+        );
+        var handler = CancellingHandler(source, failure);
+        var logger = new FakeLogger<ConsulSweep>();
+        var sweep = CreateScriptedSweep(handler, logger);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            sweep.SweepAsync(source.Token).AsTask()
+        );
+
+        Assert.Same(failure, exception);
+        var records = logger.Collector.GetSnapshot();
+        Assert.Empty(records);
+    }
+
     #endregion
 
     private sealed record SeenRequest(HttpMethod Method, string PathAndQuery, byte[] Body);
@@ -853,6 +1000,8 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             }
 
             var seen = new SeenRequest(request.Method, uri.PathAndQuery, body);
+            // A block, not a using declaration: the lock's scope can't be held across an await, and the hold and
+            // the answer run outside the lock, so a held read keeps no other request from being recorded.
             using (Gate.EnterScope())
             {
                 Requests.Add(seen);

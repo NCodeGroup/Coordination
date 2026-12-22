@@ -79,6 +79,8 @@ internal sealed class ConsulSweep(
             .ReadAsync(Keys.ExpiryRegistry, read, cancellationToken)
             .ConfigureAwait(false);
 
+        // The keyspaces are swept one after another, and the buckets of each too, so the load that a sweep
+        // puts on Consul stays bounded however many keyspaces and buckets are due.
         foreach (var entry in registry.Entries)
         {
             var keyspacePath = KeyspaceOf(entry);
@@ -176,6 +178,7 @@ internal sealed class ConsulSweep(
         var names = await Server.KeysAsync(start, cancellationToken).ConfigureAwait(false);
         var nowSeconds = now / MillisecondsPerSecond;
 
+        // The buckets are swept one after another, as the keyspaces are, to bound the load on Consul.
         foreach (var name in names)
         {
             if (!TryParseBucket(start, name, out var bucket) || bucket > nowSeconds)
@@ -246,7 +249,9 @@ internal sealed class ConsulSweep(
                     .AsTask();
             }
 
-            // Every read of the group ends before its first failure, in the entries' order, is thrown.
+            // Every read of the group ends before its first failure, in the entries' order, is thrown. That failure
+            // fails the pass of the whole keyspace, not only its entry's: a failed read is the server's failure, not
+            // the entry's, and the next sweep runs the pass again.
             var planned = await Task.WhenAll(plans).ConfigureAwait(false);
             foreach (var operations in planned)
             {
