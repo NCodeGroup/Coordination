@@ -357,7 +357,9 @@ public abstract class ProviderContractTests : IAsyncLifetime
     /// Waits in real time when the target's server times its sessions, and otherwise advances the provider's clock.
     /// </summary>
     /// <param name="advance">How far to move the clock when the target's clock advance ends a session.</param>
-    /// <param name="wait">How long to wait in real time, or null when the target's clock advance ends a session.</param>
+    /// <param name="wait">
+    /// How long to wait in real time, or null when the target's clock advance ends a session.
+    /// </param>
     /// <param name="cancellationToken">A token that cancels the wait or the move.</param>
     /// <returns>A task that completes when the time has passed.</returns>
     private async ValueTask PassSessionTimeAsync(

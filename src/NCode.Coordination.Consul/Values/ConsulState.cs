@@ -51,8 +51,8 @@ internal sealed class ConsulState
     public byte[]? Record { get; init; }
 
     /// <summary>
-    /// Gets the owner token of a grant that the key holds, such as a lease's or a semaphore slot's, and null for any other
-    /// key.
+    /// Gets the owner token of a grant that the key holds, such as a lease's or a semaphore slot's, and null for any
+    /// other key.
     /// </summary>
     [JsonPropertyName("owner")]
     public string? Owner { get; init; }

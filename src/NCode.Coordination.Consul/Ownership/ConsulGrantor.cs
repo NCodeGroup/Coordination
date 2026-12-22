@@ -246,7 +246,9 @@ internal sealed class ConsulGrantor(ConsulStore store)
     /// <param name="operations">The operations of the transaction, which the write follows.</param>
     /// <param name="write">The grant.</param>
     /// <param name="attempt">The attempt.</param>
-    /// <returns>The path of the keyspace, for a grant with a deadline, or null for a grant bound to a session.</returns>
+    /// <returns>
+    /// The path of the keyspace, for a grant with a deadline, or null for a grant bound to a session.
+    /// </returns>
     private string? AddWrite(
         List<ConsulTxnKv> operations,
         ConsulGrantWrite write,
