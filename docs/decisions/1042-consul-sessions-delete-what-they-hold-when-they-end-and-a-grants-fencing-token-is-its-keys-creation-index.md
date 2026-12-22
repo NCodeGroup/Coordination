@@ -111,10 +111,12 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    its deadline passes on the waiter's clock.
 6. **Semaphores.** `_m/<resource>/_capacity/` holds the capacity, and each slot is `_m/<resource>/_<index>/`. An acquire
    reads both in one consistent recursive read of `_m/<resource>/_`, which no key below the resource's starts with
-   (ADR-1041 rule 1). A stored capacity that differs while a slot is live is a capacity conflict, a slot the session
-   holds is returned, all slots live is full, and otherwise the lowest free slot is created in a transaction that
-   checks the capacity key's index and writes the key again, so an acquire that changes the capacity fails when another
-   created a slot since its read, and the other way round. Each slot's `CreateIndex` is its fencing token.
+   (ADR-1041 rule 1). Each attempt, and each read of a wait for a release, reads and parses up to 1,025 keys at the
+   largest capacity, 1,024, in one answer that `MaxResponseBytes` must hold. A stored capacity that differs while a
+   slot is live is a capacity conflict, a slot the session holds is returned, all slots live is full, and otherwise the
+   lowest free slot is created in a transaction that checks the capacity key's index and writes the key again, so an
+   acquire that changes the capacity fails when another created a slot since its read, and the other way round. Each
+   slot's `CreateIndex` is its fencing token.
 7. **Elections.** The key `_e/<role>/` holds the leader's value, up to 65,536 bytes, and the term is its `CreateIndex`.
    Resigning deletes the key with `delete-cas` after the owner check.
 8. **Membership.** A member is `_g/<group>/_/<node id>/`, its node id written as a text segment (ADR-1041 rule 2),

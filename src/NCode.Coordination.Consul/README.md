@@ -83,6 +83,8 @@ sequences `expiry.caller-clock`, and counters `atomicity.across-partitions`.
 - **Semaphores**: a key under the resource holds the capacity, and each slot is a key of its own, granted as a lease's
   key is. An acquire reads the capacity and every slot in one consistent read, then creates the lowest free slot in a
   transaction that writes the capacity again while it is unchanged, so the acquires of one semaphore follow one another.
+  Each attempt, and each read of a wait for a release, reads up to 1,025 keys at the largest capacity, 1,024, which
+  `MaxResponseBytes` must hold.
 - **Claims**: one transaction creates the window's key under the name only when it is absent, with the time to live's
   deadline; a key past its deadline is replaced.
 - **Occurrences**: one transaction that creates the key only when it is absent; a key past its deadline is replaced.
