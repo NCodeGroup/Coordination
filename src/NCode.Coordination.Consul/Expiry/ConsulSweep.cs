@@ -29,9 +29,15 @@ internal sealed class ConsulSweep(
 )
 {
     /// <summary>
-    /// The most entries that one transaction deletes: each takes at most 2 operations, and a transaction holds 64.
+    /// The most operations that the sweep of one entry takes in a transaction: one on the entry's key, a check or a
+    /// delete, and the delete of the entry itself.
     /// </summary>
-    public const int EntriesPerTransaction = 32;
+    public const int OperationsPerEntry = 2;
+
+    /// <summary>
+    /// The most entries whose operations fit in one transaction, at <see cref="OperationsPerEntry"/> operations each.
+    /// </summary>
+    public const int EntriesPerTransaction = ConsulServer.MaxOperations / OperationsPerEntry;
 
     /// <summary>
     /// The most keys that the sweep of a bucket reads at once; <see cref="EntriesPerTransaction"/> is a multiple of it.
@@ -369,7 +375,7 @@ internal sealed class ConsulSweep(
         CancellationToken cancellationToken
     )
     {
-        var operations = new List<ConsulTxnKv>(batch.Count * 2);
+        var operations = new List<ConsulTxnKv>(batch.Count * OperationsPerEntry);
         foreach (var entry in batch)
         {
             operations.AddRange(entry);

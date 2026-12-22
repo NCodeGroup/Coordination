@@ -94,7 +94,8 @@ internal sealed class ConsulSweeper(
         };
         var ticks = Channel.CreateBounded<bool>(options);
         var writer = ticks.Writer;
-        // The clock's timer ticks the loop: a PeriodicTimer's first tick comes a whole interval after its start.
+        // The clock's timer ticks the loop, first after the first delay and then once every interval; a PeriodicTimer
+        // can't, since its first tick comes a whole interval after its start.
         Timer = Time.CreateTimer(
             _ => writer.TryWrite(true),
             null,
