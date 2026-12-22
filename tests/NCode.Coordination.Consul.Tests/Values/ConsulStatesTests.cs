@@ -160,6 +160,9 @@ public sealed class ConsulStatesTests
     [InlineData("")]
     [InlineData("not json")]
     [InlineData("""{"v":2,"count":1}""")]
+    [InlineData("""{"v":1,"key":[]}""")]
+    [InlineData("""{"v":1,"count":0}""")]
+    [InlineData("""{"v":1,"key":null,"count":0}""")]
     [InlineData("null")]
     public void Read_ValueTheProviderDidNotWrite_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(
         string? text
@@ -188,10 +191,10 @@ public sealed class ConsulStatesTests
     }
 
     [Theory]
-    [InlineData("""{"v":1}""")]
-    [InlineData("""{"v":1,"member":{}}""")]
-    [InlineData("""{"v":1,"member":{"t":"a","n":1}}""")]
-    [InlineData("""{"v":1,"member":{"t":""}}""")]
+    [InlineData("""{"v":1,"key":[{"t":"set"}],"count":0}""")]
+    [InlineData("""{"v":1,"key":[{"t":"set"}],"count":0,"member":{}}""")]
+    [InlineData("""{"v":1,"key":[{"t":"set"}],"count":0,"member":{"t":"a","n":1}}""")]
+    [InlineData("""{"v":1,"key":[{"t":"set"}],"count":0,"member":{"t":""}}""")]
     public void ReadMember_ValueWithoutOneValidMember_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(
         string text
     )

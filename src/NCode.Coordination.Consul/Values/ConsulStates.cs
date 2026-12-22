@@ -31,7 +31,12 @@ internal static class ConsulStates
     public static byte[] WriteKey(CoordinationKey key)
     {
         var segments = SegmentsOf(key);
-        var state = new ConsulState { Version = CurrentVersion, Key = segments };
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = segments,
+            Count = 0,
+        };
 
         return Serialize(state);
     }
@@ -73,6 +78,7 @@ internal static class ConsulStates
         {
             Version = CurrentVersion,
             Key = segments,
+            Count = 0,
             Member = value,
         };
 

@@ -19,20 +19,17 @@ internal sealed class ConsulState
     public int Version { get; init; }
 
     /// <summary>
-    /// Gets the typed segments of the key the value belongs to, empty when the value holds none.
+    /// Gets the typed segments of the key the value belongs to, which every value holds.
     /// </summary>
     [JsonPropertyName("key")]
-    public ConsulSegmentValue[] Key
-    {
-        get;
-        init => field = value ?? [];
-    } = [];
+    public required ConsulSegmentValue[] Key { get; init; }
 
     /// <summary>
-    /// Gets the count that the key holds: a counter's count, a sequence's last number or a set's number of members.
+    /// Gets the count that the key holds, which every value holds: a counter's count, a sequence's last number or a
+    /// set's number of members, and 0 for any other key.
     /// </summary>
     [JsonPropertyName("count")]
-    public long Count { get; init; }
+    public required long Count { get; init; }
 
     /// <summary>
     /// Gets the member of a set that the key holds, and null for any other key.
