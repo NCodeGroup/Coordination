@@ -145,6 +145,49 @@ internal sealed class ConsulStore
     }
 
     /// <summary>
+    /// Reads one key consistently.
+    /// </summary>
+    /// <param name="path">The key's path.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The key, or null when it is absent.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<ConsulKvEntry?> ReadKeyAsync(
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var read = new ConsulRead { Consistent = true };
+        var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+
+        return found.Entries.IsEmpty ? null : found.Entries[0];
+    }
+
+    /// <summary>
+    /// Reads one key consistently, and leaves it out when it is past its deadline.
+    /// </summary>
+    /// <param name="path">The key's path.</param>
+    /// <param name="now">The instant that the attempt read, as Unix milliseconds.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The key, or null when it is absent or past its deadline.</returns>
+    /// <exception cref="ArgumentNullException">The path is null.</exception>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    public async ValueTask<ConsulKvEntry?> ReadLiveAsync(
+        string path,
+        long now,
+        CancellationToken cancellationToken
+    )
+    {
+        var stored = await ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return null;
+        }
+
+        return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
+    }
+
+    /// <summary>
     /// Sends a transaction whose first operations are its checks, and finds which check failed when Consul rolled it
     /// back.
     /// </summary>

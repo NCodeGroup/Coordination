@@ -16,12 +16,20 @@ public sealed class ConsulStoreTests : IDisposable
 
     private const string WrittenRoute = "/v1/kv/ncode-coordination/written/";
 
+    private const string ConsistentRoute = "/v1/kv/ncode-coordination/written/?consistent";
+
     private const string StoredBody =
         """[{"Key":"ncode-coordination/written/","Value":"AQ==","ModifyIndex":5}]""";
 
     private const ulong CheckedIndex = 5;
 
     private const ulong WrittenIndex = 9;
+
+    private const long Now = 1_767_225_600_000;
+
+    private const ulong PastDeadline = 1_767_225_599_000;
+
+    private const ulong LiveDeadline = 1_767_225_601_000;
 
     private ConsulTestScope Scope { get; } = new();
 
@@ -42,6 +50,20 @@ public sealed class ConsulStoreTests : IDisposable
         var writtenEntry = new ConsulKvEntry { Key = WrittenPath, ModifyIndex = WrittenIndex };
 
         return ConsulScriptedAnswer.AppliedWith(checkedEntry, writtenEntry);
+    }
+
+    private static ConsulScriptedAnswer StoredWith(ulong deadline)
+    {
+        byte[] value = [1];
+        var entry = new ConsulKvEntry
+        {
+            Key = WrittenPath,
+            Value = value,
+            Flags = deadline,
+            ModifyIndex = WrittenIndex,
+        };
+
+        return ConsulScriptedAnswer.Stored(entry);
     }
 
     private ConsulStore CreateStore(ConsulScriptedHandler handler) =>
@@ -430,6 +452,128 @@ public sealed class ConsulStoreTests : IDisposable
 
         store.Expiry.AddRegistration(later, KeyspacePath);
         Assert.Single(later);
+    }
+
+    #endregion
+
+    #region ReadKeyAsync Tests
+
+    [Fact]
+    public async Task ReadKeyAsync_NullPath_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store.ReadKeyAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("path", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ReadKeyAsync_AbsentKey_ReturnsNull()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var store = CreateStore(handler);
+
+        var stored = await store.ReadKeyAsync(WrittenPath, TestContext.Current.CancellationToken);
+
+        Assert.Null(stored);
+    }
+
+    [Fact]
+    public async Task ReadKeyAsync_StoredKey_ReturnsIt()
+    {
+        var answer = StoredWith(PastDeadline);
+        var handler = new ConsulScriptedHandler(answer);
+        var store = CreateStore(handler);
+
+        var stored = await store.ReadKeyAsync(WrittenPath, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(stored);
+        Assert.Equal(WrittenIndex, stored.ModifyIndex);
+    }
+
+    [Fact]
+    public async Task ReadKeyAsync_Key_ReadsItConsistently()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var store = CreateStore(handler);
+
+        await store.ReadKeyAsync(WrittenPath, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(ConsistentRoute, request.Target);
+    }
+
+    #endregion
+
+    #region ReadLiveAsync Tests
+
+    [Fact]
+    public async Task ReadLiveAsync_AbsentKey_ReturnsNull()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var store = CreateStore(handler);
+
+        var stored = await store.ReadLiveAsync(
+            WrittenPath,
+            Now,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Null(stored);
+    }
+
+    [Fact]
+    public async Task ReadLiveAsync_KeyPastItsDeadline_ReturnsNull()
+    {
+        var answer = StoredWith(PastDeadline);
+        var handler = new ConsulScriptedHandler(answer);
+        var store = CreateStore(handler);
+
+        var stored = await store.ReadLiveAsync(
+            WrittenPath,
+            Now,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Null(stored);
+    }
+
+    [Fact]
+    public async Task ReadLiveAsync_KeyBeforeItsDeadline_ReturnsIt()
+    {
+        var answer = StoredWith(LiveDeadline);
+        var handler = new ConsulScriptedHandler(answer);
+        var store = CreateStore(handler);
+
+        var stored = await store.ReadLiveAsync(
+            WrittenPath,
+            Now,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.NotNull(stored);
+        Assert.Equal(LiveDeadline, stored.Flags);
+    }
+
+    [Fact]
+    public async Task ReadLiveAsync_KeyWithoutADeadline_ReturnsIt()
+    {
+        var answer = StoredWith(0);
+        var handler = new ConsulScriptedHandler(answer);
+        var store = CreateStore(handler);
+
+        var stored = await store.ReadLiveAsync(
+            WrittenPath,
+            Now,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.NotNull(stored);
+        Assert.Equal(WrittenIndex, stored.ModifyIndex);
     }
 
     #endregion
