@@ -80,8 +80,7 @@ One provider is planned and not finished:
   [#84](https://github.com/NCodeGroup/Coordination/issues/84).
 
 It is for a server that keeps sessions, leases and watches natively. It may ship in a prerelease, and the first stable
-release does not wait for it (ADR-1038), as it didn't for the etcd provider (ADR-1046). The Consul package doesn't
-exist.
+release does not wait for it (ADR-1038), as ADR-1046 decided for the etcd provider. The Consul package doesn't exist.
 
 ## Writing a Provider
 
