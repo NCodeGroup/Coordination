@@ -59,6 +59,13 @@ What Consul offers (read 2026-11-29; sources under References):
   - A write without `acquire` over a held key kept the key's `Session` and showed a `LockIndex` of 0.
   - A `delete-cas` and a `set` of one key in one transaction gave the key a `CreateIndex` equal to the transaction's
     index, and a write transaction gave all its keys one `ModifyIndex`.
+- **Observed** in a test run on 2026-12-22 against `hashicorp/consul:2.1.1`:
+  - A transaction's `unlock` wrote the key's value and flags and cleared its `Session`, and an `unlock` and a `lock` of
+    one key in one transaction moved it to another session.
+  - A transaction's `lock` of a key another live session held failed with a 409 that named the `lock`, and a `delete`
+    of a held key applied.
+  - A session of 10 seconds that nobody renewed ended about 20 seconds after it was created.
+  - A `LockDelay` of `61s` was accepted, so the provider checks the range itself.
 
 ## Decision
 
@@ -103,7 +110,8 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    reads both in one consistent recursive read of `_m/<resource>/_`, which no key below the resource's starts with
    (ADR-1041 rule 1). A stored capacity that differs while a slot is live is a capacity conflict, a slot the session
    holds is returned, all slots live is full, and otherwise the lowest free slot is created in a transaction that
-   checks the capacity key's index. Each slot's `CreateIndex` is its fencing token.
+   checks the capacity key's index and writes the key again, so an acquire that changes the capacity fails when another
+   created a slot since its read, and the other way round. Each slot's `CreateIndex` is its fencing token.
 7. **Elections.** The key `_e/<role>/` holds the leader's value, up to 65,536 bytes, and the term is its `CreateIndex`.
    Resigning deletes the key with `delete-cas` after the owner check.
 8. **Membership.** A member is `_g/<group>/_/<node id>/`, its node id written as a text segment (ADR-1041 rule 2),
@@ -117,9 +125,11 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
 10. **The kit's timing.** State with a deadline on the caller's clock expires on the `TimeProvider` the conformance
     target hands the provider, which the target advances without waiting. Sessions expire on Consul's clock, after 10
     seconds at least and up to twice their time to live. The session story
-    ([#82](https://github.com/NCodeGroup/Coordination/issues/82)) adds to the kit's target the shortest session time to
-    live its server grants and the longest it may take to end one. The tests of state that ends with a session use them
-    instead of 2 seconds, and wait in real time.
+    ([#82](https://github.com/NCodeGroup/Coordination/issues/82)) adds to the kit's target a `SessionTiming`: the
+    shortest session time to live its server grants and the longest after an opening or a renewal that it may take to
+    end one, 10 and 25 seconds for Consul. The tests of state that ends with a session use them instead of 2 seconds,
+    and wait in real time: half the time to live to see the session alive, and the rest of the longest end to see it
+    ended.
 
 ## Options considered
 
@@ -188,3 +198,6 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
   Docker Desktop for Windows: the 2-second time to live refused, the `0s` lock delay and the acquire answered `false`
   within one, a destroyed session's deleted keys and refusals, a write without `acquire` over a held key, and the
   `CreateIndex` of a `delete-cas` and `set` in one transaction
+- A test run on 2026-12-22 with `Invoke-WebRequest` against `hashicorp/consul:2.1.1`, a development agent, in Docker:
+  the value and flags an `unlock` writes, a `lock` over another session's key, a `delete` of a held key, when a session
+  that nobody renews ends, and a `LockDelay` above 60 seconds
