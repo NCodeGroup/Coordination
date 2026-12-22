@@ -26,6 +26,9 @@ public sealed class ConsulRecordsTests
 
     private const int Limit = 10;
 
+    private const string UnreadableMessage =
+        "A value under the provider's key prefix in Consul isn't one the provider wrote, so the operation stopped.";
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static Revision RecordRevision { get; } = new((long)RecordIndex);
@@ -312,23 +315,25 @@ public sealed class ConsulRecordsTests
     }
 
     [Fact]
-    public void PageOf_EntryWithoutAPath_LeavesItOut()
+    public void PageOf_EntryWithoutAPath_ThrowsUnavailableNotAppliedWithTheUnreadableMessage()
     {
-        var live = EntryAt(FirstKey, RecordIndex);
-        var value = ConsulStates.WriteRecord(SecondKey, Data);
+        var value = ConsulStates.WriteRecord(FirstKey, Data);
         var unnamed = new ConsulKvEntry
         {
             Value = value,
             Flags = LiveDeadline,
             ModifyIndex = RecordIndex,
         };
-        var found = Found([live, unnamed], ReadIndex);
+        var found = Found([unnamed], ReadIndex);
         var listing = Listing(Limit, null);
 
-        var page = ConsulRecords.PageOf(found, listing);
+        var exception = Assert.Throws<CoordinationException>(() =>
+            ConsulRecords.PageOf(found, listing)
+        );
 
-        var only = Assert.Single(page.Records);
-        Assert.Equal(FirstKey, only.Key);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(UnreadableMessage, exception.Message);
     }
 
     [Fact]

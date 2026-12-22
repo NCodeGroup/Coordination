@@ -110,24 +110,31 @@ internal static class ConsulRecords
     /// next page when more follow; and a revision that is the read's index raised to the highest modify index read.
     /// </returns>
     /// <exception cref="ArgumentNullException">The read or the listing is null.</exception>
-    /// <exception cref="CoordinationException">A value isn't one the provider wrote.</exception>
+    /// <exception cref="CoordinationException">
+    /// An entry names no path, or a value isn't one the provider wrote, with code <c>unavailable</c> and the outcome
+    /// known.
+    /// </exception>
     public static RecordPage PageOf(ConsulKvRead found, ConsulRecordListing listing)
     {
         ArgumentNullException.ThrowIfNull(found);
         ArgumentNullException.ThrowIfNull(listing);
 
         var highest = found.Index;
-        List<(string Digest, ConsulKvEntry Entry)> listed = [];
+        List<(string Digest, ConsulKvEntry Entry)> listed = new(found.Entries.Length);
         foreach (var entry in found.Entries)
         {
-            highest = Math.Max(highest, entry.ModifyIndex);
-            if (ConsulDeadline.IsPast(entry.Flags, listing.Now))
+            // Consul names every key it lists, so an entry without a path isn't one the provider wrote.
+            if (entry.Key is not { } path)
             {
-                continue;
+                throw new CoordinationException(
+                    CoordinationErrorCodes.Unavailable,
+                    outcomeUnknown: false,
+                    ConsulStates.UnreadableMessage
+                );
             }
 
-            // An entry without a path can't be ordered, so the page leaves it out.
-            if (entry.Key is not { } path)
+            highest = Math.Max(highest, entry.ModifyIndex);
+            if (ConsulDeadline.IsPast(entry.Flags, listing.Now))
             {
                 continue;
             }
