@@ -1,0 +1,216 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Text.Json;
+
+namespace NCode.Coordination.Consul.Values;
+
+/// <summary>
+/// Writes and reads the values that the provider keeps under a primitive's keys.
+/// </summary>
+// ADR-1041 rule 3.
+internal static class ConsulStates
+{
+    /// <summary>
+    /// The version of the value's format that the provider writes and reads.
+    /// </summary>
+    public const int CurrentVersion = 1;
+
+    /// <summary>
+    /// The message of the failure when a value isn't one the provider wrote.
+    /// </summary>
+    public const string UnreadableMessage =
+        "A value under the provider's key prefix in Consul isn't one the provider wrote, so the operation stopped.";
+
+    /// <summary>
+    /// Writes the value of a key that holds no state but its key, such as an occurrence's.
+    /// </summary>
+    /// <param name="key">The key the value belongs to.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The key is null.</exception>
+    public static byte[] WriteKey(CoordinationKey key)
+    {
+        var segments = SegmentsOf(key);
+        var state = new ConsulState { Version = CurrentVersion, Key = segments };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
+    /// Writes the value of a key that holds a count, such as a counter's, a sequence's or a set's.
+    /// </summary>
+    /// <param name="key">The key the value belongs to.</param>
+    /// <param name="count">The count.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The key is null.</exception>
+    public static byte[] WriteCount(CoordinationKey key, long count)
+    {
+        var segments = SegmentsOf(key);
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = segments,
+            Count = count,
+        };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
+    /// Writes the value of a set's member.
+    /// </summary>
+    /// <param name="key">The key of the set.</param>
+    /// <param name="member">The member.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The key or the member is null.</exception>
+    public static byte[] WriteMember(CoordinationKey key, KeySegment member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+
+        var segments = SegmentsOf(key);
+        var value = ToValue(member);
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = segments,
+            Member = value,
+        };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
+    /// Writes a state that was read again with another count, keeping the key it belongs to.
+    /// </summary>
+    /// <param name="state">The state as it was read.</param>
+    /// <param name="count">The count to write.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The state is null.</exception>
+    public static byte[] WithCount(ConsulState state, long count)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        var changed = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = state.Key,
+            Count = count,
+        };
+
+        return Serialize(changed);
+    }
+
+    /// <summary>
+    /// Reads the value that a key of a primitive holds.
+    /// </summary>
+    /// <param name="value">The value's bytes, or null when the key holds none.</param>
+    /// <returns>The state that the value holds.</returns>
+    /// <exception cref="CoordinationException">
+    /// The value is null or isn't one the provider wrote, with code <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static ConsulState Read(byte[]? value)
+    {
+        if (value is null)
+        {
+            throw Unreadable(null);
+        }
+
+        ConsulState? state;
+        try
+        {
+            state = JsonSerializer.Deserialize(value, ConsulStateContext.Default.ConsulState);
+        }
+        catch (JsonException exception)
+        {
+            throw Unreadable(exception);
+        }
+
+        if (state is null || state.Version != CurrentVersion)
+        {
+            throw Unreadable(null);
+        }
+
+        return state;
+    }
+
+    /// <summary>
+    /// Reads the member of a set that a key of the set holds.
+    /// </summary>
+    /// <param name="value">The value's bytes, or null when the key holds none.</param>
+    /// <returns>The member.</returns>
+    /// <exception cref="CoordinationException">
+    /// The value isn't one the provider wrote, or holds no member or one that isn't valid, with code
+    /// <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static KeySegment ReadMember(byte[]? value)
+    {
+        var state = Read(value);
+        if (state.Member is not { } member)
+        {
+            throw Unreadable(null);
+        }
+
+        try
+        {
+            return (member.Text, member.Number, member.Uuid) switch
+            {
+                ({ } text, null, null) => KeySegment.FromString(text),
+                (null, { } number, null) => KeySegment.FromInt64(number),
+                (null, null, { } uuid) => KeySegment.FromGuid(uuid),
+                _ => throw Unreadable(null),
+            };
+        }
+        catch (ArgumentException exception)
+        {
+            throw Unreadable(exception);
+        }
+    }
+
+    /// <summary>
+    /// Writes the typed segments of a key as a value holds them.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>Each segment of the key, in order, with only the field of its kind set.</returns>
+    /// <exception cref="ArgumentNullException">The key is null.</exception>
+    private static ConsulSegmentValue[] SegmentsOf(CoordinationKey key)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+
+        var segments = new ConsulSegmentValue[key.Segments.Length];
+        for (var position = 0; position < segments.Length; position++)
+        {
+            segments[position] = ToValue(key.Segments[position]);
+        }
+
+        return segments;
+    }
+
+    /// <summary>
+    /// Maps a key segment to the form that a value holds it in.
+    /// </summary>
+    /// <param name="segment">The segment.</param>
+    /// <returns>The segment's value, with only the field of its kind set.</returns>
+    private static ConsulSegmentValue ToValue(KeySegment segment) =>
+        segment.Kind switch
+        {
+            KeySegmentKind.Text => new ConsulSegmentValue { Text = segment.Text },
+            KeySegmentKind.Number => new ConsulSegmentValue { Number = segment.Number },
+            _ => new ConsulSegmentValue { Uuid = segment.Uuid },
+        };
+
+    /// <summary>
+    /// Writes a state as the value that a key of a primitive holds.
+    /// </summary>
+    /// <param name="state">The state.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    private static byte[] Serialize(ConsulState state) =>
+        JsonSerializer.SerializeToUtf8Bytes(state, ConsulStateContext.Default.ConsulState);
+
+    /// <summary>
+    /// Creates the failure of a value that isn't one the provider wrote.
+    /// </summary>
+    /// <param name="inner">The exception that showed it, or null.</param>
+    /// <returns>The failure, which is <c>unavailable</c> and not applied.</returns>
+    private static CoordinationException Unreadable(Exception? inner) =>
+        new(CoordinationErrorCodes.Unavailable, outcomeUnknown: false, UnreadableMessage, inner);
+}
