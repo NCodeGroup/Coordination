@@ -57,6 +57,25 @@ internal sealed record ConsulScriptedAnswer(HttpStatusCode Status, string Body)
     }
 
     /// <summary>
+    /// Creates the answer to a transaction that Consul applied, with one result for each entry.
+    /// </summary>
+    /// <param name="entries">The entries that the transaction's operations wrote.</param>
+    /// <returns>The answer.</returns>
+    public static ConsulScriptedAnswer AppliedWith(params ConsulKvEntry[] entries)
+    {
+        var results = new ConsulTxnResult[entries.Length];
+        for (var position = 0; position < results.Length; position++)
+        {
+            results[position] = new ConsulTxnResult { Kv = entries[position] };
+        }
+
+        var response = new ConsulTxnResponse { Results = results };
+        var body = JsonSerializer.Serialize(response, ConsulJsonContext.Default.ConsulTxnResponse);
+
+        return new ConsulScriptedAnswer(HttpStatusCode.OK, body);
+    }
+
+    /// <summary>
     /// Creates the answer to a transaction that Consul rolled back because one operation failed.
     /// </summary>
     /// <param name="failed">The position of the operation that failed.</param>

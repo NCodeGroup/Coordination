@@ -19,6 +19,10 @@ public sealed class ConsulStoreTests : IDisposable
     private const string StoredBody =
         """[{"Key":"ncode-coordination/written/","Value":"AQ==","ModifyIndex":5}]""";
 
+    private const ulong CheckedIndex = 5;
+
+    private const ulong WrittenIndex = 9;
+
     private ConsulTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -30,6 +34,14 @@ public sealed class ConsulStoreTests : IDisposable
         var write = ConsulOperations.Set(WrittenPath, value, 0);
 
         return [check, write];
+    }
+
+    private static ConsulScriptedAnswer AppliedAtTwoIndexes()
+    {
+        var checkedEntry = new ConsulKvEntry { Key = CheckedPath, ModifyIndex = CheckedIndex };
+        var writtenEntry = new ConsulKvEntry { Key = WrittenPath, ModifyIndex = WrittenIndex };
+
+        return ConsulScriptedAnswer.AppliedWith(checkedEntry, writtenEntry);
     }
 
     private ConsulStore CreateStore(ConsulScriptedHandler handler) =>
@@ -259,6 +271,158 @@ public sealed class ConsulStoreTests : IDisposable
         List<ConsulTxnKv> later = [];
 
         await store.TransactExpiringAsync(
+            operations,
+            KeyspacePath,
+            TestContext.Current.CancellationToken
+        );
+
+        store.Expiry.AddRegistration(later, KeyspacePath);
+        Assert.Single(later);
+    }
+
+    #endregion
+
+    #region TransactWritingAsync Tests
+
+    [Fact]
+    public async Task TransactWritingAsync_NullOperations_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store.TransactWritingAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("operations", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_Applied_ReturnsApplied()
+    {
+        var applied = AppliedAtTwoIndexes();
+        var handler = new ConsulScriptedHandler(applied);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var (failed, _) = await store.TransactWritingAsync(
+            operations,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(ConsulStore.Applied, failed);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_Applied_ReturnsTheHighestModifyIndexOfItsResults()
+    {
+        var applied = AppliedAtTwoIndexes();
+        var handler = new ConsulScriptedHandler(applied);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var (_, index) = await store.TransactWritingAsync(
+            operations,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(WrittenIndex, index);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_AppliedWithoutResults_ReturnsNoIndex()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var (_, index) = await store.TransactWritingAsync(
+            operations,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0UL, index);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_CheckFailed_ReturnsItsPosition()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var (failed, _) = await store.TransactWritingAsync(
+            operations,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0, failed);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_CheckFailed_ReturnsNoIndex()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+
+        var (_, index) = await store.TransactWritingAsync(
+            operations,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0UL, index);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_AppliedWithAKeyspacePath_MarksTheKeyspaceRegistered()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+        List<ConsulTxnKv> later = [];
+
+        await store.TransactWritingAsync(
+            operations,
+            KeyspacePath,
+            TestContext.Current.CancellationToken
+        );
+
+        store.Expiry.AddRegistration(later, KeyspacePath);
+        Assert.Empty(later);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_AppliedWithoutAKeyspacePath_LeavesTheKeyspaceUnregistered()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+        List<ConsulTxnKv> later = [];
+
+        await store.TransactWritingAsync(operations, null, TestContext.Current.CancellationToken);
+
+        store.Expiry.AddRegistration(later, KeyspacePath);
+        Assert.Single(later);
+    }
+
+    [Fact]
+    public async Task TransactWritingAsync_CheckFailedWithAKeyspacePath_LeavesTheKeyspaceUnregistered()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckThenWrite();
+        List<ConsulTxnKv> later = [];
+
+        await store.TransactWritingAsync(
             operations,
             KeyspacePath,
             TestContext.Current.CancellationToken
