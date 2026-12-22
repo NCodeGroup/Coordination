@@ -103,6 +103,13 @@ public abstract class ProviderContractTests : IAsyncLifetime
         ?? throw new InvalidOperationException("The target is created when the test starts.");
 
     /// <summary>
+    /// Gets the time to live of a session that a test lets end: the one the target's session timing gives, or
+    /// <see cref="ShortTimeToLive"/> when advancing the clock ends a session.
+    /// </summary>
+    private protected TimeToLive EndingSessionTimeToLive =>
+        Target.SessionTiming?.TimeToLive ?? ShortTimeToLive;
+
+    /// <summary>
     /// Creates the provider under test, and optionally a way to advance its clock, for one test.
     /// </summary>
     /// <param name="cancellationToken">A token that cancels the creation.</param>
@@ -302,5 +309,69 @@ public abstract class ProviderContractTests : IAsyncLifetime
         }
 
         await advance(duration, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lets as much of a session's time to live pass as a test does to show that the session is still alive: it
+    /// advances the clock by <see cref="StillAlive"/>, or waits half the time to live when the target's server times
+    /// its sessions.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the wait.</param>
+    /// <returns>A task that completes when the time has passed.</returns>
+    private protected ValueTask PassSessionStillAliveAsync(CancellationToken cancellationToken)
+    {
+        var wait = Target.SessionTiming?.StillAlive;
+
+        return PassSessionTimeAsync(StillAlive, wait, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lets as much of a session's time to live pass as a test does before it renews the session ahead of its end: it
+    /// advances the clock by <see cref="BeforeExpiry"/>, or waits three quarters of the time to live when the target's
+    /// server times its sessions.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the wait.</param>
+    /// <returns>A task that completes when the time has passed.</returns>
+    private protected ValueTask PassSessionBeforeExpiryAsync(CancellationToken cancellationToken)
+    {
+        var wait = Target.SessionTiming?.BeforeExpiry;
+
+        return PassSessionTimeAsync(BeforeExpiry, wait, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lets the rest of a session's life pass after <see cref="PassSessionStillAliveAsync"/>, so the session has ended:
+    /// it advances the clock by <see cref="PastExpiry"/>, or waits the rest of the longest end when the target's server
+    /// times its sessions.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the wait.</param>
+    /// <returns>A task that completes when the time has passed.</returns>
+    private protected ValueTask PassSessionExpiryAsync(CancellationToken cancellationToken)
+    {
+        var wait = Target.SessionTiming?.PastExpiry;
+
+        return PassSessionTimeAsync(PastExpiry, wait, cancellationToken);
+    }
+
+    /// <summary>
+    /// Waits in real time when the target's server times its sessions, and otherwise advances the provider's clock.
+    /// </summary>
+    /// <param name="advance">How far to move the clock when the target's clock advance ends a session.</param>
+    /// <param name="wait">How long to wait in real time, or null when the target's clock advance ends a session.</param>
+    /// <param name="cancellationToken">A token that cancels the wait or the move.</param>
+    /// <returns>A task that completes when the time has passed.</returns>
+    private async ValueTask PassSessionTimeAsync(
+        TimeSpan advance,
+        TimeSpan? wait,
+        CancellationToken cancellationToken
+    )
+    {
+        if (wait is { } duration)
+        {
+            await Task.Delay(duration, cancellationToken);
+            return;
+        }
+
+        await AdvanceClockAsync(advance, cancellationToken);
     }
 }

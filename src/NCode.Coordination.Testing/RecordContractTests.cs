@@ -272,18 +272,18 @@ public abstract class RecordContractTests : ProviderContractTests
         var session = await ContractSessions.OpenAsync(
             Sessions,
             Keyspace,
-            ShortTimeToLive,
+            EndingSessionTimeToLive,
             TestCancellationToken
         );
         var lifetime = RecordLifetime.ForSession(session);
         await ContractRecords.CreateAsync(Records, key, one, lifetime, TestCancellationToken);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await PassSessionStillAliveAsync(TestCancellationToken);
 
         var alive = await Records.ReadAsync(key, null, TestCancellationToken);
         Assert.NotNull(alive);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await PassSessionExpiryAsync(TestCancellationToken);
 
         var expired = await Records.ReadAsync(key, null, TestCancellationToken);
         Assert.Null(expired);

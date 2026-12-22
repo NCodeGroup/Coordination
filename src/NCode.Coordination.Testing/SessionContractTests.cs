@@ -134,12 +134,12 @@ public abstract class SessionContractTests : ProviderContractTests
         var session = await ContractSessions.OpenAsync(
             Sessions,
             Keyspace,
-            ShortTimeToLive,
+            EndingSessionTimeToLive,
             TestCancellationToken
         );
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await PassSessionStillAliveAsync(TestCancellationToken);
+        await PassSessionExpiryAsync(TestCancellationToken);
 
         var result = await Sessions.KeepAliveAsync(session, null, TestCancellationToken);
 
@@ -155,19 +155,19 @@ public abstract class SessionContractTests : ProviderContractTests
         var session = await ContractSessions.OpenAsync(
             Sessions,
             Keyspace,
-            ShortTimeToLive,
+            EndingSessionTimeToLive,
             TestCancellationToken
         );
         var wait = Sessions.WaitForEndAsync(session, null, TestCancellationToken).AsTask();
 
-        await AdvanceClockAsync(BeforeExpiry, TestCancellationToken);
+        await PassSessionBeforeExpiryAsync(TestCancellationToken);
         var result = await Sessions.KeepAliveAsync(session, null, TestCancellationToken);
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await PassSessionStillAliveAsync(TestCancellationToken);
 
         Assert.True(result.IsRenewed);
         Assert.False(wait.IsCompleted);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await PassSessionExpiryAsync(TestCancellationToken);
 
         await ContractStreams.CompletesAsync(wait, TestCancellationToken);
     }
@@ -230,15 +230,15 @@ public abstract class SessionContractTests : ProviderContractTests
         var session = await ContractSessions.OpenAsync(
             Sessions,
             Keyspace,
-            ShortTimeToLive,
+            EndingSessionTimeToLive,
             TestCancellationToken
         );
         var wait = Sessions.WaitForEndAsync(session, null, TestCancellationToken).AsTask();
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await PassSessionStillAliveAsync(TestCancellationToken);
         Assert.False(wait.IsCompleted);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await PassSessionExpiryAsync(TestCancellationToken);
 
         await ContractStreams.CompletesAsync(wait, TestCancellationToken);
     }

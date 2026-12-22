@@ -192,18 +192,18 @@ public abstract class MembershipContractTests : ProviderContractTests
         var session = await ContractSessions.OpenAsync(
             Sessions,
             Keyspace,
-            ShortTimeToLive,
+            EndingSessionTimeToLive,
             TestCancellationToken
         );
         var member = CreateMember(session, "a");
         await Members.JoinAsync(group, member, null, TestCancellationToken);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await PassSessionStillAliveAsync(TestCancellationToken);
 
         var before = await Members.ReadAsync(group, null, TestCancellationToken);
         Assert.Single(before.Members);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await PassSessionExpiryAsync(TestCancellationToken);
 
         var after = await Members.ReadAsync(group, null, TestCancellationToken);
         Assert.Empty(after.Members);
