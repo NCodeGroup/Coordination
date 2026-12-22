@@ -35,6 +35,21 @@ internal static class ConsulOperations
         };
 
     /// <summary>
+    /// Creates the check that a session holds a key's lock, such as its marker's, which fails once the session has
+    /// ended, since Consul then deletes the key.
+    /// </summary>
+    /// <param name="path">The key's path.</param>
+    /// <param name="session">The session's ID in Consul.</param>
+    /// <returns>A <c>check-session</c> operation.</returns>
+    public static ConsulTxnKv CheckSession(string path, string session) =>
+        new()
+        {
+            Verb = ConsulTxnKv.Verbs.CheckSession,
+            Key = path,
+            Session = session,
+        };
+
+    /// <summary>
     /// Creates the check that a key is as a read found it: absent, or at the modify index the read found.
     /// </summary>
     /// <param name="path">The key's path.</param>
@@ -88,6 +103,28 @@ internal static class ConsulOperations
         };
 
     /// <summary>
+    /// Creates the write of a key that a session locks, which binds the key to the session, so Consul deletes it when
+    /// the session ends.
+    /// </summary>
+    /// <param name="write">The <c>set</c> of the key's value and flags.</param>
+    /// <param name="session">The session's ID in Consul.</param>
+    /// <returns>A <c>lock</c> operation that writes what the <c>set</c> writes.</returns>
+    /// <exception cref="ArgumentNullException">The write or the session is null.</exception>
+    public static ConsulTxnKv Lock(ConsulTxnKv write, string session) =>
+        WithSession(write, ConsulTxnKv.Verbs.Lock, session);
+
+    /// <summary>
+    /// Creates the write of a key that a session holds, which releases the session's lock, so the key no longer ends
+    /// with the session. A write without it would keep the lock.
+    /// </summary>
+    /// <param name="write">The <c>set</c> of the key's value and flags.</param>
+    /// <param name="session">The ID in Consul of the session that holds the key.</param>
+    /// <returns>An <c>unlock</c> operation that writes what the <c>set</c> writes.</returns>
+    /// <exception cref="ArgumentNullException">The write or the session is null.</exception>
+    public static ConsulTxnKv Unlock(ConsulTxnKv write, string session) =>
+        WithSession(write, ConsulTxnKv.Verbs.Unlock, session);
+
+    /// <summary>
     /// Creates the deletion of a key.
     /// </summary>
     /// <param name="path">The key's path.</param>
@@ -102,4 +139,27 @@ internal static class ConsulOperations
     /// <returns>A <c>delete-tree</c> operation.</returns>
     public static ConsulTxnKv DeleteTree(string prefix) =>
         new() { Verb = ConsulTxnKv.Verbs.DeleteTree, Key = prefix };
+
+    /// <summary>
+    /// Creates an operation of a session on a key that writes what a <c>set</c> writes.
+    /// </summary>
+    /// <param name="write">The <c>set</c> of the key's value and flags.</param>
+    /// <param name="verb">The verb, <c>lock</c> or <c>unlock</c>.</param>
+    /// <param name="session">The session's ID in Consul.</param>
+    /// <returns>The operation.</returns>
+    /// <exception cref="ArgumentNullException">The write or the session is null.</exception>
+    private static ConsulTxnKv WithSession(ConsulTxnKv write, string verb, string session)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        ArgumentNullException.ThrowIfNull(session);
+
+        return new ConsulTxnKv
+        {
+            Verb = verb,
+            Key = write.Key,
+            Value = write.Value,
+            Flags = write.Flags,
+            Session = session,
+        };
+    }
 }
