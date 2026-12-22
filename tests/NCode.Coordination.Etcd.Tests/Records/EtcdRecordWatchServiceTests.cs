@@ -133,6 +133,7 @@ public sealed class EtcdRecordWatchServiceTests : IDisposable
             written,
             "{\"result\":{\"header\":{\"revision\":\"9\"},\"events\":[" + deleted + "]}}"
         );
+        Handler.AnswerOpen();
         var after = new Revision(7);
         var changes = service.WatchKeyAsync(
             Key,
@@ -144,7 +145,9 @@ public sealed class EtcdRecordWatchServiceTests : IDisposable
         var taken = await TakeAsync(changes, 2, TestContext.Current.CancellationToken);
 
         Assert.Equal([$"written {Key} 8", $"deleted {Key} 9"], taken);
-        var watch = Assert.Single(Handler.Bodies);
+        // The stream that the watch shares reads on after the deletion, so it may open again once its lines end.
+        var opened = Handler.Bodies.TryPeek(out var watch);
+        Assert.True(opened);
         Assert.Contains("\"start_revision\":\"8\"", watch, StringComparison.Ordinal);
     }
 
