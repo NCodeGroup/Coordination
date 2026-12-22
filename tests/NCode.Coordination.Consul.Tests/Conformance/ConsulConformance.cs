@@ -1,0 +1,121 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Tests.Servers;
+using NCode.Coordination.Testing;
+
+namespace NCode.Coordination.Consul.Tests.Conformance;
+
+// Consul keeps no expiry of its own: the provider measures each deadline on its host's clock, so a target's clock is
+// a fake one that the test moves without waiting (ADR-1042 rule 10). The targets turn the sweep off and write under a
+// prefix of their own, so that no sweep, a target's or another test's, deletes a key that a fake clock still holds
+// live.
+internal static class ConsulConformance
+{
+    /// <summary>
+    /// The prefix of every key that a target writes, under the prefix that the token of the server with ACLs may write.
+    /// </summary>
+    public const string KeyPrefix = ConsulTestScope.KeyPrefix + "conformance/";
+
+    /// <summary>
+    /// Gets the instant at which each target's clock starts.
+    /// </summary>
+    private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// Creates the target of one conformance test on the server with ACLs of a release, under the single-server
+    /// profile.
+    /// </summary>
+    /// <param name="servers">The servers that the test run started.</param>
+    /// <param name="release">
+    /// The release, <see cref="ConsulImages.Release21"/> or <see cref="ConsulImages.Release20"/>.
+    /// </param>
+    /// <param name="cancellationToken">The token that cancels the creation.</param>
+    /// <returns>The target of the test.</returns>
+    public static ValueTask<ConformanceTarget> CreateSingleTargetAsync(
+        ConsulServers servers,
+        string release,
+        CancellationToken cancellationToken
+    )
+    {
+        Assert.SkipUnless(ConsulServers.Enabled, ConsulServers.SkipMessage);
+
+        var single = servers.Single(release);
+        var settings = new ConsulSettings(single.Address, KeyPrefix)
+        {
+            Token = ConsulCluster.Token,
+            SweepInterval = Timeout.InfiniteTimeSpan,
+        };
+
+        return CreateTargetAsync(settings, ConsulProfiles.SingleServer, cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates the target of one conformance test on the cluster of three servers of a release, under the cluster
+    /// profile.
+    /// </summary>
+    /// <param name="servers">The servers that the test run started.</param>
+    /// <param name="release">
+    /// The release, <see cref="ConsulImages.Release21"/> or <see cref="ConsulImages.Release20"/>.
+    /// </param>
+    /// <param name="cancellationToken">The token that cancels the creation.</param>
+    /// <returns>The target of the test.</returns>
+    public static ValueTask<ConformanceTarget> CreateClusterTargetAsync(
+        ConsulServers servers,
+        string release,
+        CancellationToken cancellationToken
+    )
+    {
+        Assert.SkipUnless(ConsulServers.Enabled, ConsulServers.SkipMessage);
+
+        var cluster = servers.Cluster(release);
+        var settings = new ConsulSettings(cluster.Address, KeyPrefix)
+        {
+            SweepInterval = Timeout.InfiniteTimeSpan,
+        };
+
+        return CreateTargetAsync(settings, ConsulProfiles.Cluster, cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates a provider over a client of its own whose host's clock is a fake one, probes it as a host's start does,
+    /// and wraps it in a target that moves that clock.
+    /// </summary>
+    /// <param name="settings">The settings of the provider under test.</param>
+    /// <param name="profile">The profile of the provider under test.</param>
+    /// <param name="cancellationToken">The token that cancels the creation.</param>
+    /// <returns>The target of the test.</returns>
+    private static async ValueTask<ConformanceTarget> CreateTargetAsync(
+        ConsulSettings settings,
+        ConsulProfile profile,
+        CancellationToken cancellationToken
+    )
+    {
+        var time = new FakeTimeProvider(Start);
+        var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
+        var transport = ConsulTransport.Create();
+        var provider = new ConsulProvider(transport, profile, settings, host);
+
+        try
+        {
+            await provider.ProbeAsync(cancellationToken);
+        }
+        catch
+        {
+            provider.Dispose();
+            throw;
+        }
+
+        return new ConformanceTarget(provider)
+        {
+            AdvanceClock = (duration, _) =>
+            {
+                time.Advance(duration);
+                return ValueTask.CompletedTask;
+            },
+        };
+    }
+}

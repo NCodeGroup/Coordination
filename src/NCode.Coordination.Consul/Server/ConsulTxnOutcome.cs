@@ -17,4 +17,23 @@ internal sealed record ConsulTxnOutcome(
     bool Applied,
     ImmutableArray<ConsulKvEntry> Results,
     ImmutableArray<ConsulTxnError> Errors
-);
+)
+{
+    /// <summary>
+    /// Returns the position of the first operation that failed in a transaction that rolled back.
+    /// </summary>
+    /// <returns>The least position that the failures name, or -1 when they name none.</returns>
+    public int FirstFailedIndex()
+    {
+        var first = -1;
+        foreach (var error in Errors)
+        {
+            if (first < 0 || error.OpIndex < first)
+            {
+                first = error.OpIndex;
+            }
+        }
+
+        return first;
+    }
+}

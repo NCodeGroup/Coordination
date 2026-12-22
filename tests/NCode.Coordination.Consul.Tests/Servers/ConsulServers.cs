@@ -17,6 +17,12 @@ public sealed class ConsulServers : IAsyncLifetime
     public const string EnvironmentVariable = "NCODE_COORDINATION_CONSUL_SERVERS";
 
     /// <summary>
+    /// The reason that a test of the servers gives when it is skipped.
+    /// </summary>
+    public const string SkipMessage =
+        "Set " + EnvironmentVariable + "=docker to run the tests against Consul in Docker.";
+
+    /// <summary>
     /// The number of servers of a cluster.
     /// </summary>
     private const int ClusterServerCount = 3;

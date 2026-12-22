@@ -24,6 +24,8 @@ NCode.Coordination.ConsulProviderOptions.HttpClient.get -> System.Func<System.IS
 NCode.Coordination.ConsulProviderOptions.HttpClient.set -> void
 NCode.Coordination.ConsulProviderOptions.KeyPrefix.get -> string!
 NCode.Coordination.ConsulProviderOptions.KeyPrefix.set -> void
+NCode.Coordination.ConsulProviderOptions.MaxConflictAttempts.get -> int
+NCode.Coordination.ConsulProviderOptions.MaxConflictAttempts.set -> void
 NCode.Coordination.ConsulProviderOptions.MaxResponseBytes.get -> int
 NCode.Coordination.ConsulProviderOptions.MaxResponseBytes.set -> void
 NCode.Coordination.ConsulProviderOptions.Profile.get -> NCode.Coordination.ConsulProfile!

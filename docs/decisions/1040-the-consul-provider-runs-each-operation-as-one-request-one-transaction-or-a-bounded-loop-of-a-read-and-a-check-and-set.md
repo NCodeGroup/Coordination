@@ -57,6 +57,8 @@ What Consul offers (read 2026-11-29; sources under References):
   - A `delete-cas` and a `set` of one key in one transaction gave the key a `CreateIndex` equal to the transaction's
     index.
   - A read-only transaction took `?consistent`.
+- **Observed** in a test run on 2026-12-22 against `hashicorp/consul:2.1.1`: a transaction's `delete-cas` of a key that
+  was absent, or deleted since its index was read, applied, and its `check-index` of an absent key answered 409.
 
 ## Decision
 
@@ -71,8 +73,9 @@ Transactions are declared unsupported.**
 2. **One transaction otherwise.** A transaction places its checks first: `check-session` on the session's marker key
    ([ADR-1042](1042-consul-sessions-delete-what-they-hold-when-they-end-and-a-grants-fencing-token-is-its-keys-creation-index.md))
    for any write that binds a key to a session, and `check-not-exists` or `check-index` for each key whose state it
-   relies on. Then come its writes, `set`, `lock`, `unlock`, `delete`, `delete-cas` and `delete-tree`, with the expiry
-   index entries of
+   relies on. A `delete-cas` applies to a key that is already gone, so a delete that relies on the key being there
+   follows a `check-index` of it. Then come its writes, `set`, `lock`, `unlock`, `delete`, `delete-cas` and
+   `delete-tree`, with the expiry index entries of
    [ADR-1041](1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md)
    rule 7. It holds at most 64 operations, the documented limit, whatever a server accepts, and its body stays under
    512 KB.
@@ -95,8 +98,9 @@ Transactions are declared unsupported.**
 5. **One keyspace.** An operation reads and writes the keys of one keyspace only.
 6. **The caller's clock once.** Each attempt reads the provider's `TimeProvider` once, before it sends, and uses that
    instant for every deadline and expiry check in it (ADR-1041 rule 6).
-7. **Atomicity.** A counter batch of up to 16 counters is one transaction of at most 32 operations, applied together
-   whatever their partitions, so counters declare `atomicity.across-partitions`
+7. **Atomicity.** A counter batch of up to 16 counters is one transaction of at most 49 operations, a check and a write
+   for each counter, an expiry entry for each counter it creates or replaces, and the keyspace's registration, applied
+   together whatever their partitions, so counters declare `atomicity.across-partitions`
    ([ADR-1012](1012-each-primitive-is-an-interface-whose-operations-are-named-with-the-guarantee-dimensions-they-carry.md)
    rule 4).
 8. **Transactions unsupported.** `ITransactionService` is declared unsupported with ADR-1014 rule 5's reason: Consul
@@ -109,8 +113,8 @@ Transactions are declared unsupported.**
    one member, and the sweep lowers the count in the transaction that removes an expired member. The count includes
    members past their deadline until the sweep removes them, so an add that finds it at 10,000 reads the members in one
    recursive read of `<set path>_/`, and when one is past its deadline on the caller's clock, deletes that member
-   with `delete-cas` in the transaction that adds its own, leaving the count as it is and the deleted member's expiry
-   entry to the sweep (ADR-1041 rule 7); only 10,000 live members fail the add as `limit-exceeded`.
+   after a `check-index` of it in the transaction that adds its own, leaving the count as it is and the deleted
+   member's expiry entry to the sweep (ADR-1041 rule 7); only 10,000 live members fail the add as `limit-exceeded`.
 
 ## Options considered
 

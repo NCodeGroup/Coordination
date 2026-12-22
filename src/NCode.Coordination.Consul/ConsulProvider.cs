@@ -1,17 +1,22 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
+using NCode.Coordination.Consul.Counters;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
+using NCode.Coordination.Consul.Occurrences;
+using NCode.Coordination.Consul.Sequences;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Sets;
 
 namespace NCode.Coordination.Consul;
 
 /// <summary>
-/// The provider that keeps primitives in Consul, through its HTTP API. It declares every primitive unsupported until
-/// the story of the primitive lands.
+/// The provider that keeps primitives in Consul, through its HTTP API. It serves occurrences, counters, sequences and
+/// sets, and declares every other primitive unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1038 rule 1.
 internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -98,8 +103,25 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
         Expiry = new ConsulExpiryIndex(Keys);
         Tokens = new ConsulRandomTokens();
         Sweeper = CreateSweeper(settings.SweepInterval, host, jitter);
-        var declared = Declare();
+
+        // The waits between the attempts of an operation run on the system clock: a host's clock may be a test's,
+        // which moves only when the test moves it, and the deadlines alone are measured on the host's clock.
+        var conflicts = new ConsulConflicts(
+            settings.MaxConflictAttempts,
+            TimeProvider.System,
+            jitter
+        );
+        Store = new ConsulStore
+        {
+            Server = Server,
+            Keys = Keys,
+            Expiry = Expiry,
+            Time = host.Time,
+            Conflicts = conflicts,
+        };
+        var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
+        Services = CreateServices();
     }
 
     /// <summary>
@@ -123,6 +145,11 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     internal ConsulSweeper? Sweeper { get; }
 
     /// <summary>
+    /// Gets what the services of the primitives share.
+    /// </summary>
+    internal ConsulStore Store { get; }
+
+    /// <summary>
     /// Gets the transport whose client sends the requests, which the provider disposes.
     /// </summary>
     private ConsulTransport Transport { get; }
@@ -137,24 +164,72 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     /// </summary>
     private IConsulTokens Tokens { get; }
 
+    /// <summary>
+    /// Gets the primitive services by the interface that each implements.
+    /// </summary>
+    private FrozenDictionary<Type, object> Services { get; }
+
     /// <inheritdoc />
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: nothing is built yet, so each is unsupported.
+    /// Returns what the provider declares for every primitive: the guarantees of each it serves, and each other
+    /// unsupported until its story lands.
     /// </summary>
-    /// <returns>Each of <see cref="Primitives.All"/>, unsupported with <see cref="NotBuiltReason"/>.</returns>
-    internal static ImmutableArray<PrimitiveSupport> Declare()
+    /// <param name="profile">The profile whose consistency and durability the provider declares.</param>
+    /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
+    /// <exception cref="ArgumentNullException">The profile is null.</exception>
+    internal static ImmutableArray<PrimitiveSupport> Declare(ConsulProfile profile)
     {
+        ArgumentNullException.ThrowIfNull(profile);
+
         var all = Primitives.All;
         var declared = ImmutableArray.CreateBuilder<PrimitiveSupport>(all.Length);
         foreach (var primitive in all)
         {
-            var support = PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+            var support = Declare(primitive, profile);
             declared.Add(support);
         }
 
         return declared.MoveToImmutable();
+    }
+
+    /// <summary>
+    /// Describes one primitive: the guarantees that the provider declares for it, or why it doesn't serve it.
+    /// </summary>
+    /// <param name="primitive">The primitive.</param>
+    /// <param name="profile">The profile whose consistency and durability the provider declares.</param>
+    /// <returns>The support of the primitive.</returns>
+    // ADR-1039 rule 7, ADR-1040 rule 7 and ADR-1041 rule 6.
+    private static PrimitiveSupport Declare(Primitive primitive, ConsulProfile profile)
+    {
+        if (primitive == Primitives.Occurrence || primitive == Primitives.Set)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                profile.Durability,
+                Guarantees.CallerClock
+            );
+        }
+
+        if (primitive == Primitives.Counter)
+        {
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                profile.Durability,
+                Guarantees.CallerClock,
+                Guarantees.AtomicAcrossPartitions
+            );
+        }
+
+        if (primitive == Primitives.Sequence)
+        {
+            return PrimitiveSupport.Supported(primitive, profile.Consistency, profile.Durability);
+        }
+
+        return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
     /// <inheritdoc />
@@ -162,7 +237,24 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     {
         ArgumentNullException.ThrowIfNull(serviceType);
 
-        return null;
+        return Services.GetValueOrDefault(serviceType);
+    }
+
+    /// <summary>
+    /// Creates the primitive services over what they share.
+    /// </summary>
+    /// <returns>The services by the interface that each implements.</returns>
+    private FrozenDictionary<Type, object> CreateServices()
+    {
+        var services = new Dictionary<Type, object>
+        {
+            [typeof(IOccurrenceService)] = new ConsulOccurrenceService(Store),
+            [typeof(ICounterService)] = new ConsulCounterService(Store),
+            [typeof(ISequenceService)] = new ConsulSequenceService(Store),
+            [typeof(ISetService)] = new ConsulSetService(Store),
+        };
+
+        return services.ToFrozenDictionary();
     }
 
     /// <inheritdoc />

@@ -1,0 +1,168 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using NCode.Coordination.Consul.Expiry;
+using NCode.Coordination.Consul.Keys;
+using NCode.Coordination.Consul.Wire;
+
+namespace NCode.Coordination.Consul.Server;
+
+/// <summary>
+/// What the services of the primitives share: the seam to Consul, the key encoding, the expiry index, the clock of the
+/// deadlines and the loop that repeats an attempt; and the sending of their transactions, whose checks come first.
+/// </summary>
+// ADR-1040 rules 2 to 4.
+internal sealed class ConsulStore
+{
+    /// <summary>
+    /// What a send of a transaction returns when Consul applied it, in place of a failed check's position.
+    /// </summary>
+    public const int Applied = -1;
+
+    /// <summary>
+    /// The message of the failure of a transaction whose write Consul refused after each of its checks passed.
+    /// </summary>
+    public const string RefusedMessage =
+        "Consul refused a write of the transaction after each of its checks passed, so the transaction wrote nothing.";
+
+    /// <summary>
+    /// Gets the seam that sends the requests to Consul.
+    /// </summary>
+    public required ConsulServer Server { get; init; }
+
+    /// <summary>
+    /// Gets the key encoding under the provider's prefix.
+    /// </summary>
+    public required ConsulKeys Keys { get; init; }
+
+    /// <summary>
+    /// Gets the index that records the expiry of the keys that carry a deadline.
+    /// </summary>
+    public required ConsulExpiryIndex Expiry { get; init; }
+
+    /// <summary>
+    /// Gets the clock that the deadlines are measured on.
+    /// </summary>
+    public required TimeProvider Time { get; init; }
+
+    /// <summary>
+    /// Gets the loop that repeats an attempt that another writer's change stopped.
+    /// </summary>
+    public required ConsulConflicts Conflicts { get; init; }
+
+    /// <summary>
+    /// Sends a transaction whose first operations are its checks, and finds which check failed when Consul rolled it
+    /// back.
+    /// </summary>
+    /// <param name="operations">
+    /// The operations: the checks first, each a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>,
+    /// then the writes, the first of which is none of these.
+    /// </param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// -1 when Consul applied the transaction, or else the position of the first check that failed.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The operations are null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or Consul refused a write after each check passed: <c>access-denied</c> when the token may
+    /// not read the write's key, and <c>unavailable</c> otherwise, each with nothing written.
+    /// </exception>
+    public async ValueTask<int> TransactAsync(
+        IReadOnlyList<ConsulTxnKv> operations,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+
+        var checks = ChecksOf(operations);
+        var outcome = await Server
+            .TransactAsync(operations, cancellationToken)
+            .ConfigureAwait(false);
+        if (outcome.Applied)
+        {
+            return Applied;
+        }
+
+        var failed = outcome.FirstFailedIndex();
+        if (failed >= 0 && failed < checks)
+        {
+            return failed;
+        }
+
+        if (failed >= checks && failed < operations.Count && operations[failed].Key is { } path)
+        {
+            // Only a write failed, after each check before it passed. A read of its key with the same token fails as
+            // access-denied when the token may not touch the key, which is how Consul refuses such a write.
+            var read = new ConsulRead();
+            await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+        }
+
+        throw new CoordinationException(
+            CoordinationErrorCodes.Unavailable,
+            outcomeUnknown: false,
+            RefusedMessage
+        );
+    }
+
+    /// <summary>
+    /// Sends a transaction that writes keys with a deadline in one keyspace, as <see cref="TransactAsync"/> does, and
+    /// marks the keyspace registered with the expiry index when Consul applied it, so later transactions leave its
+    /// registration out.
+    /// </summary>
+    /// <param name="operations">
+    /// The operations: the checks first, then the writes, with each key's expiry entry and the keyspace's registration.
+    /// </param>
+    /// <param name="keyspacePath">The path of the keyspace of the keys.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// -1 when Consul applied the transaction, or else the position of the first check that failed.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The operations or the keyspace's path are null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or Consul refused a write after each check passed.
+    /// </exception>
+    public async ValueTask<int> TransactExpiringAsync(
+        List<ConsulTxnKv> operations,
+        string keyspacePath,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(keyspacePath);
+
+        var failed = await TransactAsync(operations, cancellationToken).ConfigureAwait(false);
+        if (failed == Applied)
+        {
+            Expiry.MarkRegistered(keyspacePath);
+        }
+
+        return failed;
+    }
+
+    /// <summary>
+    /// Counts the checks at the start of a transaction's operations: each operation before the first that isn't a
+    /// <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.
+    /// </summary>
+    /// <param name="operations">The operations.</param>
+    /// <returns>The number of checks.</returns>
+    private static int ChecksOf(IReadOnlyList<ConsulTxnKv> operations)
+    {
+        var checks = 0;
+        while (checks < operations.Count && IsCheck(operations[checks]))
+        {
+            checks++;
+        }
+
+        return checks;
+    }
+
+    /// <summary>
+    /// Returns whether an operation checks a key as a read found it.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <returns>True for a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.</returns>
+    private static bool IsCheck(ConsulTxnKv operation) =>
+        operation.Verb
+            is ConsulTxnKv.Verbs.CheckNotExists
+                or ConsulTxnKv.Verbs.CheckIndex
+                or ConsulTxnKv.Verbs.DeleteCas;
+}

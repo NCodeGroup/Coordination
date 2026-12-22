@@ -57,14 +57,33 @@ characters; a number is `n` and its decimal; a UUID is `u` and its hex digits.
 
 ## Primitives
 
-None yet: each arrives with its story under [#77](https://github.com/NCodeGroup/Coordination/issues/77), and until then
-the provider declares it unsupported. A time to live is a deadline on the host's clock, and a sweep deletes what is past
-it every `SweepInterval`, 5 seconds by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster sets on
-most nodes. Each sweep reads which keyspaces have held a key with a time to live and lists the expiry index of each, a
-request for each keyspace even when no key has expired; each key past its deadline then costs a read of its own, eight
-at once, and its delete shares a transaction with up to 31 others.
+The provider serves occurrences, counters, sequences and sets; each other primitive arrives with its story under
+[#77](https://github.com/NCodeGroup/Coordination/issues/77), and until then the provider declares it unsupported. Each
+served primitive declares the profile's consistency and durability, each but sequences `expiry.caller-clock`, and
+counters `atomicity.across-partitions`.
+
+- **Occurrences**: one transaction that creates the key only when it is absent; a key past its deadline is replaced.
+- **Counters**: an increment reads the counter, then writes the sum in a transaction that holds only while no other
+  writer changed it; its time to live applies when it creates the counter. A batch of up to 16 reads its counters at
+  once and writes them in one transaction.
+- **Sequences**: next and reserve read, then write the last number handed out the same way; a sequence never expires.
+- **Sets**: each member is a key of its own with its own time to live, and the set's key holds its number of members,
+  so a set holds at most 10,000 live members. An add to a set of 10,000 members reads every member, which
+  `MaxResponseBytes` must hold, and makes room by deleting one past its deadline.
+
+An operation that reads, then writes, tries again when another writer changed what it read, up to
+`MaxConflictAttempts` times, 8 by default, each time after a random delay of up to 10 ms, doubled after each try, at
+most 200 ms; then it fails as `unavailable`, with nothing written.
+
+A time to live is a deadline on the host's clock, and a sweep deletes what is past it every `SweepInterval`, 5 seconds
+by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster sets on most nodes. Each sweep reads which
+keyspaces have held a key with a time to live and lists the expiry index of each, a request for each keyspace even when
+no key has expired; each key past its deadline then costs a read of its own, eight at once, and its delete shares a
+transaction with up to 31 others. The expired members of a set share a read of the set's key, made again after each
+transaction of their bucket, and their deletes lower the set's count in the same transaction.
 
 ## Logging
 
 Event ids 6000 to 6999: 6001 and 6003, Warning, when the expiry sweep or its pass of a keyspace fails, and 6002 and
-6004, Error, when they fail unexpectedly.
+6004, Error, when they fail unexpectedly; 6005, Warning, when the sweep finds a set's key holding a value the provider
+didn't write, and deletes the set's expired members without lowering its count.

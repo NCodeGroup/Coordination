@@ -73,6 +73,13 @@ public sealed class ConsulProviderOptions
     public int MaxResponseBytes { get; set; } = ConsulSettings.DefaultMaxResponseBytes;
 
     /// <summary>
+    /// Gets or sets the number of times an operation that reads, then writes on a condition, such as a counter's
+    /// increment, tries when other writers change what it read; after the last it fails as <c>unavailable</c>, with
+    /// nothing written. It is 1 to 100, and 8 by default.
+    /// </summary>
+    public int MaxConflictAttempts { get; set; } = ConsulSettings.DefaultMaxConflictAttempts;
+
+    /// <summary>
     /// Gets or sets the time between two sweeps that delete the expired keys. Each sweep reads which keyspaces have
     /// held a key with a time to live and lists the expiry index of each, a request for each keyspace even when no key
     /// has expired; each key past its deadline then costs a read of its own, eight at once, and its delete shares a

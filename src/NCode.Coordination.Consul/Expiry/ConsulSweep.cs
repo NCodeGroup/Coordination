@@ -8,19 +8,20 @@ using Microsoft.Extensions.Logging;
 using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Logging;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Values;
 using NCode.Coordination.Consul.Wire;
 
 namespace NCode.Coordination.Consul.Expiry;
 
 /// <summary>
-/// One sweep of the expiry index: deletes each key whose deadline has passed, and each index entry that no longer
-/// matches its key, in every keyspace the index has registered.
+/// One sweep of the expiry index: deletes each key whose deadline has passed, lowering the count of the set whose
+/// member it is, and each index entry that no longer matches its key, in every keyspace the index has registered.
 /// </summary>
 /// <param name="server">The seam that sends the requests to Consul.</param>
 /// <param name="keys">The encoding of the key paths.</param>
 /// <param name="time">The clock of the deadlines.</param>
 /// <param name="logger">The logger that reports the failed pass of a keyspace.</param>
-// ADR-1041 rule 7.
+// ADR-1040 rule 9 and ADR-1041 rule 7.
 internal sealed class ConsulSweep(
     ConsulServer server,
     ConsulKeys keys,
@@ -29,18 +30,7 @@ internal sealed class ConsulSweep(
 )
 {
     /// <summary>
-    /// The most operations that the sweep of one entry takes in a transaction: one on the entry's key, a check or a
-    /// delete, and the delete of the entry itself.
-    /// </summary>
-    public const int OperationsPerEntry = 2;
-
-    /// <summary>
-    /// The most entries whose operations fit in one transaction, at <see cref="OperationsPerEntry"/> operations each.
-    /// </summary>
-    public const int EntriesPerTransaction = ConsulServer.MaxOperations / OperationsPerEntry;
-
-    /// <summary>
-    /// The most keys that the sweep of a bucket reads at once; <see cref="EntriesPerTransaction"/> is a multiple of it.
+    /// The most keys that the sweep of a bucket reads at once.
     /// </summary>
     public const int ReadsAtOnce = 8;
 
@@ -70,6 +60,19 @@ internal sealed class ConsulSweep(
     /// </summary>
     private ILogger<ConsulSweep> Logger { get; } =
         logger ?? throw new ArgumentNullException(nameof(logger));
+
+    /// <summary>
+    /// Gets the lock that guards <see cref="CountReads"/>, which the plans of a group of entries share.
+    /// </summary>
+    private Lock Gate { get; } = new();
+
+    /// <summary>
+    /// Gets the read of each set's key that the bucket being swept started, by the key's path, so the expired members
+    /// of one set share one read until a transaction is sent. The sweeper runs one sweep at a time, so one bucket uses
+    /// it at a time.
+    /// </summary>
+    private Dictionary<string, Task<ConsulSetCount?>> CountReads { get; } =
+        new(StringComparer.Ordinal);
 
     /// <summary>
     /// Sweeps every keyspace in the registry, and goes on to the next when the pass of one fails.
@@ -226,8 +229,10 @@ internal sealed class ConsulSweep(
     }
 
     /// <summary>
-    /// Sweeps the entries of one bucket in transactions of up to <see cref="EntriesPerTransaction"/> entries, reading
-    /// the keys of up to <see cref="ReadsAtOnce"/> entries at once and keeping the entries' order.
+    /// Sweeps the entries of one bucket, reading the keys of up to <see cref="ReadsAtOnce"/> entries at once and keeping
+    /// the entries' order. A transaction takes entries while their operations fit in
+    /// <see cref="ConsulServer.MaxOperations"/>: each entry's own, on its key and on the entry itself, and the write of
+    /// the count of each set whose members they delete, once per set.
     /// </summary>
     /// <param name="keyspacePath">The keyspace's path.</param>
     /// <param name="bucket">The bucket in seconds.</param>
@@ -245,12 +250,14 @@ internal sealed class ConsulSweep(
         var read = new ConsulRead { Recurse = true, Consistent = true };
         var entries = await Server.ReadAsync(start, read, cancellationToken).ConfigureAwait(false);
 
-        var batch = new List<ConsulTxnKv[]>(EntriesPerTransaction);
+        ForgetCountReads();
+        List<ConsulSweepEntry> batch = [];
+        var operations = 0;
         var all = entries.Entries;
         for (var first = 0; first < all.Length; first += ReadsAtOnce)
         {
             var count = Math.Min(ReadsAtOnce, all.Length - first);
-            var plans = new Task<ConsulTxnKv[]>[count];
+            var plans = new Task<ConsulSweepEntry>[count];
             for (var offset = 0; offset < count; offset++)
             {
                 var entry = all[first + offset];
@@ -262,21 +269,28 @@ internal sealed class ConsulSweep(
             // fails the pass of the whole keyspace, not only its entry's: a failed read is the server's failure, not
             // the entry's, and the next sweep runs the pass again.
             var planned = await Task.WhenAll(plans).ConfigureAwait(false);
-            foreach (var operations in planned)
+            foreach (var plan in planned)
             {
-                if (operations.Length == 0)
+                if (plan.Operations.Length == 0)
                 {
                     continue;
                 }
 
-                batch.Add(operations);
-                if (batch.Count < EntriesPerTransaction)
+                var cost = CostIn(batch, plan);
+                if (operations + cost > ConsulServer.MaxOperations)
                 {
-                    continue;
+                    await ApplyAsync(batch, cancellationToken).ConfigureAwait(false);
+                    batch.Clear();
+                    operations = 0;
+
+                    // The transaction may have written the counts of the sets it lowered, so the next group of entries
+                    // reads them again.
+                    ForgetCountReads();
+                    cost = CostIn(batch, plan);
                 }
 
-                await ApplyAsync(batch, cancellationToken).ConfigureAwait(false);
-                batch.Clear();
+                batch.Add(plan);
+                operations += cost;
             }
         }
 
@@ -295,9 +309,10 @@ internal sealed class ConsulSweep(
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">The token that cancels the sweep.</param>
     /// <returns>
-    /// The operations, or the shared empty array when the entry needs none, such as one that waits for its deadline.
+    /// The entry's operations and the set's count it lowers, or no operation when the entry needs no sweep yet, such as
+    /// one that waits for its deadline.
     /// </returns>
-    private async ValueTask<ConsulTxnKv[]> PlanAsync(
+    private async ValueTask<ConsulSweepEntry> PlanAsync(
         string keyspacePath,
         long bucket,
         long now,
@@ -307,7 +322,7 @@ internal sealed class ConsulSweep(
     {
         if (entry.Key is not { } entryPath)
         {
-            return [];
+            return ConsulSweepEntry.None;
         }
 
         var deleteEntry = Operation(ConsulTxnKv.Verbs.DeleteCas, entryPath, entry.ModifyIndex);
@@ -315,7 +330,7 @@ internal sealed class ConsulSweep(
         if (keyPath is null)
         {
             // The entry names no key of the keyspace, so it is deleted alone.
-            return [deleteEntry];
+            return new ConsulSweepEntry([deleteEntry], null);
         }
 
         var read = new ConsulRead { Consistent = true };
@@ -323,7 +338,7 @@ internal sealed class ConsulSweep(
         if (stored.Entries.Length == 0)
         {
             var checkAbsent = Operation(ConsulTxnKv.Verbs.CheckNotExists, keyPath, 0);
-            return [checkAbsent, deleteEntry];
+            return new ConsulSweepEntry([checkAbsent, deleteEntry], null);
         }
 
         var key = stored.Entries[0];
@@ -331,16 +346,102 @@ internal sealed class ConsulSweep(
         if (!inBucket)
         {
             var checkKey = Operation(ConsulTxnKv.Verbs.CheckIndex, keyPath, key.ModifyIndex);
-            return [checkKey, deleteEntry];
+            return new ConsulSweepEntry([checkKey, deleteEntry], null);
         }
 
         if (!ConsulDeadline.IsPast(key.Flags, now))
         {
-            return [];
+            return ConsulSweepEntry.None;
         }
 
-        var deleteKey = Operation(ConsulTxnKv.Verbs.DeleteCas, keyPath, key.ModifyIndex);
-        return [deleteKey, deleteEntry];
+        var setPath = ConsulKeys.SetOfMember(keyspacePath, keyPath);
+        var count = setPath is null
+            ? null
+            : await ReadCountOnceAsync(setPath, cancellationToken).ConfigureAwait(false);
+        if (count is null)
+        {
+            var deleteKey = Operation(ConsulTxnKv.Verbs.DeleteCas, keyPath, key.ModifyIndex);
+
+            return new ConsulSweepEntry([deleteKey, deleteEntry], null);
+        }
+
+        // A delete-cas of a member that another sweep or a remove already deleted applies, and the set's count would
+        // then be lowered a second time, so the member's own check comes before its delete.
+        var present = Operation(ConsulTxnKv.Verbs.CheckIndex, keyPath, key.ModifyIndex);
+        var deleteMember = Operation(ConsulTxnKv.Verbs.Delete, keyPath, 0);
+
+        return new ConsulSweepEntry([present, deleteMember, deleteEntry], count);
+    }
+
+    /// <summary>
+    /// Forgets every read of a set's key, so the next entry that lowers a set's count reads the key again.
+    /// </summary>
+    private void ForgetCountReads()
+    {
+        using var scope = Gate.EnterScope();
+        CountReads.Clear();
+    }
+
+    /// <summary>
+    /// Reads the count of the set whose member the sweep deletes, or shares the read that an earlier entry of the
+    /// bucket started.
+    /// </summary>
+    /// <param name="setPath">The path of the set's key.</param>
+    /// <param name="cancellationToken">The token that cancels the sweep.</param>
+    /// <returns>The read of the set's key, which every entry of the set awaits.</returns>
+    private ValueTask<ConsulSetCount?> ReadCountOnceAsync(
+        string setPath,
+        CancellationToken cancellationToken
+    )
+    {
+        using var scope = Gate.EnterScope();
+        if (!CountReads.TryGetValue(setPath, out var read))
+        {
+            // The read is kept as a task, since each entry of the set awaits it.
+            read = ReadCountAsync(setPath, cancellationToken).AsTask();
+            CountReads.Add(setPath, read);
+        }
+
+        return new ValueTask<ConsulSetCount?>(read);
+    }
+
+    /// <summary>
+    /// Reads the count of the set whose member the sweep deletes, and logs a value the provider didn't write.
+    /// </summary>
+    /// <param name="setPath">The path of the set's key.</param>
+    /// <param name="cancellationToken">The token that cancels the sweep.</param>
+    /// <returns>
+    /// The set's key as the read found it, or null when the set has no key or its key holds a value the provider
+    /// didn't write.
+    /// </returns>
+    /// <exception cref="CoordinationException">The read failed.</exception>
+    private async ValueTask<ConsulSetCount?> ReadCountAsync(
+        string setPath,
+        CancellationToken cancellationToken
+    )
+    {
+        var read = new ConsulRead { Consistent = true };
+        var found = await Server.ReadAsync(setPath, read, cancellationToken).ConfigureAwait(false);
+        if (found.Entries.IsEmpty)
+        {
+            return null;
+        }
+
+        var stored = found.Entries[0];
+        ConsulState state;
+        try
+        {
+            state = ConsulStates.Read(stored.Value);
+        }
+        catch (CoordinationException exception)
+        {
+            // Only the read of the value is tried, and it throws only for a value the provider didn't write: the
+            // set's members are deleted all the same, without a write of its count, and the pass goes on.
+            Logger.SweepCountUnreadable(exception);
+            return null;
+        }
+
+        return new ConsulSetCount(setPath, stored.ModifyIndex, state);
     }
 
     /// <summary>
@@ -364,22 +465,106 @@ internal sealed class ConsulSweep(
     }
 
     /// <summary>
-    /// Sends the operations of up to <see cref="EntriesPerTransaction"/> entries in one transaction, and sends each
-    /// entry's operations alone when Consul refuses the transaction, ignoring the refusal of an entry.
+    /// Returns the operations that an entry adds to a batch: its own, and the write of its set's count unless an entry
+    /// of the batch already lowers that count.
     /// </summary>
-    /// <param name="batch">The operations of each entry.</param>
+    /// <param name="batch">The entries of the batch.</param>
+    /// <param name="entry">The entry to add.</param>
+    /// <returns>The number of operations.</returns>
+    private static int CostIn(List<ConsulSweepEntry> batch, ConsulSweepEntry entry)
+    {
+        var cost = entry.Operations.Length;
+        if (entry.Count is { } count && !LowersCount(batch, batch.Count, count.Path))
+        {
+            cost++;
+        }
+
+        return cost;
+    }
+
+    /// <summary>
+    /// Returns whether one of the first entries of a batch lowers a set's count.
+    /// </summary>
+    /// <param name="batch">The entries of the batch.</param>
+    /// <param name="count">The number of entries, from the first, to look at.</param>
+    /// <param name="setPath">The path of the set's key.</param>
+    /// <returns>True when one of those entries lowers the set's count.</returns>
+    private static bool LowersCount(List<ConsulSweepEntry> batch, int count, string setPath)
+    {
+        for (var position = 0; position < count; position++)
+        {
+            if (batch[position].Count is { } lowered && lowered.Path == setPath)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Appends a write of the count of each set whose members a batch deletes: the count that the latest read of the
+    /// set found, less the members the batch deletes, at that read's index.
+    /// </summary>
+    /// <param name="operations">The operations of the batch's transaction, to which the writes are appended.</param>
+    /// <param name="batch">The entries of the batch.</param>
+    private static void AddCountWrites(List<ConsulTxnKv> operations, List<ConsulSweepEntry> batch)
+    {
+        for (var position = 0; position < batch.Count; position++)
+        {
+            if (batch[position].Count is not { } first || LowersCount(batch, position, first.Path))
+            {
+                continue;
+            }
+
+            var latest = first;
+            var deleted = 0;
+            for (var other = position; other < batch.Count; other++)
+            {
+                if (batch[other].Count is not { } count || count.Path != first.Path)
+                {
+                    continue;
+                }
+
+                deleted++;
+                if (count.Index > latest.Index)
+                {
+                    latest = count;
+                }
+            }
+
+            var remaining = Math.Max(latest.State.Count - deleted, 0);
+            var value = ConsulStates.WithCount(latest.State, remaining);
+            var write = new ConsulTxnKv
+            {
+                Verb = ConsulTxnKv.Verbs.Cas,
+                Key = latest.Path,
+                Value = value,
+                Index = latest.Index,
+            };
+            operations.Add(write);
+        }
+    }
+
+    /// <summary>
+    /// Sends the operations of a batch in one transaction, with the writes of the sets' counts it lowers, and sends
+    /// each entry alone when Consul refuses the transaction, ignoring the refusal of an entry.
+    /// </summary>
+    /// <param name="batch">The entries of the batch.</param>
     /// <param name="cancellationToken">The token that cancels the sweep.</param>
     /// <returns>A task that completes when the entries are sent.</returns>
     private async ValueTask ApplyAsync(
-        List<ConsulTxnKv[]> batch,
+        List<ConsulSweepEntry> batch,
         CancellationToken cancellationToken
     )
     {
-        var operations = new List<ConsulTxnKv>(batch.Count * OperationsPerEntry);
+        var operations = new List<ConsulTxnKv>(ConsulServer.MaxOperations);
         foreach (var entry in batch)
         {
-            operations.AddRange(entry);
+            operations.AddRange(entry.Operations);
         }
+
+        AddCountWrites(operations, batch);
 
         var outcome = await Server
             .TransactAsync(operations, cancellationToken)
@@ -391,8 +576,10 @@ internal sealed class ConsulSweep(
 
         foreach (var entry in batch)
         {
-            // A refusal means another instance swept the entry or its key changed, and the next sweep decides again.
-            _ = await Server.TransactAsync(entry, cancellationToken).ConfigureAwait(false);
+            // A refusal means another instance swept the entry, or its key or its set's count changed, and the next
+            // sweep decides again.
+            List<ConsulSweepEntry> alone = [entry];
+            await ApplyAsync(alone, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -18,6 +18,11 @@ internal sealed class ConsulSettings(Uri address, string keyPrefix)
     public const int DefaultMaxResponseBytes = 16_777_216;
 
     /// <summary>
+    /// The default number of attempts of an operation that reads, then writes on a condition.
+    /// </summary>
+    public const int DefaultMaxConflictAttempts = 8;
+
+    /// <summary>
     /// Gets the default time a request may take.
     /// </summary>
     public static TimeSpan DefaultRequestTimeout { get; } = TimeSpan.FromSeconds(10);
@@ -63,6 +68,11 @@ internal sealed class ConsulSettings(Uri address, string keyPrefix)
     /// Gets the largest answer the seam reads, in bytes of its body.
     /// </summary>
     public int MaxResponseBytes { get; init; } = DefaultMaxResponseBytes;
+
+    /// <summary>
+    /// Gets the number of times an operation that reads, then writes on a condition, tries before it gives up.
+    /// </summary>
+    public int MaxConflictAttempts { get; init; } = DefaultMaxConflictAttempts;
 
     /// <summary>
     /// Gets the time a blocking query waits for a change.

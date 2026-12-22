@@ -32,4 +32,10 @@ internal static class EventIds
     /// The pass of one keyspace of the sweep failed unexpectedly.
     /// </summary>
     public const int SweepPassFaulted = Base + 4;
+
+    /// <summary>
+    /// The sweep found a set's key holding a value the provider didn't write, and deletes the set's expired members
+    /// without lowering its count.
+    /// </summary>
+    public const int SweepCountUnreadable = Base + 5;
 }

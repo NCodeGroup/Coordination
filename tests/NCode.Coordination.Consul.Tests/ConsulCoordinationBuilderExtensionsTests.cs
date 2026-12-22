@@ -282,6 +282,27 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(101)]
+    public void AddConsulProvider_ConflictAttemptsOutOfRange_Throws(int attempts)
+    {
+        var builder = CreateBuilder();
+        var expected = ConsulCoordinationBuilderExtensions.MaxConflictAttemptsMessage;
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            builder.Object.AddConsulProvider(options =>
+            {
+                options.Address = Address;
+                options.MaxConflictAttempts = attempts;
+            })
+        );
+
+        Assert.Equal("configure", exception.ParamName);
+        Assert.Equal(attempts, exception.ActualValue);
+        Assert.StartsWith(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(999L)]
     [InlineData(3_660_000L)]
     public void AddConsulProvider_SweepIntervalOutOfRange_Throws(long milliseconds)
@@ -345,6 +366,29 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         var created = factory(services);
         using var provider = Assert.IsType<ConsulProvider>(created);
         Assert.Equal(1_024, provider.Server.Settings.MaxResponseBytes);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public async Task AddConsulProvider_ConflictAttemptsAtTheEndsOfTheirRange_ReachTheProvider(
+        int attempts
+    )
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+
+        builder.Object.AddConsulProvider(options =>
+        {
+            options.Address = Address;
+            options.MaxConflictAttempts = attempts;
+        });
+
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<ConsulProvider>(created);
+        Assert.Equal(attempts, provider.Server.Settings.MaxConflictAttempts);
     }
 
     [Theory]
@@ -457,6 +501,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         var expectedTimeout = TimeSpan.FromSeconds(10);
         Assert.Equal(expectedTimeout, settings.RequestTimeout);
         Assert.Equal(16_777_216, settings.MaxResponseBytes);
+        Assert.Equal(8, settings.MaxConflictAttempts);
         var expectedSweep = TimeSpan.FromSeconds(5);
         Assert.Equal(expectedSweep, settings.SweepInterval);
         Assert.False(settings.AllowUnencryptedConnections);
@@ -490,6 +535,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
             options.AllowUnencryptedConnections = true;
             options.RequestTimeout = requestTimeout;
             options.MaxResponseBytes = 20 << 20;
+            options.MaxConflictAttempts = 3;
             options.SweepInterval = sweepInterval;
         });
 
@@ -506,6 +552,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal("dc-1_a", settings.Datacenter);
         Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(20 << 20, settings.MaxResponseBytes);
+        Assert.Equal(3, settings.MaxConflictAttempts);
         Assert.Equal(sweepInterval, settings.SweepInterval);
         Assert.True(settings.AllowUnencryptedConnections);
     }
@@ -608,6 +655,20 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         var message = ConsulCoordinationBuilderExtensions.MaxResponseBytesMessage;
 
         Assert.Equal("ConsulProviderOptions.MaxResponseBytes is at least 1,024.", message);
+    }
+
+    #endregion
+
+    #region MaxConflictAttemptsMessage Property Tests
+
+    [Fact]
+    public void MaxConflictAttemptsMessage_Always_NamesTheBoundsOfTheAttempts()
+    {
+        const string expected = "ConsulProviderOptions.MaxConflictAttempts is 1 to 100.";
+
+        var message = ConsulCoordinationBuilderExtensions.MaxConflictAttemptsMessage;
+
+        Assert.Equal(expected, message);
     }
 
     #endregion
