@@ -11,7 +11,9 @@ namespace NCode.Coordination.Consul.Counters.Tests;
 
 public sealed class ConsulCounterServiceTests : IDisposable
 {
-    private const string CounterPath = "ncode-coordination/prod/tcell/_c/tc/";
+    private const string CounterPath = "ncode-coordination/prod/ttcell/_c/tc/";
+
+    private const string CounterRoute = "/v1/kv/" + CounterPath;
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
@@ -26,6 +28,25 @@ public sealed class ConsulCounterServiceTests : IDisposable
     private ConsulTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
+
+    private static ConsulScriptedAnswer StoredCount(
+        long count,
+        ulong modifyIndex,
+        DateTimeOffset deadline
+    )
+    {
+        var value = ConsulStates.WriteCount(Key, count);
+        var flags = (ulong)deadline.ToUnixTimeMilliseconds();
+        var entry = new ConsulKvEntry
+        {
+            Key = CounterPath,
+            Value = value,
+            Flags = flags,
+            ModifyIndex = modifyIndex,
+        };
+
+        return ConsulScriptedAnswer.Stored(entry);
+    }
 
     private ConsulCounterService CreateService(ConsulScriptedHandler handler)
     {
@@ -153,6 +174,32 @@ public sealed class ConsulCounterServiceTests : IDisposable
         Assert.Equal(expected, exception.Message);
     }
 
+    [Fact]
+    public async Task IncrementAsync_CounterChangedBeforeTheWrite_ReturnsTheCountAfterTheChange()
+    {
+        var live = Start.AddHours(1);
+        var first = StoredCount(4, 3, live);
+        var changed = ConsulScriptedAnswer.RolledBack(0);
+        var second = StoredCount(5, 4, live);
+        var handler = new ConsulScriptedHandler(
+            first,
+            changed,
+            second,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+
+        var count = await service.IncrementAsync(
+            Key,
+            1,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(6, count);
+    }
+
     #endregion
 
     #region ReadAsync Tests
@@ -170,6 +217,19 @@ public sealed class ConsulCounterServiceTests : IDisposable
         Assert.Equal("key", exception.ParamName);
     }
 
+    [Fact]
+    public async Task ReadAsync_CounterPastItsDeadline_ReturnsZero()
+    {
+        var past = Start.AddSeconds(-1);
+        var stored = StoredCount(7, 3, past);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var count = await service.ReadAsync(Key, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, count);
+    }
+
     #endregion
 
     #region ResetAsync Tests
@@ -185,6 +245,20 @@ public sealed class ConsulCounterServiceTests : IDisposable
         );
 
         Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ResetAsync_Key_SendsOneDeleteOfItsKey()
+    {
+        var deleted = ConsulScriptedAnswer.Ok("true");
+        var handler = new ConsulScriptedHandler(deleted);
+        var service = CreateService(handler);
+
+        await service.ResetAsync(Key, null, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Delete, request.Method);
+        Assert.Equal(CounterRoute, request.Target);
     }
 
     #endregion
@@ -324,6 +398,29 @@ public sealed class ConsulCounterServiceTests : IDisposable
         );
 
         Assert.Equal(CoordinationLimits.MaxBatchIncrements, result.Counts.Length);
+    }
+
+    [Fact]
+    public async Task IncrementBatchAsync_FirstIncrementPastItsLimit_ReportsItExceeded()
+    {
+        var handler = new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+        var otherKey = Keyspace.CreateKey("d");
+        var first = new CounterIncrement(Key, 5, 3, TimeToLive);
+        var second = new CounterIncrement(otherKey, 1, long.MaxValue, TimeToLive);
+        CounterIncrement[] increments = [first, second];
+
+        var result = await service.IncrementBatchAsync(
+            increments,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0, result.ExceededIndex);
     }
 
     #endregion
