@@ -444,11 +444,13 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         await WriteLinesAsync(body, cancellationToken, Created);
         await WriteLinesAsync(body, cancellationToken, Compacted);
 
-        Assert.True(await firstMoving);
+        var firstMoved = await firstMoving;
+        Assert.True(firstMoved);
         Assert.True(firstWatch.Current.IsResync);
         var firstWatchEnded = await firstWatch.MoveNextAsync();
         Assert.False(firstWatchEnded);
-        Assert.True(await secondMoving);
+        var secondMoved = await secondMoving;
+        Assert.True(secondMoved);
         Assert.True(secondWatch.Current.IsResync);
         var secondWatchEnded = await secondWatch.MoveNextAsync();
         Assert.False(secondWatchEnded);
