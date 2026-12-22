@@ -22,9 +22,6 @@ public sealed class ConsulLeaseServiceTests : IDisposable
     private const string BlockingRoute =
         "/v1/kv/ncode-coordination/prod/ttcell/_l/tres/?index=1&wait=50000ms";
 
-    private const string BoundRenewalMessage =
-        "A grant bound to a session lives as its session does, so it is never renewed.";
-
     private const ulong StoredIndex = 7;
 
     private const ulong CreatedIndex = 9;
@@ -470,7 +467,11 @@ public sealed class ConsulLeaseServiceTests : IDisposable
                 .AsTask()
         );
 
-        Assert.StartsWith(BoundRenewalMessage, exception.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            ConsulGrantor.BoundRenewalMessage,
+            exception.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]

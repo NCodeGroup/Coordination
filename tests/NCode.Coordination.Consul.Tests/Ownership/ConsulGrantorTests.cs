@@ -22,9 +22,6 @@ public sealed class ConsulGrantorTests : IDisposable
 
     private const string OtherPath = "ncode-coordination/prod/ttcell/_l/tother/";
 
-    private const string NoIndexMessage =
-        "Consul applied the grant but named no index at which it created the grant's key, so its fencing token is unknown.";
-
     private const string GrantName = "grant";
 
     private const string BoundRenewalMessage =
@@ -500,7 +497,7 @@ public sealed class ConsulGrantorTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
-        Assert.Equal(NoIndexMessage, exception.Message);
+        Assert.Equal(ConsulGrants.NoIndexMessage, exception.Message);
     }
 
     #endregion

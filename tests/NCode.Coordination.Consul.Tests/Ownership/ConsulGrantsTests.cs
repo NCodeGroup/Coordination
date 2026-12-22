@@ -16,9 +16,6 @@ public sealed class ConsulGrantsTests
     private const string NoIndexMessage =
         "Consul applied the grant but named no index at which it created the grant's key, so its fencing token is unknown.";
 
-    private const string UnreadableMessage =
-        "A value under the provider's key prefix in Consul isn't one the provider wrote, so the operation stopped.";
-
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static CoordinationKey Resource { get; } = Keyspace.CreateKey("res");
@@ -40,7 +37,7 @@ public sealed class ConsulGrantsTests
     {
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(UnreadableMessage, exception.Message);
+        Assert.Equal(ConsulStates.UnreadableMessage, exception.Message);
     }
 
     #region CreatedAt Tests
