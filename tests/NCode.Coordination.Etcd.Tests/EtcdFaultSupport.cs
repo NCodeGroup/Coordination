@@ -153,4 +153,64 @@ internal static class EtcdFaultSupport
             }
         }
     }
+
+    /// <summary>
+    /// Runs work while a fault lasts, then the repair that ends the fault, whether the work succeeds or fails. The
+    /// repair runs on a token of its own, bounded by how long a test waits for a member to answer again, so a canceled
+    /// test still repairs, and it hides no failure: when the work and the repair both fail, both are thrown, the work's
+    /// failure first.
+    /// </summary>
+    /// <typeparam name="T">The type of the work's result.</typeparam>
+    /// <param name="work">The work to run while the fault lasts.</param>
+    /// <param name="repair">The repair that ends the fault.</param>
+    /// <param name="cancellationToken">The token that cancels the work.</param>
+    /// <returns>The work's result, once the repair is done.</returns>
+    /// <exception cref="AggregateException">
+    /// The work and the repair failed: it holds the work's failure, then the repair's.
+    /// </exception>
+    public static async ValueTask<T> RunThenRepairAsync<T>(
+        Func<CancellationToken, ValueTask<T>> work,
+        Func<CancellationToken, ValueTask> repair,
+        CancellationToken cancellationToken
+    )
+    {
+        T result;
+        try
+        {
+            result = await work(cancellationToken);
+        }
+        catch (Exception failure)
+        {
+            await RepairAsync(repair, failure);
+            throw;
+        }
+
+        await RepairAsync(repair, null);
+        return result;
+    }
+
+    /// <summary>
+    /// Runs a repair on a token of its own, bounded by how long a test waits for a member to answer again.
+    /// </summary>
+    /// <param name="repair">The repair that ends the fault.</param>
+    /// <param name="failure">The work's failure, or null when the work succeeded.</param>
+    /// <returns>A task that completes when the repair is done.</returns>
+    /// <exception cref="AggregateException">
+    /// The work and the repair failed: it holds <paramref name="failure"/>, then the repair's failure.
+    /// </exception>
+    private static async ValueTask RepairAsync(
+        Func<CancellationToken, ValueTask> repair,
+        Exception? failure
+    )
+    {
+        using var limit = new CancellationTokenSource(WaitLimit);
+        try
+        {
+            await repair(limit.Token);
+        }
+        catch (Exception exception) when (failure is not null)
+        {
+            throw new AggregateException(failure, exception);
+        }
+    }
 }
