@@ -15,7 +15,13 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     private static Uri ClosedAddress { get; } = new("http://127.0.0.1:1/");
 
     private static ImmutableArray<Primitive> Served { get; } =
-    [Primitives.Occurrence, Primitives.Counter, Primitives.Sequence, Primitives.Set];
+    [
+        Primitives.Occurrence,
+        Primitives.Counter,
+        Primitives.Sequence,
+        Primitives.Set,
+        Primitives.Record,
+    ];
 
     public static TheoryData<ConsulProfile> Profiles { get; } =
     [ConsulProfiles.Cluster, ConsulProfiles.SingleServer];
@@ -201,15 +207,17 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     }
 
     [Fact]
-    public void Declaration_Always_DeclaresEachPrimitiveItDoesNotServeUnsupported()
+    public void Declaration_Always_DeclaresEachPrimitiveItDoesNotBuildYetUnsupported()
     {
         using var provider = CreateProvider(ClosedAddress, ConsulProfiles.SingleServer);
 
         var unserved = provider
-            .Declaration.Primitives.Where(support => !Served.Contains(support.Primitive))
+            .Declaration.Primitives.Where(support =>
+                !Served.Contains(support.Primitive) && support.Primitive != Primitives.Transaction
+            )
             .ToList();
 
-        Assert.Equal(10, unserved.Count);
+        Assert.Equal(8, unserved.Count);
         Assert.All(unserved, support =>
         {
             Assert.False(support.IsSupported);
@@ -293,6 +301,38 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         Assert.Equal<Guarantee>(expected, support.Guarantees);
     }
 
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresRecordsWithTheProfilesGuaranteesOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Record);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresTransactionsUnsupported(ConsulProfile profile)
+    {
+        var support = SupportOf(profile, Primitives.Transaction);
+
+        Assert.False(support.IsSupported);
+    }
+
+    [Fact]
+    public void Declare_Profile_GivesTheReasonConsulsTransactionsCannotServeThem()
+    {
+        const string expected =
+            "Consul's transactions compare no values and have no else branch, so the Consul provider doesn't serve transactions of conditions and two branches of writes.";
+
+        var support = SupportOf(ConsulProfiles.Cluster, Primitives.Transaction);
+
+        Assert.Equal(expected, support.UnsupportedReason);
+    }
+
     #endregion
 
     #region GetPrimitiveService Tests
@@ -302,6 +342,7 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     [InlineData(typeof(ICounterService))]
     [InlineData(typeof(ISequenceService))]
     [InlineData(typeof(ISetService))]
+    [InlineData(typeof(IRecordService))]
     public void GetPrimitiveService_ServedType_ImplementsIt(Type serviceType)
     {
         using var provider = CreateProvider(ClosedAddress);
@@ -317,7 +358,7 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     {
         using var provider = CreateProvider(ClosedAddress);
 
-        var service = provider.GetPrimitiveService(typeof(IRecordService));
+        var service = provider.GetPrimitiveService(typeof(ITransactionService));
 
         Assert.Null(service);
     }

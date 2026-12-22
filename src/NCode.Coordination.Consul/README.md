@@ -57,7 +57,8 @@ characters; a number is `n` and its decimal; a UUID is `u` and its hex digits.
 
 ## Primitives
 
-The provider serves occurrences, counters, sequences and sets; each other primitive arrives with its story under
+The provider serves occurrences, counters, sequences, sets and records. It declares transactions unsupported, since
+Consul's transactions compare no values and have no else branch; each other primitive arrives with its story under
 [#77](https://github.com/NCodeGroup/Coordination/issues/77), and until then the provider declares it unsupported. Each
 served primitive declares the profile's consistency and durability, each but sequences `expiry.caller-clock`, and
 counters `atomicity.across-partitions`.
@@ -70,6 +71,12 @@ counters `atomicity.across-partitions`.
 - **Sets**: each member is a key of its own with its own time to live, and the set's key holds its number of members,
   so a set holds at most 10,000 live members. An add to a set of 10,000 members reads every member, which
   `MaxResponseBytes` must hold, and makes room by deleting one past its deadline.
+- **Records**: a record is a key whose modify index is its revision. A create is one transaction that writes the key
+  only when it is absent, and replaces one past its deadline; a read is one consistent read; a compare-and-swap, a
+  compare-and-delete and a take read the record, then write or delete it in a transaction that holds only while its
+  index is unchanged. A listing's page reads every record under the prefix in one consistent read, which
+  `MaxResponseBytes` must hold, orders them by the digests of their paths, and gives a continuation token of 43
+  characters and a revision no lower than any record it lists. A record bound to a session fails as `unsupported`.
 
 An operation that reads, then writes, tries again when another writer changed what it read, up to
 `MaxConflictAttempts` times, 8 by default, each time after a random delay of up to 10 ms, doubled after each try, at

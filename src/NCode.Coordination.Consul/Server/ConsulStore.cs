@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Wire;
@@ -72,36 +73,9 @@ internal sealed class ConsulStore
         CancellationToken cancellationToken
     )
     {
-        ArgumentNullException.ThrowIfNull(operations);
+        var (failed, _) = await SendAsync(operations, cancellationToken).ConfigureAwait(false);
 
-        var checks = ChecksOf(operations);
-        var outcome = await Server
-            .TransactAsync(operations, cancellationToken)
-            .ConfigureAwait(false);
-        if (outcome.Applied)
-        {
-            return Applied;
-        }
-
-        var failed = outcome.FirstFailedIndex();
-        if (failed >= 0 && failed < checks)
-        {
-            return failed;
-        }
-
-        if (failed >= checks && failed < operations.Count && operations[failed].Key is { } path)
-        {
-            // Only a write failed, after each check before it passed. A read of its key with the same token fails as
-            // access-denied when the token may not touch the key, which is how Consul refuses such a write.
-            var read = new ConsulRead();
-            await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
-        }
-
-        throw new CoordinationException(
-            CoordinationErrorCodes.Unavailable,
-            outcomeUnknown: false,
-            RefusedMessage
-        );
+        return failed;
     }
 
     /// <summary>
@@ -129,13 +103,98 @@ internal sealed class ConsulStore
     {
         ArgumentNullException.ThrowIfNull(keyspacePath);
 
-        var failed = await TransactAsync(operations, cancellationToken).ConfigureAwait(false);
-        if (failed == Applied)
+        var (failed, _) = await TransactWritingAsync(operations, keyspacePath, cancellationToken)
+            .ConfigureAwait(false);
+
+        return failed;
+    }
+
+    /// <summary>
+    /// Sends a transaction as <see cref="TransactAsync"/> does, and returns the index that Consul gave its writes. The
+    /// keyspace is marked registered with the expiry index only for a non-null path, so a transaction of persistent
+    /// writes adds no registration.
+    /// </summary>
+    /// <param name="operations">
+    /// The operations: the checks first, then the writes, with each key's expiry entry and the keyspace's registration
+    /// when the keys carry a deadline.
+    /// </param>
+    /// <param name="keyspacePath">The path of the keyspace of the keys, or null when none carries a deadline.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// The position of the first check that failed, or -1 when Consul applied the transaction; and the highest
+    /// <c>ModifyIndex</c> of the results of an applied transaction, which is 0 when the answer names none or when a
+    /// check failed.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The operations are null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or Consul refused a write after each check passed.
+    /// </exception>
+    public async ValueTask<(int Failed, ulong Index)> TransactWritingAsync(
+        IReadOnlyList<ConsulTxnKv> operations,
+        string? keyspacePath,
+        CancellationToken cancellationToken
+    )
+    {
+        var sent = await SendAsync(operations, cancellationToken).ConfigureAwait(false);
+        if (sent.Failed == Applied && keyspacePath is not null)
         {
             Expiry.MarkRegistered(keyspacePath);
         }
 
-        return failed;
+        return sent;
+    }
+
+    /// <summary>
+    /// Sends a transaction whose first operations are its checks, and finds which check failed when Consul rolled it
+    /// back.
+    /// </summary>
+    /// <param name="operations">The operations: the checks first, then the writes.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// <see cref="Applied"/> and the highest <c>ModifyIndex</c> of the results when Consul applied the transaction, or
+    /// else the position of the first check that failed and 0.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The operations are null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or Consul refused a write after each check passed.
+    /// </exception>
+    private async ValueTask<(int Failed, ulong Index)> SendAsync(
+        IReadOnlyList<ConsulTxnKv> operations,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+
+        var checks = ChecksOf(operations);
+        var outcome = await Server
+            .TransactAsync(operations, cancellationToken)
+            .ConfigureAwait(false);
+        if (outcome.Applied)
+        {
+            var index = HighestIndexOf(outcome.Results);
+
+            return (Applied, index);
+        }
+
+        var failed = outcome.FirstFailedIndex();
+        if (failed >= 0 && failed < checks)
+        {
+            return (failed, 0);
+        }
+
+        if (failed >= checks && failed < operations.Count && operations[failed].Key is { } path)
+        {
+            // Only a write failed, after each check before it passed. A read of its key with the same token fails as
+            // access-denied when the token may not touch the key, which is how Consul refuses such a write.
+            var read = new ConsulRead();
+            await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+        }
+
+        throw new CoordinationException(
+            CoordinationErrorCodes.Unavailable,
+            outcomeUnknown: false,
+            RefusedMessage
+        );
     }
 
     /// <summary>
@@ -153,6 +212,22 @@ internal sealed class ConsulStore
         }
 
         return checks;
+    }
+
+    /// <summary>
+    /// Finds the highest <c>ModifyIndex</c> among the results of a committed transaction.
+    /// </summary>
+    /// <param name="results">The entries that the operations read or wrote.</param>
+    /// <returns>The highest index, or 0 when there are no results.</returns>
+    private static ulong HighestIndexOf(ImmutableArray<ConsulKvEntry> results)
+    {
+        ulong highest = 0;
+        foreach (var result in results)
+        {
+            highest = Math.Max(highest, result.ModifyIndex);
+        }
+
+        return highest;
     }
 
     /// <summary>

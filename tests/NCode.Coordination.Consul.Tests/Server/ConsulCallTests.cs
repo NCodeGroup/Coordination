@@ -8,6 +8,7 @@ namespace NCode.Coordination.Consul.Server.Tests;
 public sealed class ConsulCallTests
 {
     private const string ExtensionName = "consul.unknown";
+    private const string ValueName = "value";
 
     private static OperationOptions WithExtension { get; } =
         new() { Extensions = ImmutableDictionary<string, string>.Empty.Add(ExtensionName, "on") };
@@ -79,6 +80,60 @@ public sealed class ConsulCallTests
         );
 
         Assert.Equal(canceled, exception.CancellationToken);
+    }
+
+    #endregion
+
+    #region ValueTooLongMessage Property Tests
+
+    [Fact]
+    public void ValueTooLongMessage_Always_NamesTheLargestValue()
+    {
+        const string expected = "A value has at most 65,536 bytes.";
+
+        Assert.Equal(expected, ConsulCall.ValueTooLongMessage);
+    }
+
+    #endregion
+
+    #region CheckValue Tests
+
+    [Fact]
+    public void CheckValue_LargestValue_Passes()
+    {
+        var value = new byte[CoordinationLimits.MaxValueLength];
+
+        var exception = Record.Exception(() => ConsulCall.CheckValue(value, ValueName));
+
+        Assert.Null(exception);
+    }
+
+    [Fact]
+    public void CheckValue_LongerValue_ThrowsForTheParameter()
+    {
+        var value = new byte[CoordinationLimits.MaxValueLength + 1];
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            ConsulCall.CheckValue(value, ValueName)
+        );
+
+        Assert.Equal(ValueName, exception.ParamName);
+    }
+
+    [Fact]
+    public void CheckValue_LongerValue_ThrowsTheValueTooLongMessage()
+    {
+        var value = new byte[CoordinationLimits.MaxValueLength + 1];
+
+        var exception = Assert.Throws<ArgumentException>(() =>
+            ConsulCall.CheckValue(value, ValueName)
+        );
+
+        Assert.StartsWith(
+            ConsulCall.ValueTooLongMessage,
+            exception.Message,
+            StringComparison.Ordinal
+        );
     }
 
     #endregion

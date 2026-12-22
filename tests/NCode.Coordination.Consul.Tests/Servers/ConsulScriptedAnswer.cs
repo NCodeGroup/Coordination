@@ -44,14 +44,32 @@ internal sealed record ConsulScriptedAnswer(HttpStatusCode Status, string Body)
     public static ConsulScriptedAnswer Ok(string body) => new(HttpStatusCode.OK, body);
 
     /// <summary>
-    /// Creates the answer to a read that found one key.
+    /// Creates the answer to a read that found keys.
     /// </summary>
-    /// <param name="entry">The key as the read found it.</param>
+    /// <param name="entries">The keys as the read found them.</param>
     /// <returns>The answer.</returns>
-    public static ConsulScriptedAnswer Stored(ConsulKvEntry entry)
+    public static ConsulScriptedAnswer Stored(params ConsulKvEntry[] entries)
     {
-        ConsulKvEntry[] entries = [entry];
         var body = JsonSerializer.Serialize(entries, ConsulJsonContext.Default.ConsulKvEntryArray);
+
+        return new ConsulScriptedAnswer(HttpStatusCode.OK, body);
+    }
+
+    /// <summary>
+    /// Creates the answer to a transaction that Consul applied, with one result for each entry.
+    /// </summary>
+    /// <param name="entries">The entries that the transaction's operations wrote.</param>
+    /// <returns>The answer.</returns>
+    public static ConsulScriptedAnswer AppliedWith(params ConsulKvEntry[] entries)
+    {
+        var results = new ConsulTxnResult[entries.Length];
+        for (var position = 0; position < results.Length; position++)
+        {
+            results[position] = new ConsulTxnResult { Kv = entries[position] };
+        }
+
+        var response = new ConsulTxnResponse { Results = results };
+        var body = JsonSerializer.Serialize(response, ConsulJsonContext.Default.ConsulTxnResponse);
 
         return new ConsulScriptedAnswer(HttpStatusCode.OK, body);
     }
