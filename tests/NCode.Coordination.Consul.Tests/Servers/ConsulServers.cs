@@ -28,6 +28,38 @@ public sealed class ConsulServers : IAsyncLifetime
         Environment.GetEnvironmentVariable(EnvironmentVariable) == "docker";
 
     /// <summary>
+    /// Returns a cluster of a release that the tests run against, once it is started.
+    /// </summary>
+    /// <param name="cluster">The cluster, or null when it is not started.</param>
+    /// <param name="release">The release of the cluster.</param>
+    /// <returns>The cluster.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The tests don't run against the release.</exception>
+    /// <exception cref="InvalidOperationException">The cluster is not started.</exception>
+    private static ConsulCluster Started(ConsulCluster? cluster, string release)
+    {
+        // Throws ArgumentOutOfRangeException for a release that the tests don't run against.
+        _ = ConsulImages.Of(release);
+
+        return cluster
+            ?? throw new InvalidOperationException("The Consul servers are not started.");
+    }
+
+    /// <summary>
+    /// Waits for a cluster to start and keeps it.
+    /// </summary>
+    /// <param name="start">The start of the cluster.</param>
+    /// <param name="assign">Keeps the started cluster.</param>
+    /// <returns>A task that completes when the cluster is kept.</returns>
+    private static async ValueTask AssignAsync(
+        ValueTask<ConsulCluster> start,
+        Action<ConsulCluster> assign
+    )
+    {
+        var cluster = await start;
+        assign(cluster);
+    }
+
+    /// <summary>
     /// Gets or sets the server with ACLs of Consul 2.1, or null when it is not started.
     /// </summary>
     private ConsulCluster? Single21 { get; set; }
@@ -66,23 +98,6 @@ public sealed class ConsulServers : IAsyncLifetime
     /// <returns>The cluster of the release.</returns>
     internal ConsulCluster Cluster(string release) =>
         Started(release == ConsulImages.Release21 ? Cluster21 : Cluster20, release);
-
-    /// <summary>
-    /// Returns a cluster of a release that the tests run against, once it is started.
-    /// </summary>
-    /// <param name="cluster">The cluster, or null when it is not started.</param>
-    /// <param name="release">The release of the cluster.</param>
-    /// <returns>The cluster.</returns>
-    /// <exception cref="ArgumentOutOfRangeException">The tests don't run against the release.</exception>
-    /// <exception cref="InvalidOperationException">The cluster is not started.</exception>
-    private static ConsulCluster Started(ConsulCluster? cluster, string release)
-    {
-        // Throws ArgumentOutOfRangeException for a release that the tests don't run against.
-        _ = ConsulImages.Of(release);
-
-        return cluster
-            ?? throw new InvalidOperationException("The Consul servers are not started.");
-    }
 
     /// <inheritdoc />
     public async ValueTask InitializeAsync()
@@ -125,21 +140,6 @@ public sealed class ConsulServers : IAsyncLifetime
             await DisposeStartedAsync(exception);
             throw;
         }
-    }
-
-    /// <summary>
-    /// Waits for a cluster to start and keeps it.
-    /// </summary>
-    /// <param name="start">The start of the cluster.</param>
-    /// <param name="assign">Keeps the started cluster.</param>
-    /// <returns>A task that completes when the cluster is kept.</returns>
-    private static async ValueTask AssignAsync(
-        ValueTask<ConsulCluster> start,
-        Action<ConsulCluster> assign
-    )
-    {
-        var cluster = await start;
-        assign(cluster);
     }
 
     /// <inheritdoc />

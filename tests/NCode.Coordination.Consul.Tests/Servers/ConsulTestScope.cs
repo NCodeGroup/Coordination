@@ -18,11 +18,6 @@ internal sealed class ConsulTestScope : IDisposable
     public const string KeyPrefix = ConsulKeys.DefaultPrefix;
 
     /// <summary>
-    /// Gets the disposables that the scope disposes, in the order it took them.
-    /// </summary>
-    private List<IDisposable> Owned { get; } = [];
-
-    /// <summary>
     /// Returns a key that no other test writes.
     /// </summary>
     /// <param name="area">The segment after the prefix that groups the keys of one kind of test.</param>
@@ -33,6 +28,11 @@ internal sealed class ConsulTestScope : IDisposable
 
         return $"{KeyPrefix}{area}/{id}/";
     }
+
+    /// <summary>
+    /// Gets the disposables that the scope disposes, in the order it took them.
+    /// </summary>
+    private List<IDisposable> Owned { get; } = [];
 
     /// <summary>
     /// Takes a disposable that the scope disposes.
