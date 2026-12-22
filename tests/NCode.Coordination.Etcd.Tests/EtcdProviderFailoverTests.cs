@@ -70,29 +70,27 @@ public sealed class EtcdProviderFailoverTests
         var timedGrant = Assert.IsType<LeaseGrant>(timed.Grant);
 
         await cluster.PauseAsync(leader, cancellationToken);
-        KeepAliveResult renewed;
-        bool timedRenewed;
-        LeaseAcquireResult again;
-        try
-        {
-            _ = await cluster.WaitForLeaderAsync(leader, cancellationToken);
-            renewed = await EtcdFaultSupport.WaitUntilAnsweredAsync(
-                token => sessions.KeepAliveAsync(session.Id, null, token),
-                cancellationToken
-            );
-            timedRenewed = await EtcdFaultSupport.WaitUntilAnsweredAsync(
-                token => leases.RenewAsync(timedGrant, Lifetime, null, token),
-                cancellationToken
-            );
-            again = await EtcdFaultSupport.WaitUntilAnsweredAsync(
-                token => leases.TryAcquireAsync(boundKey, boundTerms, null, token),
-                cancellationToken
-            );
-        }
-        finally
-        {
-            await cluster.UnpauseAsync(leader, cancellationToken);
-        }
+        var (renewed, timedRenewed, again) = await EtcdFaultSupport.RunThenRepairAsync(
+            async token =>
+            {
+                _ = await cluster.WaitForLeaderAsync(leader, token);
+                var renewal = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+                    inner => sessions.KeepAliveAsync(session.Id, null, inner),
+                    token
+                );
+                var timedRenewal = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+                    inner => leases.RenewAsync(timedGrant, Lifetime, null, inner),
+                    token
+                );
+                var acquired = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+                    inner => leases.TryAcquireAsync(boundKey, boundTerms, null, inner),
+                    token
+                );
+                return (renewal, timedRenewal, acquired);
+            },
+            token => cluster.UnpauseAsync(leader, token),
+            cancellationToken
+        );
 
         Assert.True(renewed.IsRenewed);
         Assert.True(timedRenewed);
@@ -108,7 +106,7 @@ public sealed class EtcdProviderFailoverTests
     [EtcdServerTheory]
     [InlineData(EtcdImages.Release37)]
     [InlineData(EtcdImages.Release35)]
-    public async Task ReadAsync_OnAMemberCutOffFromTheOthers_FailsAsUnavailableAndWritesFailUnknown(
+    public async Task ReadAsync_OnAMemberCutOffFromTheOthers_FailsAsUnavailableAndWritesFailUnknownUntilThePeersResume(
         string release
     )
     {
@@ -135,22 +133,24 @@ public sealed class EtcdProviderFailoverTests
 
         await cluster.PauseAsync(1, cancellationToken);
         await cluster.PauseAsync(2, cancellationToken);
-        CoordinationException readFailure;
-        CoordinationException writeFailure;
-        try
-        {
-            var reading = records.ReadAsync(key, null, cancellationToken).AsTask();
-            var writing = records
-                .CreateAsync(lateKey, value, RecordLifetime.Persistent, null, cancellationToken)
-                .AsTask();
-            readFailure = await Assert.ThrowsAsync<CoordinationException>(() => reading);
-            writeFailure = await Assert.ThrowsAsync<CoordinationException>(() => writing);
-        }
-        finally
-        {
-            await cluster.UnpauseAsync(1, cancellationToken);
-            await cluster.UnpauseAsync(2, cancellationToken);
-        }
+        var (readFailure, writeFailure) = await EtcdFaultSupport.RunThenRepairAsync(
+            async token =>
+            {
+                var reading = records.ReadAsync(key, null, token).AsTask();
+                var writing = records
+                    .CreateAsync(lateKey, value, RecordLifetime.Persistent, null, token)
+                    .AsTask();
+                var read = await Assert.ThrowsAsync<CoordinationException>(() => reading);
+                var write = await Assert.ThrowsAsync<CoordinationException>(() => writing);
+                return (read, write);
+            },
+            async token =>
+            {
+                await cluster.UnpauseAsync(1, token);
+                await cluster.UnpauseAsync(2, token);
+            },
+            cancellationToken
+        );
 
         var stored = await EtcdFaultSupport.WaitUntilAnsweredAsync(
             token => records.ReadAsync(key, null, token),
