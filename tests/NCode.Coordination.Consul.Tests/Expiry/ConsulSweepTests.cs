@@ -58,6 +58,9 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
     private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(10);
 
+    private static byte[] AppliedBody { get; } =
+        Encoding.UTF8.GetBytes(ConsulScriptedAnswer.AppliedBody);
+
     private ConsulTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -283,7 +286,6 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             entries.Add(entry);
         }
 
-        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
         var handler = BucketHandler(entries, target =>
         {
             if (target.StartsWith("/v1/kv/p/prod/_r/", StringComparison.Ordinal))
@@ -293,7 +295,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
             if (target == TransactionRoute)
             {
-                return Answer(appliedBody);
+                return Answer(AppliedBody);
             }
 
             return null;
@@ -786,7 +788,6 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var firstBody = MemberBody(FirstMemberPath, 7);
         var secondBody = MemberBody(SecondMemberPath, 8);
         var countBody = CountBody(5, 9);
-        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
         var handler = BucketHandler(entries, target =>
         {
             return target switch
@@ -794,7 +795,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                 FirstMemberRoute => Answer(firstBody),
                 SecondMemberRoute => Answer(secondBody),
                 SetRoute => Answer(countBody),
-                TransactionRoute => Answer(appliedBody),
+                TransactionRoute => Answer(AppliedBody),
                 _ => null,
             };
         });
@@ -819,14 +820,13 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     {
         var entries = MemberEntries(FirstMemberPath);
         var firstBody = MemberBody(FirstMemberPath, 7);
-        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
         var handler = BucketHandler(entries, target =>
         {
             return target switch
             {
                 FirstMemberRoute => Answer(firstBody),
                 SetRoute => Answer([], HttpStatusCode.NotFound),
-                TransactionRoute => Answer(appliedBody),
+                TransactionRoute => Answer(AppliedBody),
                 _ => null,
             };
         });
@@ -852,7 +852,6 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
         var refusedBody =
             """{"Results":null,"Errors":[{"OpIndex":1,"What":"failed"}]}"""u8.ToArray();
-        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
         var transactions = 0;
         var handler = BucketHandler([firstEntry, secondEntry], target =>
         {
@@ -869,7 +868,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                 transactions++;
                 return transactions == 1
                     ? Answer(refusedBody, HttpStatusCode.Conflict)
-                    : Answer(appliedBody);
+                    : Answer(AppliedBody);
             }
 
             return null;
@@ -931,7 +930,6 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var secondEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, secondKeyPath);
         var firstEntry = Entry(firstEntryPath, firstKeyPath, 5);
         var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
-        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
         var secondReadSent = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
@@ -946,7 +944,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
                 if (target == TransactionRoute)
                 {
-                    return Answer(appliedBody);
+                    return Answer(AppliedBody);
                 }
 
                 return null;
