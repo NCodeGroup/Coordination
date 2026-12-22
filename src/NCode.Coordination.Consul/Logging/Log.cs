@@ -1,0 +1,61 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using Microsoft.Extensions.Logging;
+
+namespace NCode.Coordination.Consul.Logging;
+
+/// <summary>
+/// The Consul provider's source-generated log messages. No message carries a keyspace, key, segment, channel or
+/// topic, since they can name a tenant.
+/// </summary>
+internal static partial class Log
+{
+    /// <summary>
+    /// Logs that a whole sweep failed and that the next sweep runs it again.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.SweepFailed,
+        Level = LogLevel.Warning,
+        Message = "The expiry sweep failed; the next sweep runs it again."
+    )]
+    public static partial void SweepFailed(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that a whole sweep failed unexpectedly and that the next sweep runs it again.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.SweepFaulted,
+        Level = LogLevel.Error,
+        Message = "The expiry sweep failed unexpectedly; the next sweep runs it again."
+    )]
+    public static partial void SweepFaulted(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that the pass of one keyspace of the sweep failed and that the next sweep runs it again.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.SweepPassFailed,
+        Level = LogLevel.Warning,
+        Message = "The expiry sweep's pass of a keyspace failed; the next sweep runs it again."
+    )]
+    public static partial void SweepPassFailed(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that the pass of one keyspace of the sweep failed unexpectedly and that the next sweep runs it again.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.SweepPassFaulted,
+        Level = LogLevel.Error,
+        Message = "The expiry sweep's pass of a keyspace failed unexpectedly; the next sweep runs it again."
+    )]
+    public static partial void SweepPassFaulted(this ILogger logger, Exception exception);
+}

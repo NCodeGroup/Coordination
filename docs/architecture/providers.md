@@ -51,6 +51,12 @@ members:
 - `etcd-cluster`, the default, for three or more voting members.
 - `etcd-single-member`, for one member, such as on a development machine.
 
+The Consul provider, for Consul 2.0 or later, has a profile per size of its datacenter, and its probe counts the
+servers:
+
+- `consul-cluster`, the default, for three or more servers.
+- `consul-single-server`, for one server, such as on a development machine.
+
 A host whose service replicates in a way the probe cannot see passes a `PostgreSqlProfile` of its own. The provider
 READMEs list what each profile declares and the settings its probe checks.
 
@@ -62,12 +68,14 @@ READMEs list what each profile declares and the settings its probe checks.
 | RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
 | PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
 | etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves every primitive |
+| Consul | `consul` | NCode.Coordination.Consul | `AddConsulProvider` | Consul, through requests of its own to Consul's HTTP API; it serves no primitive until the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77) build them |
 
 The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
 [NCode.Coordination](../../src/NCode.Coordination/README.md),
 [NCode.Coordination.Resp](../../src/NCode.Coordination.Resp/README.md),
-[NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md) and
-[NCode.Coordination.Etcd](../../src/NCode.Coordination.Etcd/README.md) give each provider's options,
+[NCode.Coordination.PostgreSql](../../src/NCode.Coordination.PostgreSql/README.md),
+[NCode.Coordination.Etcd](../../src/NCode.Coordination.Etcd/README.md) and
+[NCode.Coordination.Consul](../../src/NCode.Coordination.Consul/README.md) give each provider's options,
 profiles, primitives and limits, and the [RESP](../benchmarks/resp.md) and
 [PostgreSQL](../benchmarks/postgresql.md) benchmarks measure those providers under load.
 
@@ -82,13 +90,14 @@ Two providers are planned and not finished:
   claims, [#74](https://github.com/NCodeGroup/Coordination/issues/74), and record watches and notifications,
   [#75](https://github.com/NCodeGroup/Coordination/issues/75), are built, with story
   [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its fault runs.
-- Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), with stories
-  [#79](https://github.com/NCodeGroup/Coordination/issues/79) to
-  [#84](https://github.com/NCodeGroup/Coordination/issues/84).
+- Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), whose foundation,
+  [#79](https://github.com/NCodeGroup/Coordination/issues/79), is built, with stories
+  [#80](https://github.com/NCodeGroup/Coordination/issues/80) to
+  [#84](https://github.com/NCodeGroup/Coordination/issues/84) for its primitives.
 
 Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
-stable release does not wait for either (ADR-1038, ADR-1046). The Consul package doesn't exist, and the etcd package
-serves every primitive.
+stable release does not wait for either (ADR-1038, ADR-1046). The Consul package declares every primitive unsupported
+until the story that builds it lands, and the etcd package serves every primitive.
 
 ## Writing a Provider
 
@@ -111,8 +120,9 @@ A provider meets this contract, and adds one entry to the "What the Providers De
 - It reports every failure as a `CoordinationException` and states `OutcomeUnknown` honestly, so a caller can tell a
   call that did not apply from one that may have.
 - It logs each failure its background work catches, with an event id from a band of its own: 1000 to 1999 for
-  NCode.Coordination, 2000 to 2999 for hosting, 3000 to 3999 for RESP and 4000 to 4999 for PostgreSQL. No entry
-  carries a keyspace, key, topic or secret, since they can name a tenant or hold a credential.
+  NCode.Coordination, 2000 to 2999 for hosting, 3000 to 3999 for RESP, 4000 to 4999 for PostgreSQL, 5000 to 5999 for
+  etcd and 6000 to 6999 for Consul. No entry carries a keyspace, key, topic or secret, since they can name a tenant or
+  hold a credential.
 - Its test project derives a sealed class from every contract suite of the conformance kit that its declarations call
   for (see Proving a Provider).
 - Its dependencies are permissively licensed and used through their public API, as [ORIGINALITY](../../ORIGINALITY.md)

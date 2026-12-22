@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NCode.Coordination.Consul</RootNamespace>
+    <Description>The Consul provider of NCode.Coordination: coordination over Consul 2.0 or later through requests of its own to Consul's HTTP API, with a profile per deployment that the startup probe checks against the server.</Description>
+    <PackageTags>coordination;distributed;cluster;consul</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NCode.Coordination.Abstractions/NCode.Coordination.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

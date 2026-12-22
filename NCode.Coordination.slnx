@@ -6,6 +6,7 @@
     <Project Path="src/NCode.Coordination.PostgreSql/NCode.Coordination.PostgreSql.csproj" />
     <Project Path="src/NCode.Coordination.Resp/NCode.Coordination.Resp.csproj" />
     <Project Path="src/NCode.Coordination.Etcd/NCode.Coordination.Etcd.csproj" />
+    <Project Path="src/NCode.Coordination.Consul/NCode.Coordination.Consul.csproj" />
     <Project Path="src/NCode.Coordination.Testing/NCode.Coordination.Testing.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
@@ -20,6 +21,7 @@
     <Project Path="tests/NCode.Coordination.PostgreSql.Tests/NCode.Coordination.PostgreSql.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Resp.Tests/NCode.Coordination.Resp.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Etcd.Tests/NCode.Coordination.Etcd.Tests.csproj" />
+    <Project Path="tests/NCode.Coordination.Consul.Tests/NCode.Coordination.Consul.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Testing.Tests/NCode.Coordination.Testing.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Resp.Benchmarks.Tests/NCode.Coordination.Resp.Benchmarks.Tests.csproj" />
     <Project Path="tests/NCode.Coordination.Benchmarks.Tests/NCode.Coordination.Benchmarks.Tests.csproj" />

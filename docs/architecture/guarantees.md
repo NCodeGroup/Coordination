@@ -115,6 +115,11 @@ bullet.
   `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
   `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
   `consistency.linearizable-until-failover`.
+- Consul (`Declare` in `src/NCode.Coordination.Consul/ConsulProvider.cs`): every primitive is declared unsupported
+  until the story of [#77](https://github.com/NCodeGroup/Coordination/issues/77) that builds it lands. Its profiles,
+  named in `src/NCode.Coordination.Consul/ConsulProfiles.cs`, are `consul-cluster`, the default, whose consistency
+  is `consistency.linearizable-across-failover`, and `consul-single-server`, whose consistency is
+  `consistency.linearizable-until-failover`; both declare `durability.durable`.
 
 Only the etcd provider's primitives declare `consistency.linearizable-across-failover`, under the `etcd-cluster`
 profile, and the Consul provider ([#77](https://github.com/NCodeGroup/Coordination/issues/77)) is planned for a server

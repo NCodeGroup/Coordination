@@ -1,0 +1,70 @@
+<!-- template:package-header -->
+# NCode.Coordination.Consul
+
+[![CI](https://github.com/NCodeGroup/Coordination/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/NCodeGroup/Coordination/actions/workflows/ci.yml?query=branch%3Amain) [![Target framework](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FNCodeGroup%2FCoordination%2Fmain%2Fsrc%2FNCode.Coordination.Consul%2FNCode.Coordination.Consul.csproj&query=%2F%2FTargetFramework%20%7C%20%2F%2FTargetFrameworks&label=target&logo=dotnet&color=512BD4)](https://www.nuget.org/packages/NCode.Coordination.Consul#supportedframeworks-body-tab) [![License](https://img.shields.io/github/license/NCodeGroup/Coordination)](https://github.com/NCodeGroup/Coordination/blob/main/LICENSE.txt)
+<!-- /template:package-header -->
+
+The Consul provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over Consul
+2.0 or later, through requests of its own to Consul's HTTP API.
+
+## Adding it
+
+```csharp
+services.AddCoordination(coordination => coordination
+    .AddConsulProvider(consul =>
+    {
+        consul.Address = new Uri("https://consul.internal:8501");
+        consul.Token = "...";
+    })
+    .Bind(new ProviderBinding(ConsulCoordinationBuilderExtensions.ProviderName)));
+```
+
+The provider builds and disposes an `HttpClient` that allows only TLS 1.2 and 1.3 and follows no redirect, or uses
+the host's, whose `Timeout` must be infinite or longer than its longest request, 63.125 seconds with the default
+settings, and never disposes it. The address uses `https` unless it is `localhost`, an address in 127.0.0.0/8 or `::1`,
+or the host's start fails as `unsupported`; `AllowUnencryptedConnections` allows plain http. The ACL `Token` goes only
+in the `X-Consul-Token` header. `Datacenter` names the datacenter of each request but the agent's version request, the
+agent's by default. `RequestTimeout`, 10 seconds by default, bounds each request, but a read that waits for a change
+takes up to 50 seconds, a sixteenth of that and `RequestTimeout` more; an answer over `MaxResponseBytes`, 16,777,216
+bytes by default, and a transaction of more than 64 operations or a body over 524,288 bytes fail as `limit-exceeded`.
+
+## Profiles
+
+`Profile` is `ConsulProfiles.Cluster` by default. Both declare `durability.durable`; a host on a dev-mode agent,
+which keeps its state in memory, passes a `ConsulProfile` of its own that declares `durability.volatile`.
+
+- **Cluster** (`consul-cluster`): `consistency.linearizable-across-failover`, for three or more servers.
+- **SingleServer** (`consul-single-server`): `consistency.linearizable-until-failover`, for one server.
+
+The host's start fails on a release below 2.0, no leader, fewer servers than the profile needs, or a token that
+can't write under its prefix or create a session.
+
+## The ACL policy
+
+The token's policy names the key prefix, `ncode-coordination/` by default and the host's `KeyPrefix` otherwise:
+
+```hcl
+key_prefix "ncode-coordination/" { policy = "write" }
+session_prefix "" { policy = "write" }
+```
+
+## Keyspaces
+
+A key is a path of the prefix, the keyspace's cluster and segments, a tag such as `_r` for records, the key's
+segments and, past depth 0, `p` and its partition depth, each ending in `/`. A text segment is `t` and its UTF-8
+bytes, other than letters, digits, `-`, `.` and `_` as `~` and two hex digits, or `h` and a digest past 64
+characters; a number is `n` and its decimal; a UUID is `u` and its hex digits.
+
+## Primitives
+
+None yet: each arrives with its story under [#77](https://github.com/NCodeGroup/Coordination/issues/77), and until then
+the provider declares it unsupported. A time to live is a deadline on the host's clock, and a sweep deletes what is past
+it every `SweepInterval`, 5 seconds by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster sets on
+most nodes. Each sweep reads which keyspaces have held a key with a time to live and lists the expiry index of each, a
+request for each keyspace even when no key has expired; each key past its deadline then costs a read of its own, eight
+at once, and its delete shares a transaction with up to 31 others.
+
+## Logging
+
+Event ids 6000 to 6999: 6001 and 6003, Warning, when the expiry sweep or its pass of a keyspace fails, and 6002 and
+6004, Error, when they fail unexpectedly.

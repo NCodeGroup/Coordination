@@ -8,7 +8,7 @@ A GitHub Codespace or a dev container has all of these: [.devcontainer/devcontai
 
 - Git, and PowerShell 7.6 or later (`pwsh`), in which every command here runs from the repository root.
 - The .NET SDK that [global.json](global.json) selects, and the runtime of each older .NET a test project targets, which `./build/Get-TestRuntimes.ps1` names. `./build/Install-Dotnet.ps1` installs both beside the .NET that runs `dotnet`, or into the folder `-InstallDir` names; run it as an administrator, or with `sudo`, when .NET is installed system-wide.
-- Docker, running, for the gate: `./build/env.ps1` points the RESP, PostgreSQL and etcd tests at servers Testcontainers starts in Docker, and without them the gate's Coverage stage fails.
+- Docker, running, for the gate: `./build/env.ps1` points the RESP, PostgreSQL, etcd and Consul tests at servers Testcontainers starts in Docker, and without them the gate's Coverage stage fails.
 - On Windows, `git config --global core.longpaths true`, once: a plan's worktree under `.claude/worktrees/` can pass Windows' 260-character path limit.
 
 ## Set Up
