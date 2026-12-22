@@ -15,31 +15,27 @@ public sealed class ConsulSessionServiceTests : IDisposable
 {
     private const string Id = "0ddbea7d-4e4a-8513-5874-b4f82890d678";
 
-    private const string MarkerPath =
-        "ncode-coordination/prod/ttcell/_a/0ddbea7d-4e4a-8513-5874-b4f82890d678/";
+    private const string MarkerPath = $"ncode-coordination/prod/ttcell/_a/{Id}/";
 
-    private const string CreatedBody = """{"ID":"0ddbea7d-4e4a-8513-5874-b4f82890d678"}""";
+    private const string CreatedBody = $$"""{"ID":"{{Id}}"}""";
 
-    private const string LiveBody =
-        """[{"ID":"0ddbea7d-4e4a-8513-5874-b4f82890d678","TTL":"10s"}]""";
+    private const string LiveBody = $$"""[{"ID":"{{Id}}","TTL":"10s"}]""";
 
-    private const string RaisedBody =
-        """[{"ID":"0ddbea7d-4e4a-8513-5874-b4f82890d678","TTL":"1m30s"}]""";
+    private const string RaisedBody = $$"""[{"ID":"{{Id}}","TTL":"1m30s"}]""";
 
-    private const string NoTimeToLiveBody = """[{"ID":"0ddbea7d-4e4a-8513-5874-b4f82890d678"}]""";
+    private const string NoTimeToLiveBody = $$"""[{"ID":"{{Id}}"}]""";
 
     private const string GoneBody = "[]";
 
     private const string CreateRoute = "/v1/session/create";
 
-    private const string DestroyRoute = "/v1/session/destroy/0ddbea7d-4e4a-8513-5874-b4f82890d678";
+    private const string DestroyRoute = $"/v1/session/destroy/{Id}";
 
-    private const string RenewRoute = "/v1/session/renew/0ddbea7d-4e4a-8513-5874-b4f82890d678";
+    private const string RenewRoute = $"/v1/session/renew/{Id}";
 
-    private const string InfoRoute = "/v1/session/info/0ddbea7d-4e4a-8513-5874-b4f82890d678";
+    private const string InfoRoute = $"/v1/session/info/{Id}";
 
-    private const string BlockingInfoRoute =
-        "/v1/session/info/0ddbea7d-4e4a-8513-5874-b4f82890d678?index=1&wait=50000ms";
+    private const string BlockingInfoRoute = $"/v1/session/info/{Id}?index=1&wait=50000ms";
 
     private const string ForeignIdMessage =
         "Consul created a session whose ID isn't a GUID as Consul writes one, so the session was not opened.";

@@ -515,7 +515,8 @@ public sealed class ConsulKeysTests
 
         var path = keys.ForSession(Keyspace, SessionId);
 
-        Assert.Equal("p/prod/ttcell/n7/_a/0ddbea7d-4e4a-8513-5874-b4f82890d678/", path);
+        var expected = $"p/prod/ttcell/n7/_a/{SessionId}/";
+        Assert.Equal(expected, path);
     }
 
     [Fact]
