@@ -30,22 +30,7 @@ internal sealed class ConsulSweep(
 )
 {
     /// <summary>
-    /// The operations that the sweep of one entry takes in a transaction, but for a set's count: one on the entry's
-    /// key, a check or a delete, and the delete of the entry itself. An entry that deletes a set's member whose
-    /// count it lowers takes a check of the member as well, and adds the write of the set's count, unless an earlier
-    /// entry of the transaction lowers the same set's count. A transaction takes entries in order while their
-    /// operations fit in Consul's 64.
-    /// </summary>
-    public const int OperationsPerEntry = 2;
-
-    /// <summary>
-    /// The entries that a transaction holds when none of them lowers a set's count, which is only the room a batch
-    /// starts with: an entry that lowers a set's count leaves room for fewer.
-    /// </summary>
-    public const int EntriesPerTransaction = ConsulServer.MaxOperations / OperationsPerEntry;
-
-    /// <summary>
-    /// The most keys that the sweep of a bucket reads at once; <see cref="EntriesPerTransaction"/> is a multiple of it.
+    /// The most keys that the sweep of a bucket reads at once.
     /// </summary>
     public const int ReadsAtOnce = 8;
 
@@ -244,8 +229,10 @@ internal sealed class ConsulSweep(
     }
 
     /// <summary>
-    /// Sweeps the entries of one bucket in transactions of up to 64 operations, Consul's limit, reading the keys of up
-    /// to <see cref="ReadsAtOnce"/> entries at once and keeping the entries' order.
+    /// Sweeps the entries of one bucket, reading the keys of up to <see cref="ReadsAtOnce"/> entries at once and keeping
+    /// the entries' order. A transaction takes entries while their operations fit in
+    /// <see cref="ConsulServer.MaxOperations"/>: each entry's own, on its key and on the entry itself, and the write of
+    /// the count of each set whose members they delete, once per set.
     /// </summary>
     /// <param name="keyspacePath">The keyspace's path.</param>
     /// <param name="bucket">The bucket in seconds.</param>
@@ -264,7 +251,7 @@ internal sealed class ConsulSweep(
         var entries = await Server.ReadAsync(start, read, cancellationToken).ConfigureAwait(false);
 
         ForgetCountReads();
-        var batch = new List<ConsulSweepEntry>(EntriesPerTransaction);
+        List<ConsulSweepEntry> batch = [];
         var operations = 0;
         var all = entries.Entries;
         for (var first = 0; first < all.Length; first += ReadsAtOnce)

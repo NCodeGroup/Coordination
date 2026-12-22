@@ -6,7 +6,9 @@ using NCode.Coordination.Consul.Wire;
 namespace NCode.Coordination.Consul.Counters;
 
 /// <summary>
-/// One counter of a batch: its key, as the attempt read it and as the attempt means to write it.
+/// One counter of a batch: its key, as the attempt read it and as the attempt means to write it. It is the working
+/// object of one attempt, which fills in what it read and then changes its count, so those members have setters; no
+/// other attempt sees it.
 /// </summary>
 /// <param name="key">The key of the counter.</param>
 /// <param name="path">The path of the counter's key.</param>
