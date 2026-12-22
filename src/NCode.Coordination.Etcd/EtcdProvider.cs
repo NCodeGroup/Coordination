@@ -250,7 +250,7 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
             [typeof(ICounterService)] = new EtcdCounterService(Server, Leases, Keys, Conflicts),
             [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
             [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Watches),
-            [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Polling),
+            [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Watches),
             [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Polling),
             [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Watches),
             [typeof(IMembershipService)] = new EtcdMembershipService(
