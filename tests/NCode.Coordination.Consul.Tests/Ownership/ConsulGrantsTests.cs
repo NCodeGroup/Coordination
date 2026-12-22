@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Text;
 using NCode.Coordination.Consul.Values;
 using NCode.Coordination.Consul.Wire;
 
@@ -28,7 +27,7 @@ public sealed class ConsulGrantsTests
 
     private static byte[] Value { get; } = ConsulStates.WriteGrant(Resource, Owner);
 
-    private static byte[] Foreign { get; } = Encoding.UTF8.GetBytes("not json");
+    private static byte[] Foreign { get; } = "not json"u8.ToArray();
 
     private static ConsulKvEntry EntryOf(byte[] value, ulong createIndex) =>
         new() { Value = value, CreateIndex = createIndex };

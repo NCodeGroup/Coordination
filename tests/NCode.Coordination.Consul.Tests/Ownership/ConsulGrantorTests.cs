@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Time.Testing;
+using NCode.Coordination.Consul.Expiry;
+using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Values;
@@ -68,6 +70,15 @@ public sealed class ConsulGrantorTests : IDisposable
     private static FencingToken Token { get; } = new((long)StoredIndex);
 
     private static byte[] Value { get; } = ConsulStates.WriteGrant(Resource, Owner);
+
+    private static ConsulKeys Keys { get; } = new(ConsulTestScope.KeyPrefix);
+
+    private static long WrittenBucket { get; } = ConsulDeadline.BucketOf(WrittenDeadline);
+
+    private static string EntryPath { get; } =
+        ConsulKeys.ForExpiryEntry(KeyspacePath, WrittenBucket, GrantPath);
+
+    private static string RegistrationPath { get; } = Keys.ForRegistration(KeyspacePath);
 
     private static ConsulHeldGrant Held { get; } =
         new()
@@ -348,6 +359,10 @@ public sealed class ConsulGrantorTests : IDisposable
 
         var operations = handler.Requests[0].KvOperations();
         Assert.Equal(4, operations.Length);
+        Assert.Equal(EntryPath, operations[2].Key);
+        Assert.Equal(NoDeadline, operations[2].Flags);
+        Assert.Equal(RegistrationPath, operations[3].Key);
+        Assert.Equal(NoDeadline, operations[3].Flags);
     }
 
     [Fact]
@@ -621,6 +636,10 @@ public sealed class ConsulGrantorTests : IDisposable
         Assert.Equal(4, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.Set, operations[1].Verb);
         Assert.Equal(WrittenDeadline, operations[1].Flags);
+        Assert.Equal(EntryPath, operations[2].Key);
+        Assert.Equal(NoDeadline, operations[2].Flags);
+        Assert.Equal(RegistrationPath, operations[3].Key);
+        Assert.Equal(NoDeadline, operations[3].Flags);
     }
 
     [Fact]
