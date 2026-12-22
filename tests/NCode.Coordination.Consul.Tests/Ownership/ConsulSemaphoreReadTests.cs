@@ -21,9 +21,6 @@ public sealed class ConsulSemaphoreReadTests
 
     private const string SessionText = "0ddbea7d-4e4a-8513-5874-b4f82890d678";
 
-    private const string UnreadableMessage =
-        "A value under the provider's key prefix in Consul isn't one the provider wrote, so the operation stopped.";
-
     private const long Now = 1_767_225_600_000;
 
     private const ulong NoDeadline = 0;
@@ -61,8 +58,36 @@ public sealed class ConsulSemaphoreReadTests
     {
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(UnreadableMessage, exception.Message);
+        Assert.Equal(ConsulStates.UnreadableMessage, exception.Message);
     }
+
+    #region Constructor Tests
+
+    [Fact]
+    public void Constructor_NullLive_Throws()
+    {
+        Dictionary<int, ConsulKvEntry> expired = [];
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulSemaphoreRead(null!, expired)
+        );
+
+        Assert.Equal("live", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullExpired_Throws()
+    {
+        Dictionary<int, ConsulKvEntry> live = [];
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulSemaphoreRead(live, null!)
+        );
+
+        Assert.Equal("expired", exception.ParamName);
+    }
+
+    #endregion
 
     #region SlotName Tests
 
@@ -101,20 +126,34 @@ public sealed class ConsulSemaphoreReadTests
     }
 
     [Fact]
-    public void Of_NoKey_HasNoCapacityKeyAndNoCapacity()
+    public void Of_NoKey_HasNoCapacityKey()
     {
         var read = ReadOf();
 
         Assert.Null(read.CapacityKey);
+    }
+
+    [Fact]
+    public void Of_NoKey_HasNoCapacity()
+    {
+        var read = ReadOf();
+
         Assert.Equal(0, read.Capacity);
     }
 
     [Fact]
-    public void Of_KeyOfTheCapacity_KeepsTheKeyAndReadsItsCapacity()
+    public void Of_KeyOfTheCapacity_KeepsTheKey()
     {
         var read = ReadOf(CapacityKey);
 
         Assert.Same(CapacityKey, read.CapacityKey);
+    }
+
+    [Fact]
+    public void Of_KeyOfTheCapacity_ReadsItsCapacity()
+    {
+        var read = ReadOf(CapacityKey);
+
         Assert.Equal(Capacity, read.Capacity);
     }
 
@@ -205,7 +244,6 @@ public sealed class ConsulSemaphoreReadTests
     }
 
     #endregion
-
 
     #region ExpiredAt Tests
 

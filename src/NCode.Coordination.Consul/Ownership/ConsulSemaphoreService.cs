@@ -82,7 +82,9 @@ internal sealed class ConsulSemaphoreService(ConsulStore store, IConsulTokens to
     /// and repeats; the slot is locked by the terms' session after a check that the session holds its marker key, or
     /// holds the deadline of the terms' time to live, with its expiry entry and the keyspace's registration.
     /// </remarks>
-    /// <exception cref="ArgumentOutOfRangeException">The capacity is below 1 or above 1,024.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The capacity is below 1 or above <see cref="CoordinationLimits.MaxSemaphoreCapacity"/>.
+    /// </exception>
     public async ValueTask<SemaphoreAcquireResult> TryAcquireAsync(
         CoordinationKey resource,
         int capacity,

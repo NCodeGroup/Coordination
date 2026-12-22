@@ -30,9 +30,6 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
 
     private const string CapacityMessage = "A semaphore's capacity is from 1 to 1,024.";
 
-    private const string BoundRenewalMessage =
-        "A grant bound to a session lives as its session does, so it is never renewed.";
-
     private const int One = 1;
 
     private const int Two = 2;
@@ -317,6 +314,26 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
 
         Assert.Equal(0, result.Grant?.Slot);
         Assert.Equal(CreatedToken, result.Grant?.FencingToken);
+    }
+
+    [Theory]
+    [InlineData(One)]
+    [InlineData(CoordinationLimits.MaxSemaphoreCapacity)]
+    public async Task TryAcquireAsync_CapacityAtAnEndOfItsRange_ReturnsAGrant(int capacity)
+    {
+        var created = Created(FirstSlotPath);
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound, created);
+        var service = CreateService(handler);
+
+        var result = await service.TryAcquireAsync(
+            Resource,
+            capacity,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.NotNull(result.Grant);
     }
 
     [Fact]
@@ -636,7 +653,11 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
                 .AsTask()
         );
 
-        Assert.StartsWith(BoundRenewalMessage, exception.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            ConsulGrantor.BoundRenewalMessage,
+            exception.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -664,6 +685,41 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal(SlotReadRoute, request.Target);
+    }
+
+    [Fact]
+    public async Task RenewAsync_GrantThatEnded_ReturnsFalse()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        var renewed = await service.RenewAsync(
+            Grant,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(renewed);
+    }
+
+    [Fact]
+    public async Task RenewAsync_SlotOfAnotherOwner_ReturnsFalseWithoutAWrite()
+    {
+        var slot = SlotOf(SecondSlotPath, LiveDeadline, null);
+        var stored = ConsulScriptedAnswer.Stored(slot);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var renewed = await service.RenewAsync(
+            Grant,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(renewed);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]
@@ -737,6 +793,24 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
         );
 
         Assert.False(released);
+    }
+
+    [Fact]
+    public async Task ReleaseAsync_SlotOfAnotherOwner_ReturnsFalseWithoutAWrite()
+    {
+        var slot = SlotOf(SecondSlotPath, LiveDeadline, null);
+        var stored = ConsulScriptedAnswer.Stored(slot);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var released = await service.ReleaseAsync(
+            Grant,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(released);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]
