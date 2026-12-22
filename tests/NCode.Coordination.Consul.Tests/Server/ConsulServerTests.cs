@@ -12,6 +12,11 @@ namespace NCode.Coordination.Consul.Server.Tests;
 
 public sealed class ConsulServerTests : IDisposable
 {
+    // The header names are written out, not read from ConsulServer, so a wrong name there fails these tests.
+    private const string IndexHeader = "X-Consul-Index";
+
+    private const string TokenHeader = "X-Consul-Token";
+
     private static Uri Address { get; } = new("http://127.0.0.1:8500/");
 
     private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
@@ -38,7 +43,7 @@ public sealed class ConsulServerTests : IDisposable
             var response = new HttpResponseMessage(status) { Content = content };
             if (index is not null)
             {
-                response.Headers.Add(ConsulServer.IndexHeader, index);
+                response.Headers.Add(IndexHeader, index);
             }
 
             return Task.FromResult(response);
@@ -1357,7 +1362,7 @@ public sealed class ConsulServerTests : IDisposable
                 ContentTypes.Add(contentType);
             }
 
-            var token = request.Headers.TryGetValues(ConsulServer.TokenHeader, out var values)
+            var token = request.Headers.TryGetValues(TokenHeader, out var values)
                 ? Assert.Single(values)
                 : null;
             Tokens.Add(token);

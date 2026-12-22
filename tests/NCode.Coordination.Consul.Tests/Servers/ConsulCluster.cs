@@ -59,7 +59,8 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         CancellationToken cancellationToken
     )
     {
-        return await StartServersAsync(image, serverCount, false, cancellationToken);
+        var shape = new ConsulClusterShape(image, serverCount, WithAcls: false);
+        return await StartServersAsync(shape, cancellationToken);
     }
 
     /// <summary>
@@ -74,7 +75,8 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         CancellationToken cancellationToken
     )
     {
-        var cluster = await StartServersAsync(image, 1, true, cancellationToken);
+        var shape = new ConsulClusterShape(image, 1, WithAcls: true);
+        var cluster = await StartServersAsync(shape, cancellationToken);
         try
         {
             await cluster.CreateTokenAsync(cancellationToken);
@@ -90,24 +92,21 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     /// <summary>
     /// Creates and starts the servers of a cluster.
     /// </summary>
-    /// <param name="image">The image of each server.</param>
-    /// <param name="serverCount">The number of servers.</param>
-    /// <param name="withAcls">Whether each server turns ACLs on.</param>
+    /// <param name="shape">The image, the number of servers and whether ACLs are on.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started cluster.</returns>
     private static async ValueTask<ConsulCluster> StartServersAsync(
-        string image,
-        int serverCount,
-        bool withAcls,
+        ConsulClusterShape shape,
         CancellationToken cancellationToken
     )
     {
+        var serverCount = shape.ServerCount;
         var networkName = "consul-" + Guid.NewGuid().ToString("N");
         var network = new NetworkBuilder().WithName(networkName).Build();
         var containers = ImmutableArray.CreateBuilder<IContainer>(serverCount);
         for (var index = 0; index < serverCount; ++index)
         {
-            var container = CreateServer(image, network, index, serverCount, withAcls);
+            var container = CreateServer(shape, network, index);
             containers.Add(container);
         }
 
@@ -138,20 +137,13 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     /// <summary>
     /// Creates one server, not yet started.
     /// </summary>
-    /// <param name="image">The image of the server.</param>
+    /// <param name="shape">The image, the number of servers and whether ACLs are on.</param>
     /// <param name="network">The network that the servers share.</param>
     /// <param name="index">The index of the server.</param>
-    /// <param name="serverCount">The number of servers of the cluster.</param>
-    /// <param name="withAcls">Whether the server turns ACLs on.</param>
     /// <returns>The container of the server.</returns>
-    private static IContainer CreateServer(
-        string image,
-        INetwork network,
-        int index,
-        int serverCount,
-        bool withAcls
-    )
+    private static IContainer CreateServer(ConsulClusterShape shape, INetwork network, int index)
     {
+        var serverCount = shape.ServerCount;
         var name = string.Create(CultureInfo.InvariantCulture, $"c{index}");
         var bootstrapExpect = string.Create(
             CultureInfo.InvariantCulture,
@@ -182,7 +174,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
             }
         }
 
-        if (withAcls)
+        if (shape.WithAcls)
         {
             command.Add(
                 "-hcl=acl { enabled = true, default_policy = \"deny\", tokens { initial_management = \""
@@ -200,7 +192,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
                     .ForResponseMessageMatching(HasLeaderAsync)
             );
 
-        return new ContainerBuilder(image)
+        return new ContainerBuilder(shape.Image)
             .WithNetwork(network)
             .WithNetworkAliases(name)
             .WithTmpfsMount(DataPath)
