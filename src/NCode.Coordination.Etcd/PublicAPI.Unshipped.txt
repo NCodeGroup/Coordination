@@ -34,6 +34,8 @@ NCode.Coordination.EtcdProviderOptions.RequestTimeout.get -> System.TimeSpan
 NCode.Coordination.EtcdProviderOptions.RequestTimeout.set -> void
 NCode.Coordination.EtcdProviderOptions.UserName.get -> string?
 NCode.Coordination.EtcdProviderOptions.UserName.set -> void
+NCode.Coordination.EtcdProviderOptions.WatchCheckInterval.get -> System.TimeSpan
+NCode.Coordination.EtcdProviderOptions.WatchCheckInterval.set -> void
 override NCode.Coordination.EtcdProfile.Equals(object? obj) -> bool
 override NCode.Coordination.EtcdProfile.GetHashCode() -> int
 override NCode.Coordination.EtcdProfile.ToString() -> string!

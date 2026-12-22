@@ -3,11 +3,13 @@
 
 using System.Runtime.ExceptionServices;
 using System.Text;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Watches;
 
 namespace NCode.Coordination.Etcd.Tests.Servers;
 
@@ -48,10 +50,19 @@ internal sealed class EtcdTestScope : IDisposable
     public static EtcdKeys CreateKeys() => new(KeyPrefix);
 
     /// <summary>
-    /// Creates the reads that a wait or a watch of a service under test repeats, on the system clock.
+    /// Creates the reads that a wait of a service under test repeats, on the system clock.
     /// </summary>
     /// <returns>The reads.</returns>
     public static EtcdPolling CreatePolling() => new(TimeProvider.System);
+
+    /// <summary>
+    /// Creates the watches of a service under test over a seam, on the system clock, with a logger that drops every
+    /// entry.
+    /// </summary>
+    /// <param name="server">The seam that the watches read.</param>
+    /// <returns>The watches.</returns>
+    public static EtcdWatches CreateWatches(EtcdServer server) =>
+        new(server, TimeProvider.System, NullLogger<EtcdWatches>.Instance);
 
     /// <summary>
     /// Gets the disposables that the scope disposes, in the order it took them.

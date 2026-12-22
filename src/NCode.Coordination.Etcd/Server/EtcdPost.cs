@@ -38,4 +38,9 @@ internal readonly struct EtcdPost(string path, ReadOnlyMemory<byte> body, bool w
     /// Gets a value indicating whether the request names a lease, so that a 404 means the lease is gone.
     /// </summary>
     public bool NamesLease { get; init; }
+
+    /// <summary>
+    /// Gets the index in the settings' endpoints of the endpoint that the post goes to, or null for the current one.
+    /// </summary>
+    public int? Endpoint { get; init; }
 }

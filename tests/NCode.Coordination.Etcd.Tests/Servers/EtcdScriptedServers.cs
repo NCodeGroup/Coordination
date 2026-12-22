@@ -32,7 +32,7 @@ internal static class EtcdScriptedServers
     /// <param name="scope">The scope that disposes the seam with the test.</param>
     /// <param name="handler">The handler that answers and records the requests.</param>
     /// <returns>The seam.</returns>
-    public static EtcdServer Create(EtcdTestScope scope, EtcdScriptedHandler handler)
+    public static EtcdServer Create(EtcdTestScope scope, HttpMessageHandler handler)
     {
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var transport = EtcdTransport.FromHostClient(client);

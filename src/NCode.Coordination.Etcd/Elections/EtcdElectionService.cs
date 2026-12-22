@@ -4,8 +4,10 @@
 using System.Runtime.CompilerServices;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Ownership;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Values;
+using NCode.Coordination.Etcd.Watches;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Elections;
@@ -18,14 +20,14 @@ namespace NCode.Coordination.Etcd.Elections;
 /// <param name="grants">The grants' keys.</param>
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <param name="tokens">The source of the leaderships' owner tokens.</param>
-/// <param name="polling">The reads that a watch repeats.</param>
-/// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the polling is null.</exception>
-// ADR-1013 rules 3 and 6, and ADR-1050 rules 4 and 7.
+/// <param name="watches">The watches that an election watch reads.</param>
+/// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the watches is null.</exception>
+// ADR-1013 rules 3 and 6, ADR-1050 rules 4 and 7, and ADR-1051 rule 7.
 internal sealed class EtcdElectionService(
     EtcdGrants grants,
     EtcdKeys keys,
     IEtcdTokens tokens,
-    EtcdPolling polling
+    EtcdWatches watches
 ) : IElectionService
 {
     /// <summary>
@@ -79,10 +81,10 @@ internal sealed class EtcdElectionService(
     private IEtcdTokens Tokens { get; } = tokens ?? throw new ArgumentNullException(nameof(tokens));
 
     /// <summary>
-    /// Gets the reads that a watch repeats.
+    /// Gets the watches that an election watch reads.
     /// </summary>
-    private EtcdPolling Polling { get; } =
-        polling ?? throw new ArgumentNullException(nameof(polling));
+    private EtcdWatches Watches { get; } =
+        watches ?? throw new ArgumentNullException(nameof(watches));
 
     /// <inheritdoc />
     /// <remarks>
@@ -197,8 +199,9 @@ internal sealed class EtcdElectionService(
 
     /// <inheritdoc />
     /// <remarks>
-    /// The watch reads the role at once and then every <see cref="EtcdPolling.Interval"/>, and yields each view whose
-    /// leader's term differs from the last view's, so it may skip a term that began and ended between two reads.
+    /// The watch reads the role's key, then watches it from the read's revision and yields a view at each change of
+    /// term or of presence. When etcd compacted the revision the watch would resume from, it reads the key again and
+    /// yields the view when its term differs.
     /// </remarks>
     public IAsyncEnumerable<ElectionView> WatchAsync(
         CoordinationKey role,
@@ -234,7 +237,7 @@ internal sealed class EtcdElectionService(
 
     /// <summary>
     /// Streams the views of a watch: the role at the start, then each view whose leader's term differs from the last
-    /// view's. A read of the role's key whose creation revision is the last view's term holds the same leader, so the
+    /// view's. A put of the role's key whose creation revision is the last view's term renews the same leader, so the
     /// watch decodes no value of it.
     /// </summary>
     /// <param name="role">The role to watch.</param>
@@ -246,22 +249,42 @@ internal sealed class EtcdElectionService(
     )
     {
         var name = Keys.ForKey(role, EtcdKeys.Elections);
-        var holder = await Grants.ReadAsync(name, cancellationToken).ConfigureAwait(false);
-        var last = ToView(role, holder);
-        yield return last;
+        var range = new EtcdWatchRange(name, null);
+        ElectionView? last = null;
 
         while (true)
         {
-            await Polling.DelayAsync(cancellationToken).ConfigureAwait(false);
-
-            var next = await Grants.ReadAsync(name, cancellationToken).ConfigureAwait(false);
-            if (next?.CreateRevision == last.Leader?.Term.Value)
+            var read = await Watches
+                .ReadAsync(range, false, cancellationToken)
+                .ConfigureAwait(false);
+            var revision = EtcdRecordRequests.RevisionOf(read.Header, false);
+            var holder = read.Kvs is [var current] ? current : null;
+            if (last is null || holder?.CreateRevision != last.Leader?.Term.Value)
             {
-                continue;
+                last = ToView(role, holder);
+                yield return last;
             }
 
-            last = ToView(role, next);
-            yield return last;
+            var batches = Watches.WatchAsync(range, revision.Value + 1, cancellationToken);
+            await foreach (var batch in batches.ConfigureAwait(false))
+            {
+                if (batch.IsResync)
+                {
+                    break;
+                }
+
+                foreach (var change in batch.Events)
+                {
+                    var next = change.IsDelete ? null : change.Kv;
+                    if (next?.CreateRevision == last.Leader?.Term.Value)
+                    {
+                        continue;
+                    }
+
+                    last = ToView(role, next);
+                    yield return last;
+                }
+            }
         }
     }
 
