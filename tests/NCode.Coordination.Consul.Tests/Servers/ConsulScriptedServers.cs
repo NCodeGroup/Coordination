@@ -55,7 +55,10 @@ internal static class ConsulScriptedServers
         var server = CreateServer(scope, handler);
         var keys = new ConsulKeys(ConsulTestScope.KeyPrefix);
         var expiry = new ConsulExpiryIndex(keys);
-        var jitter = new ConsulZeroJitter();
+        var jitter = new ZeroJitter();
+
+        // As the provider does, the waits between attempts run on the system clock and only the deadlines on the
+        // test's clock, which may be a fake one that moves only when the test moves it.
         var conflicts = new ConsulConflicts(MaxAttempts, TimeProvider.System, jitter);
 
         return new ConsulStore
@@ -66,5 +69,14 @@ internal static class ConsulScriptedServers
             Time = time,
             Conflicts = conflicts,
         };
+    }
+
+    /// <summary>
+    /// Draws no delay, so a test's repeated attempts follow each other at once.
+    /// </summary>
+    private sealed class ZeroJitter : IConsulJitter
+    {
+        /// <inheritdoc />
+        public TimeSpan Next(TimeSpan ceiling) => TimeSpan.Zero;
     }
 }
