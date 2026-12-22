@@ -1,7 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.IO.Pipelines;
 using System.Net;
+using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Tests.Servers;
 
@@ -41,6 +43,19 @@ public sealed class EtcdRecordWatchServiceTests : IDisposable
         var name = Name(key);
 
         return $$$"""{"type":"DELETE","kv":{"key":"{{{name}}}","mod_revision":"{{{revision}}}"}}""";
+    }
+
+    private static async ValueTask WriteLinesAsync(
+        PipeWriter body,
+        CancellationToken cancellationToken,
+        params string[] lines
+    )
+    {
+        foreach (var line in lines)
+        {
+            var bytes = Encoding.UTF8.GetBytes(line + "\n");
+            await body.WriteAsync(bytes, cancellationToken);
+        }
     }
 
     private static async ValueTask<List<string>> TakeAsync(
@@ -128,7 +143,10 @@ public sealed class EtcdRecordWatchServiceTests : IDisposable
         var service = CreateService();
         var written = Written(Key, 8, 1);
         var deleted = Deleted(Key, 9);
-        Handler.AnswerLines(
+        var body = Handler.AnswerWritable();
+        await WriteLinesAsync(
+            body,
+            TestContext.Current.CancellationToken,
             Created,
             written,
             "{\"result\":{\"header\":{\"revision\":\"9\"},\"events\":[" + deleted + "]}}"

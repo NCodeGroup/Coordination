@@ -30,14 +30,105 @@ public sealed class RespProviderFailoverTests
     private const string LostName = "lost";
 
     /// <summary>
+    /// The number of failovers a test runs, each on servers of its own, until one has the old primary take the writes
+    /// made after the promotion before it learns of the promotion.
+    /// </summary>
+    private const int FailoverAttempts = 3;
+
+    /// <summary>
+    /// Runs failovers, each on servers of its own, until one has the old primary take the writes made after the
+    /// promotion, writes each that didn't to the test's output, and fails the test when none does within
+    /// <see cref="FailoverAttempts"/>.
+    /// </summary>
+    /// <param name="attempt">
+    /// Runs the failover of a round, numbered from 0, and its checks: false when the old primary learned of the
+    /// promotion before it took the writes made after it, so it sent them on to the new primary, which kept them.
+    /// </param>
+    /// <param name="cancellationToken">The token that cancels the run.</param>
+    /// <returns>A task whose result is the round, numbered from 0, whose checks passed.</returns>
+    private static async ValueTask<int> AssertAcrossFailoversAsync(
+        Func<int, CancellationToken, ValueTask<bool>> attempt,
+        CancellationToken cancellationToken
+    )
+    {
+        var round = 0;
+        while (!await attempt(round, cancellationToken))
+        {
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"Round {round}: the old primary learned of the promotion before it took the writes made after it, which survived."
+            );
+            round++;
+            Assert.True(
+                round < FailoverAttempts,
+                $"In each of {FailoverAttempts} failovers, the old primary learned of the promotion before it took the writes made after it."
+            );
+        }
+
+        return round;
+    }
+
+    /// <summary>
+    /// Goes on right after the promotion, so the old primary may take the writes made after it before it learns of it.
+    /// </summary>
+    /// <param name="server">The primary and its replica.</param>
+    /// <param name="cancellationToken">The token that cancels the run.</param>
+    /// <returns>A task that has completed.</returns>
+    private static ValueTask GoOnAsync(
+        IRespFailoverServer server,
+        CancellationToken cancellationToken
+    ) => ValueTask.CompletedTask;
+
+    /// <summary>
+    /// Waits after the promotion until the old primary reports that it serves no slots, so it has learned of the
+    /// promotion before it takes the writes made after it, as it does on a loaded runner.
+    /// </summary>
+    /// <param name="server">The primary and its replica.</param>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>A task that completes once the old primary serves no slots.</returns>
+    private static ValueTask AwaitDemotionAsync(
+        IRespFailoverServer server,
+        CancellationToken cancellationToken
+    ) => server.DemotePrimaryAsync(cancellationToken);
+
+    /// <summary>
+    /// Reads whether the record that the old primary took after the promotion survived the failover, which tells that
+    /// the old primary had learned of the promotion and sent the write on to the new primary.
+    /// </summary>
+    /// <param name="records">The record service to read through.</param>
+    /// <param name="lostKey">The key of the record.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>A task whose result is true when the record survived.</returns>
+    private static async ValueTask<bool> SurvivedAsync(
+        IRecordService records,
+        CoordinationKey lostKey,
+        CancellationToken cancellationToken
+    )
+    {
+        var survived = false;
+        await RespTestSupport.WaitUntilAnsweredAsync(
+            async ct =>
+            {
+                var read = await records.ReadAsync(lostKey, null, ct);
+                survived = read is not null;
+            },
+            cancellationToken
+        );
+
+        return survived;
+    }
+
+    /// <summary>
     /// Promotes a replica while the provider writes and checks that the write the old primary took after the promotion
     /// is the only one lost.
     /// </summary>
     /// <param name="start">The function that starts the primary and its replica.</param>
     /// <param name="profile">The profile of the provider that writes.</param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
-    /// <returns>A task that completes when the checks pass.</returns>
-    private static async ValueTask AssertWritesAcrossAFailoverAsync(
+    /// <returns>
+    /// A task whose result is true when the checks pass, or false when the old primary learned of the promotion before
+    /// it took the write made after it, so the write survived.
+    /// </returns>
+    private static async ValueTask<bool> TryWritesAcrossAFailoverAsync(
         Func<CancellationToken, ValueTask<IRespFailoverServer>> start,
         RespProfile profile,
         CancellationToken cancellationToken
@@ -83,8 +174,9 @@ public sealed class RespProviderFailoverTests
         var lostRead = await records.ReadAsync(lostKey, null, cancellationToken);
         var afterRead = await records.ReadAsync(afterKey, null, cancellationToken);
         Assert.NotNull(beforeRead);
-        Assert.Null(lostRead);
         Assert.NotNull(afterRead);
+
+        return lostRead is null;
     }
 
     /// <summary>
@@ -93,11 +185,18 @@ public sealed class RespProviderFailoverTests
     /// </summary>
     /// <param name="start">The function that starts the primary and its replica.</param>
     /// <param name="profile">The profile of the provider that subscribes.</param>
+    /// <param name="afterPromotion">
+    /// What the run does after the promotion, before the old primary takes the writes made after it.
+    /// </param>
     /// <param name="cancellationToken">The token that cancels the run.</param>
-    /// <returns>A task that completes when the checks pass.</returns>
-    private static async ValueTask AssertSubscriptionsAcrossAFailoverAsync(
+    /// <returns>
+    /// A task whose result is true when the checks pass, or false when the old primary learned of the promotion before
+    /// it took the writes made after it, so no number went back.
+    /// </returns>
+    private static async ValueTask<bool> TrySubscriptionsAcrossAFailoverAsync(
         Func<CancellationToken, ValueTask<IRespFailoverServer>> start,
         RespProfile profile,
+        Func<IRespFailoverServer, CancellationToken, ValueTask> afterPromotion,
         CancellationToken cancellationToken
     )
     {
@@ -125,6 +224,8 @@ public sealed class RespProviderFailoverTests
 
         await server.WaitForReplicaAsync(cancellationToken);
         await server.PromoteReplicaAsync(cancellationToken);
+        await afterPromotion(server, cancellationToken);
+
         var lostPayload = Encoding.UTF8.GetBytes(LostName);
         await notifications.PublishAsync(topic, lostPayload, null, cancellationToken);
         var lostKey = keyspace.CreateKey(RespTestSupport.WatchedName, LostName);
@@ -142,6 +243,13 @@ public sealed class RespProviderFailoverTests
         Assert.Equal(RecordChangeKind.Written, lostChange.Kind);
         await server.DemotePrimaryAsync(cancellationToken);
 
+        // The message went to the old primary before the record did, so a record that survived tells that the old
+        // primary had learned of the promotion before the message too, and no number went back.
+        if (await SurvivedAsync(records, lostKey, cancellationToken))
+        {
+            return false;
+        }
+
         await RespTestSupport.AssertTopicResyncsThenDeliversAsync(
             notifications,
             topic,
@@ -154,23 +262,33 @@ public sealed class RespProviderFailoverTests
             changeEnumerator,
             cancellationToken
         );
+
+        return true;
     }
 
     #region CreateAsync Tests
 
     [RespServerFact]
     public async Task CreateAsync_WhenValkeyFailsOverWhileThePrimaryTakesWrites_LosesOnlyTheWritesAfterThePromotion() =>
-        await AssertWritesAcrossAFailoverAsync(
-            RespValkeyFailoverServer.StartAsync,
-            RespProfiles.Valkey,
+        await AssertAcrossFailoversAsync(
+            (_, cancellationToken) =>
+                TryWritesAcrossAFailoverAsync(
+                    RespValkeyFailoverServer.StartAsync,
+                    RespProfiles.Valkey,
+                    cancellationToken
+                ),
             TestContext.Current.CancellationToken
         );
 
     [RespServerFact]
     public async Task CreateAsync_WhenGarnetFailsOverWhileThePrimaryTakesWrites_LosesOnlyTheWritesAfterThePromotion() =>
-        await AssertWritesAcrossAFailoverAsync(
-            RespGarnetFailoverServer.StartAsync,
-            RespProfiles.Garnet,
+        await AssertAcrossFailoversAsync(
+            (_, cancellationToken) =>
+                TryWritesAcrossAFailoverAsync(
+                    RespGarnetFailoverServer.StartAsync,
+                    RespProfiles.Garnet,
+                    cancellationToken
+                ),
             TestContext.Current.CancellationToken
         );
 
@@ -180,19 +298,49 @@ public sealed class RespProviderFailoverTests
 
     [RespServerFact]
     public async Task SubscribeAsync_WhenValkeyFailsOverAndNumbersGoBack_ResyncsAndDeliversLaterChanges() =>
-        await AssertSubscriptionsAcrossAFailoverAsync(
-            RespValkeyFailoverServer.StartAsync,
-            RespProfiles.Valkey,
+        await AssertAcrossFailoversAsync(
+            (_, cancellationToken) =>
+                TrySubscriptionsAcrossAFailoverAsync(
+                    RespValkeyFailoverServer.StartAsync,
+                    RespProfiles.Valkey,
+                    GoOnAsync,
+                    cancellationToken
+                ),
             TestContext.Current.CancellationToken
         );
 
     [RespServerFact]
     public async Task SubscribeAsync_WhenGarnetFailsOverAndNumbersGoBack_ResyncsAndDeliversLaterChanges() =>
-        await AssertSubscriptionsAcrossAFailoverAsync(
-            RespGarnetFailoverServer.StartAsync,
-            RespProfiles.Garnet,
+        await AssertAcrossFailoversAsync(
+            (_, cancellationToken) =>
+                TrySubscriptionsAcrossAFailoverAsync(
+                    RespGarnetFailoverServer.StartAsync,
+                    RespProfiles.Garnet,
+                    GoOnAsync,
+                    cancellationToken
+                ),
             TestContext.Current.CancellationToken
         );
+
+    [RespServerFact]
+    public async Task SubscribeAsync_WhenTheOldGarnetPrimaryLearnsOfThePromotionFirst_FailsOverAgainUntilNumbersGoBack()
+    {
+        var passed = await AssertAcrossFailoversAsync(
+            (round, cancellationToken) =>
+                TrySubscriptionsAcrossAFailoverAsync(
+                    RespGarnetFailoverServer.StartAsync,
+                    RespProfiles.Garnet,
+                    round == 0 ? AwaitDemotionAsync : GoOnAsync,
+                    cancellationToken
+                ),
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(
+            passed > 0,
+            "The first failover, which waited until the old primary learned of the promotion, lost its writes."
+        );
+    }
 
     #endregion
 }

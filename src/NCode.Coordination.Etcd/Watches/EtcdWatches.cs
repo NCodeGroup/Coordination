@@ -10,14 +10,15 @@ using NCode.Coordination.Etcd.Wire;
 namespace NCode.Coordination.Etcd.Watches;
 
 /// <summary>
-/// The provider's etcd watches: each is one stream of a range of keys from a revision, which it opens again on the
-/// next endpoint from the revision after the last change it delivered whenever it breaks.
+/// The provider's etcd watches: each reads a range of keys from a revision, on the one stream that every watch of the
+/// range shares while the stream hasn't passed the watch's revision, or on a stream of its own, and a stream opens again
+/// on the next endpoint from the revision after the last change it delivered whenever it breaks.
 /// </summary>
 /// <param name="server">The seam to etcd.</param>
 /// <param name="time">The clock that the checks and the pauses between two openings run on.</param>
 /// <param name="logger">The logger of the failures the watches go on from.</param>
 /// <exception cref="ArgumentNullException">The server, the clock or the logger is null.</exception>
-// ADR-1051 rules 2, 5 and 9.
+// ADR-1051 rules 2, 5 and 9, and ADR-1056.
 internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<EtcdWatches> logger)
 {
     /// <summary>
@@ -35,6 +36,16 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
     /// </summary>
     private ILogger<EtcdWatches> Logger { get; } =
         logger ?? throw new ArgumentNullException(nameof(logger));
+
+    /// <summary>
+    /// Gets the lock that guards the shared streams.
+    /// </summary>
+    private Lock Gate { get; } = new();
+
+    /// <summary>
+    /// Gets the shared streams, one per range at most, by the key of their range.
+    /// </summary>
+    private Dictionary<string, EtcdWatchShare> Shares { get; } = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Watches a range of keys from a revision.
@@ -152,13 +163,165 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
     }
 
     /// <summary>
-    /// Streams the batches of one watch.
+    /// Gets the key of a range in the registry of shared streams.
+    /// </summary>
+    /// <param name="range">The keys of the range.</param>
+    /// <returns>The key, which two ranges of the same keys share.</returns>
+    private static string KeyOf(EtcdWatchRange range)
+    {
+        var key = Convert.ToBase64String(range.Key);
+        if (range.RangeEnd is not { } end)
+        {
+            return key;
+        }
+
+        var rangeEnd = Convert.ToBase64String(end);
+        return key + " " + rangeEnd;
+    }
+
+    /// <summary>
+    /// Gets the changes of a batch at a revision or later, which the batch holds in revision order.
+    /// </summary>
+    /// <param name="batch">The batch, not a resync.</param>
+    /// <param name="next">The first revision the watch still needs.</param>
+    /// <returns>The batch itself when every change is at the revision or later, a batch of those that are, or null.</returns>
+    private static EtcdWatchBatch? Since(EtcdWatchBatch batch, long next)
+    {
+        var events = batch.Events;
+        var first = 0;
+        while (first < events.Length && (events[first].Kv?.ModRevision ?? 0) < next)
+        {
+            first++;
+        }
+
+        if (first == 0)
+        {
+            return batch;
+        }
+
+        if (first == events.Length)
+        {
+            return null;
+        }
+
+        var later = events[first..];
+        return EtcdWatchBatch.Of(later);
+    }
+
+    /// <summary>
+    /// Joins a watch to the shared stream of its range, which starts one when the range has none.
+    /// </summary>
+    /// <param name="range">The keys to watch.</param>
+    /// <param name="start">The revision to watch from, inclusive.</param>
+    /// <returns>
+    /// The share and the watch's place in it, or null when the range's stream has passed the revision or is stopping.
+    /// </returns>
+    private (EtcdWatchShare Share, EtcdWatchSubscriber Subscriber)? Join(
+        EtcdWatchRange range,
+        long start
+    )
+    {
+        var key = KeyOf(range);
+        EtcdWatchShare share;
+        EtcdWatchSubscriber? subscriber;
+
+        // A lock block, so the stream starts once the lock is released, and the registry's lock covers only its shares.
+        lock (Gate)
+        {
+            if (Shares.TryGetValue(key, out var held))
+            {
+                subscriber = held.TryJoin(start);
+                return subscriber is null ? null : (held, subscriber);
+            }
+
+            var cursor = new EtcdWatchCursor(Server, Time, Logger, range, start);
+            share = new EtcdWatchShare(cursor, key, Remove);
+            subscriber = share.TryJoin(start);
+            Shares.Add(key, share);
+        }
+
+        share.Start();
+        return subscriber is null ? null : (share, subscriber);
+    }
+
+    /// <summary>
+    /// Takes a share that stopped out of the registry, unless another share of its range took its place.
+    /// </summary>
+    /// <param name="share">The share.</param>
+    private void Remove(EtcdWatchShare share)
+    {
+        using var scope = Gate.EnterScope();
+        if (Shares.TryGetValue(share.Key, out var held) && ReferenceEquals(held, share))
+        {
+            Shares.Remove(share.Key);
+        }
+    }
+
+    /// <summary>
+    /// Streams the batches of one watch: from the shared stream of its range while the watch keeps up with it, then
+    /// from a stream of its own from the revision after the last change it read.
     /// </summary>
     /// <param name="range">The keys to watch.</param>
     /// <param name="start">The revision to watch from, inclusive.</param>
     /// <param name="cancellationToken">The token that ends the watch.</param>
     /// <returns>A stream of batches.</returns>
     private async IAsyncEnumerable<EtcdWatchBatch> WatchCoreAsync(
+        EtcdWatchRange range,
+        long start,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var next = start;
+        if (Join(range, start) is var (share, subscriber))
+        {
+            try
+            {
+                var reader = subscriber.Reader;
+                while (await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    while (reader.TryRead(out var shared))
+                    {
+                        if (shared.IsResync)
+                        {
+                            yield return shared;
+                            yield break;
+                        }
+
+                        if (Since(shared, next) is not { } batch)
+                        {
+                            continue;
+                        }
+
+                        next = (batch.Events[^1].Kv?.ModRevision ?? 0) + 1;
+                        yield return batch;
+                    }
+                }
+            }
+            finally
+            {
+                await share.LeaveAsync(subscriber).ConfigureAwait(false);
+            }
+
+            subscriber.ThrowIfFailed();
+        }
+
+        var own = WatchOwnAsync(range, next, cancellationToken);
+        await foreach (var batch in own.ConfigureAwait(false))
+        {
+            yield return batch;
+        }
+    }
+
+    /// <summary>
+    /// Streams the batches of one watch on a stream of its own.
+    /// </summary>
+    /// <param name="range">The keys to watch.</param>
+    /// <param name="start">The revision to watch from, inclusive.</param>
+    /// <param name="cancellationToken">The token that ends the watch.</param>
+    /// <returns>A stream of batches.</returns>
+    private async IAsyncEnumerable<EtcdWatchBatch> WatchOwnAsync(
         EtcdWatchRange range,
         long start,
         [EnumeratorCancellation] CancellationToken cancellationToken
@@ -192,7 +355,8 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
         CancellationToken cancellationToken
     )
     {
-        var batches = WatchCoreAsync(range, start, cancellationToken);
+        // A wait ends at the first deletion, so it reads a stream of its own, which nothing reads past that deletion.
+        var batches = WatchOwnAsync(range, start, cancellationToken);
         await foreach (var batch in batches.ConfigureAwait(false))
         {
             if (batch.IsResync)

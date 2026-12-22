@@ -515,8 +515,10 @@ creation revision is its fencing token.
 ### D48. etcd notifications
 
 A topic numbers its messages by its key's version, and subscriptions and watches stream etcd's watches, resuming from
-the last revision delivered and resyncing when it was compacted.
-[ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)
+the last revision delivered and resyncing when it was compacted; the watches of one key or prefix share one stream while
+it hasn't passed their revision.
+[ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
+[ADR-1056](../decisions/1056-the-watches-of-one-etcd-key-or-prefix-share-one-stream-while-it-hasnt-passed-their-revision.md)
 
 ### D49. etcd proof
 
