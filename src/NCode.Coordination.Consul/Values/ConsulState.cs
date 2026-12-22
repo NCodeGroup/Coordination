@@ -7,7 +7,8 @@ namespace NCode.Coordination.Consul.Values;
 
 /// <summary>
 /// The value that the provider keeps under each key of a primitive: the key it belongs to and the primitive's state,
-/// such as a count, a set's member or a record's value. A key's deadline is its flags, not part of its value.
+/// such as a count, a set's member, a record's value or a grant's owner. A key's deadline is its flags, not part of its
+/// value.
 /// </summary>
 // ADR-1041 rules 3 and 6.
 internal sealed class ConsulState
@@ -48,4 +49,11 @@ internal sealed class ConsulState
     /// </summary>
     [JsonPropertyName("record")]
     public byte[]? Record { get; init; }
+
+    /// <summary>
+    /// Gets the owner token of a grant that the key holds, such as a lease's or a semaphore slot's, and null for any other
+    /// key.
+    /// </summary>
+    [JsonPropertyName("owner")]
+    public string? Owner { get; init; }
 }

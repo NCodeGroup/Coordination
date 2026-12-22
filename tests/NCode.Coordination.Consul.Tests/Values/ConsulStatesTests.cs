@@ -23,6 +23,8 @@ public sealed class ConsulStatesTests
 
     private static byte[] Data { get; } = [1, 2];
 
+    private static OwnerToken Owner { get; } = new("own1");
+
     public static TheoryData<KeySegment> Members { get; } =
     [KeySegment.FromString("m1"), KeySegment.FromInt64(-5), KeySegment.FromGuid(MemberId)];
 
@@ -159,6 +161,55 @@ public sealed class ConsulStatesTests
 
     #endregion
 
+    #region WriteGrant Tests
+
+    [Fact]
+    public void WriteGrant_KeyAndOwner_WritesTheOwner()
+    {
+        const string expected = """{"v":1,"key":[{"t":"a"},{"n":2}],"count":0,"owner":"own1"}""";
+
+        var value = ConsulStates.WriteGrant(Key, Owner);
+
+        var text = Encoding.UTF8.GetString(value);
+        Assert.Equal(expected, text);
+    }
+
+    [Fact]
+    public void WriteGrant_NullKey_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulStates.WriteGrant(null!, Owner)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void WriteGrant_NullOwner_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulStates.WriteGrant(Key, null!)
+        );
+
+        Assert.Equal("owner", exception.ParamName);
+    }
+
+    #endregion
+
+    #region WriteMarker Tests
+
+    [Fact]
+    public void WriteMarker_Always_WritesAKeyWithoutSegments()
+    {
+        const string expected = """{"v":1,"key":[],"count":0}""";
+
+        var value = ConsulStates.WriteMarker();
+
+        var text = Encoding.UTF8.GetString(value);
+        Assert.Equal(expected, text);
+    }
+
+    #endregion
     #region WithCount Tests
 
     [Fact]
@@ -324,6 +375,59 @@ public sealed class ConsulStatesTests
         );
 
         AssertUnreadable(exception);
+    }
+
+    #endregion
+
+    #region ReadOwner Tests
+
+    [Fact]
+    public void ReadOwner_WrittenGrant_ReadsItsOwner()
+    {
+        var value = ConsulStates.WriteGrant(Key, Owner);
+
+        var owner = ConsulStates.ReadOwner(value);
+
+        Assert.Equal(Owner, owner);
+    }
+
+    [Theory]
+    [InlineData("""{"v":1,"key":[{"t":"a"}],"count":0}""")]
+    [InlineData("""{"v":1,"key":[{"t":"a"}],"count":0,"owner":""}""")]
+    [InlineData("""{"v":1,"key":[{"t":"a"}],"count":0,"owner":"a b"}""")]
+    public void ReadOwner_ValueWithoutAValidOwner_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(
+        string text
+    )
+    {
+        var value = BytesOf(text);
+
+        var exception = Assert.Throws<CoordinationException>(() => ConsulStates.ReadOwner(value));
+
+        AssertUnreadable(exception);
+    }
+
+    #endregion
+
+    #region Unreadable Tests
+
+    [Fact]
+    public void Unreadable_Inner_IsUnavailableNotAppliedWithTheUnreadableMessage()
+    {
+        var inner = new InvalidOperationException();
+
+        var exception = ConsulStates.Unreadable(inner);
+
+        AssertUnreadable(exception);
+    }
+
+    [Fact]
+    public void Unreadable_Inner_KeepsIt()
+    {
+        var inner = new InvalidOperationException();
+
+        var exception = ConsulStates.Unreadable(inner);
+
+        Assert.Same(inner, exception.InnerException);
     }
 
     #endregion
