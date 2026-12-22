@@ -14,6 +14,9 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
 
     private static EtcdWatchRange Range { get; } = new(Key, null);
 
+    private static ValueTask<long?> ReadNothing(CancellationToken cancellationToken) =>
+        ValueTask.FromResult<long?>(null);
+
     private EtcdServiceSetup<EtcdWatches> Setup { get; } =
         new(servers, (server, _, _) => EtcdTestScope.CreateWatches(server));
 
@@ -185,6 +188,163 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         Assert.True(counted.Header?.Revision >= written.Header?.Revision);
         var held = Assert.Single(read.Kvs);
         Assert.Equal([1], held.Value);
+    }
+
+    #endregion
+
+    #region ReadPresentRevisionAsync Tests
+
+    [Fact]
+    public async Task ReadPresentRevisionAsync_NullRange_Throws()
+    {
+        var (_, watches) = Setup.CreateUnreached();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await watches.ReadPresentRevisionAsync(null!, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("range", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ReadPresentRevisionAsync_ARangeWithNoKey_ReadsNull()
+    {
+        var server = EtcdScriptedServers.Create(Scope, """{"header":{"revision":"5"}}""");
+        var watches = EtcdTestScope.CreateWatches(server);
+
+        var revision = await watches.ReadPresentRevisionAsync(
+            Range,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public async Task ReadPresentRevisionAsync_ARangeWithAKey_ReadsTheRevisionOfTheRead()
+    {
+        var server = EtcdScriptedServers.Create(
+            Scope,
+            """{"header":{"revision":"5"},"count":"1"}"""
+        );
+        var watches = EtcdTestScope.CreateWatches(server);
+
+        var revision = await watches.ReadPresentRevisionAsync(
+            Range,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(5L, revision);
+    }
+
+    #endregion
+
+    #region WaitForDeletionAsync Tests
+
+    [Fact]
+    public async Task WaitForDeletionAsync_NullRange_Throws()
+    {
+        var (_, watches) = Setup.CreateUnreached();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await watches.WaitForDeletionAsync(
+                null!,
+                ReadNothing,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal("range", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task WaitForDeletionAsync_NullRead_Throws()
+    {
+        var (_, watches) = Setup.CreateUnreached();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
+            await watches.WaitForDeletionAsync(Range, null!, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal("read", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task WaitForDeletionAsync_NothingToWaitFor_SendsNoRequest()
+    {
+        var handler = new EtcdScriptedHandler();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+
+        await watches.WaitForDeletionAsync(
+            Range,
+            ReadNothing,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Empty(handler.Uris);
+    }
+
+    [Fact]
+    public async Task WaitForDeletionAsync_AWriteThenACompaction_ReadsAgainAndWaitsForTheDeletion()
+    {
+        var first =
+            """{"result":{"header":{"revision":"4"},"created":true}}"""
+            + "\n"
+            + """{"result":{"header":{"revision":"5"},"events":[{"kv":{"key":"ay8=","value":"AQ==","mod_revision":"5"}}]}}"""
+            + "\n"
+            + """{"result":{"header":{"revision":"6"},"canceled":true,"compact_revision":"6"}}"""
+            + "\n";
+        var second =
+            """{"result":{"header":{"revision":"6"},"created":true}}"""
+            + "\n"
+            + """{"result":{"header":{"revision":"7"},"events":[{"type":"DELETE","kv":{"key":"ay8=","mod_revision":"7"}}]}}"""
+            + "\n";
+        var handler = new EtcdScriptedHandler(first, second);
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var reads = 0;
+
+        ValueTask<long?> ReadHeld(CancellationToken cancellationToken)
+        {
+            reads++;
+            return ValueTask.FromResult<long?>(4);
+        }
+
+        await watches.WaitForDeletionAsync(Range, ReadHeld, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, reads);
+        Assert.Equal(2, handler.Uris.Count);
+    }
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task WaitForDeletionAsync_AKeyDeletedAfterTheRead_CompletesAtTheDeletion(
+        string release
+    )
+    {
+        var (server, watches) = Setup.Create(release);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var key = EtcdTestScope.NewKey("watches");
+        var range = new EtcdWatchRange(key, null);
+        var put = new EtcdPutRequest { Key = key, Value = [1] };
+        var delete = new EtcdDeleteRangeRequest { Key = key };
+        await server.PutAsync(put, cancellationToken);
+        var held = await watches.ReadPresentRevisionAsync(range, cancellationToken);
+        await server.DeleteRangeAsync(delete, cancellationToken);
+        var reads = 0;
+
+        ValueTask<long?> ReadHeld(CancellationToken token)
+        {
+            reads++;
+            return ValueTask.FromResult(held);
+        }
+
+        await watches.WaitForDeletionAsync(range, ReadHeld, cancellationToken);
+
+        Assert.NotNull(held);
+        Assert.Equal(1, reads);
     }
 
     #endregion
