@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Server;
@@ -12,6 +13,19 @@ namespace NCode.Coordination.Consul.Tests;
 public sealed class ConsulProviderTests(ConsulServers servers)
 {
     private static Uri ClosedAddress { get; } = new("http://127.0.0.1:1/");
+
+    private static ImmutableArray<Primitive> Served { get; } =
+    [Primitives.Occurrence, Primitives.Counter, Primitives.Sequence, Primitives.Set];
+
+    public static TheoryData<ConsulProfile> Profiles { get; } =
+    [ConsulProfiles.Cluster, ConsulProfiles.SingleServer];
+
+    private static PrimitiveSupport SupportOf(ConsulProfile profile, Primitive primitive)
+    {
+        var declared = ConsulProvider.Declare(profile);
+
+        return Assert.Single(declared, support => support.Primitive == primitive);
+    }
 
     private static ConsulProvider CreateProvider(
         Uri address,
@@ -146,6 +160,30 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         Assert.NotNull(provider.Sweeper);
     }
 
+    [Fact]
+    public void Constructor_Settings_GiveTheStoreTheirConflictAttempts()
+    {
+        var transport = ConsulTransport.Create();
+        var settings = new ConsulSettings(ClosedAddress, KeyPrefix) { MaxConflictAttempts = 3 };
+        var host = ConsulHostServices.Default;
+        var profile = ConsulProfiles.Cluster;
+
+        using var provider = new ConsulProvider(transport, profile, settings, host);
+
+        Assert.Equal(3, provider.Store.Conflicts.MaxAttempts);
+    }
+
+    [Fact]
+    public void Constructor_Host_GivesTheStoreItsClock()
+    {
+        var time = new FakeTimeProvider();
+        var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
+
+        using var provider = CreateProvider(ClosedAddress, host: host);
+
+        Assert.Same(time, provider.Store.Time);
+    }
+
     #endregion
 
     #region Declaration Property Tests
@@ -160,15 +198,16 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     }
 
     [Fact]
-    public void Declaration_Always_DeclaresEveryPrimitiveUnsupported()
+    public void Declaration_Always_DeclaresEachPrimitiveItDoesNotServeUnsupported()
     {
         using var provider = CreateProvider(ClosedAddress, ConsulProfiles.SingleServer);
 
-        var primitives = provider.Declaration.Primitives;
+        var unserved = provider
+            .Declaration.Primitives.Where(support => !Served.Contains(support.Primitive))
+            .ToList();
 
-        Assert.Equal(14, primitives.Length);
-        Assert.Equal(ConsulProfiles.SingleServer.Name, provider.Declaration.Profile);
-        Assert.All(primitives, support =>
+        Assert.Equal(10, unserved.Count);
+        Assert.All(unserved, support =>
         {
             Assert.False(support.IsSupported);
             Assert.Equal(ConsulProvider.NotBuiltReason, support.UnsupportedReason);
@@ -187,10 +226,91 @@ public sealed class ConsulProviderTests(ConsulServers servers)
 
     #endregion
 
-    #region GetPrimitiveService Tests
+    #region Declare Tests
 
     [Fact]
-    public void GetPrimitiveService_AnyType_IsNull()
+    public void Declare_NullProfile_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => ConsulProvider.Declare(null!));
+
+        Assert.Equal("profile", exception.ParamName);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresOccurrencesWithTheProfilesGuaranteesOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Occurrence);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
+        Assert.Equal(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresSetsWithTheProfilesGuaranteesOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Set);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
+        Assert.Equal(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresCountersAtomicAcrossPartitionsOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Counter);
+
+        Guarantee[] expected =
+        [
+            profile.Consistency,
+            profile.Durability,
+            Guarantees.CallerClock,
+            Guarantees.AtomicAcrossPartitions,
+        ];
+        Assert.Equal(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresSequencesWithTheProfilesGuaranteesAlone(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Sequence);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability];
+        Assert.Equal(expected, support.Guarantees);
+    }
+
+    #endregion
+
+    #region GetPrimitiveService Tests
+
+    [Theory]
+    [InlineData(typeof(IOccurrenceService))]
+    [InlineData(typeof(ICounterService))]
+    [InlineData(typeof(ISequenceService))]
+    [InlineData(typeof(ISetService))]
+    public void GetPrimitiveService_ServedType_ImplementsIt(Type serviceType)
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        var service = provider.GetPrimitiveService(serviceType);
+
+        Assert.NotNull(service);
+        Assert.IsAssignableFrom(serviceType, service);
+    }
+
+    [Fact]
+    public void GetPrimitiveService_UnservedType_IsNull()
     {
         using var provider = CreateProvider(ClosedAddress);
 
