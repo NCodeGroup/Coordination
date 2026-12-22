@@ -465,7 +465,8 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     }
 
     /// <summary>
-    /// Renews a session, which restarts its time to live.
+    /// Renews a session, which restarts its time to live. The provider renews no session yet: the primitives that keep
+    /// a session renew it once they are built.
     /// </summary>
     /// <param name="id">The ID of the session.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
@@ -529,7 +530,8 @@ internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings set
     }
 
     /// <summary>
-    /// Reads a session, and waits for a change of it when the read blocks.
+    /// Reads a session, and waits for a change of it when the read blocks. The provider reads no session yet: the
+    /// primitives that keep a session read it once they are built.
     /// </summary>
     /// <param name="id">The ID of the session.</param>
     /// <param name="waitIndex">The index after which Consul answers, or null for a read that does not block.</param>
