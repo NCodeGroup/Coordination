@@ -100,6 +100,12 @@ internal sealed partial class ConsulKeys
     public const int MaxPrefixLength = 128;
 
     /// <summary>
+    /// The message of the failure when a name in a key path, such as a session's ID, is not valid.
+    /// </summary>
+    public const string NameMessage =
+        "A name in a key path is 1 or more lowercase letters, digits and '-'.";
+
+    /// <summary>
     /// The longest escaped text, in characters, that a segment keeps as text before it is replaced by its digest.
     /// </summary>
     private const int MaxEscapedLength = 64;
@@ -270,6 +276,41 @@ internal sealed partial class ConsulKeys
         var path = ForKey(key, tag);
 
         return path + "_";
+    }
+
+    /// <summary>
+    /// Returns the path of one of the keys that a primitive keeps under a key, such as a semaphore's slot.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <param name="name">The name of the kept key: 1 or more lowercase letters, digits and '-'.</param>
+    /// <returns>The start of the key's own keys, the name and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The key, the tag or the name is null.</exception>
+    /// <exception cref="ArgumentException">The tag or the name is not valid.</exception>
+    public string ForOwnKey(CoordinationKey key, string tag, string name)
+    {
+        CheckName(name, nameof(name));
+
+        var own = ForOwnKeys(key, tag);
+
+        return own + name + "/";
+    }
+
+    /// <summary>
+    /// Returns the path of a session's marker key, which the session holds while it lives.
+    /// </summary>
+    /// <param name="keyspace">The keyspace of the session.</param>
+    /// <param name="id">The session's ID in Consul: 1 or more lowercase letters, digits and '-'.</param>
+    /// <returns>The start of the keyspace's sessions, the ID and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The keyspace or the ID is null.</exception>
+    /// <exception cref="ArgumentException">The ID is not valid.</exception>
+    public string ForSession(Keyspace keyspace, string id)
+    {
+        CheckName(id, nameof(id));
+
+        var sessions = ForPrimitive(keyspace, Sessions);
+
+        return sessions + id + "/";
     }
 
     /// <summary>
@@ -625,6 +666,29 @@ internal sealed partial class ConsulKeys
                 $"'{tag}' is not a tag: use \"_\" and 1 or more lowercase letters.",
                 nameof(tag)
             );
+        }
+    }
+
+    /// <summary>
+    /// Checks that a name in a key path, such as a session's ID, is 1 or more lowercase letters, digits and '-'.
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <param name="paramName">The name of the parameter that holds the name.</param>
+    /// <exception cref="ArgumentNullException">The name is null.</exception>
+    /// <exception cref="ArgumentException">The name is empty or holds another character.</exception>
+    private static void CheckName(string name, string paramName)
+    {
+        ArgumentNullException.ThrowIfNull(name, paramName);
+
+        var valid = name.Length > 0;
+        foreach (var character in name)
+        {
+            valid &= character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-';
+        }
+
+        if (!valid)
+        {
+            throw new ArgumentException(NameMessage, paramName);
         }
     }
 }
