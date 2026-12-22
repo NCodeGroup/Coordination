@@ -121,5 +121,39 @@ public sealed class ConsulSequenceServiceTests : IDisposable
         Assert.Equal("key", exception.ParamName);
     }
 
+    [Fact]
+    public async Task ReserveAsync_AbsentSequence_ReservesTheFirstBlock()
+    {
+        var handler = new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+
+        var block = await service.ReserveAsync(Key, 3, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, block.First);
+        Assert.Equal(3, block.Count);
+    }
+
+    [Fact]
+    public async Task ReserveAsync_SequenceChangedBeforeTheWrite_ReservesTheBlockAfterTheChange()
+    {
+        var first = StoredAt(4, 3);
+        var changed = ConsulScriptedAnswer.RolledBack(0);
+        var second = StoredAt(5, 4);
+        var handler = new ConsulScriptedHandler(
+            first,
+            changed,
+            second,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+
+        var block = await service.ReserveAsync(Key, 3, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(6, block.First);
+    }
+
     #endregion
 }

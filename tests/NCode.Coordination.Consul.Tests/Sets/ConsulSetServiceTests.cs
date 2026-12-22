@@ -11,7 +11,13 @@ namespace NCode.Coordination.Consul.Sets.Tests;
 
 public sealed class ConsulSetServiceTests : IDisposable
 {
-    private const string MemberPath = "ncode-coordination/prod/tcell/_s/tset/_/tm1/";
+    private const string MemberPath = "ncode-coordination/prod/ttcell/_s/tset/_/tm1/";
+
+    private const string ExpiredMemberPath = "ncode-coordination/prod/ttcell/_s/tset/_/tm2/";
+
+    private const string CountPath = "ncode-coordination/prod/ttcell/_s/tset/";
+
+    private const string MembersPath = "ncode-coordination/prod/ttcell/_s/tset/_/";
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
@@ -29,17 +35,27 @@ public sealed class ConsulSetServiceTests : IDisposable
 
     public void Dispose() => Scope.Dispose();
 
-    private static ConsulScriptedAnswer StoredMember(DateTimeOffset deadline)
+    private static ConsulKvEntry MemberEntry(
+        string path,
+        KeySegment member,
+        DateTimeOffset deadline
+    )
     {
-        var value = ConsulStates.WriteMember(Key, Member);
+        var value = ConsulStates.WriteMember(Key, member);
         var flags = (ulong)deadline.ToUnixTimeMilliseconds();
-        var entry = new ConsulKvEntry
+
+        return new ConsulKvEntry
         {
-            Key = MemberPath,
+            Key = path,
             Value = value,
             Flags = flags,
             ModifyIndex = 7,
         };
+    }
+
+    private static ConsulScriptedAnswer StoredMember(DateTimeOffset deadline)
+    {
+        var entry = MemberEntry(MemberPath, Member, deadline);
 
         return ConsulScriptedAnswer.Stored(entry);
     }
@@ -274,6 +290,26 @@ public sealed class ConsulSetServiceTests : IDisposable
         Assert.Equal("key", exception.ParamName);
     }
 
+    [Fact]
+    public async Task ListAsync_LiveAndExpiredMember_ListsTheLiveMember()
+    {
+        var live = Start.AddHours(1);
+        var past = Start.AddSeconds(-1);
+        var expiredMember = KeySegment.FromString("m2");
+        var liveEntry = MemberEntry(MemberPath, Member, live);
+        var expiredEntry = MemberEntry(ExpiredMemberPath, expiredMember, past);
+        ConsulKvEntry[] entries = [liveEntry, expiredEntry];
+        var body = JsonSerializer.Serialize(entries, ConsulJsonContext.Default.ConsulKvEntryArray);
+        var found = ConsulScriptedAnswer.Ok(body);
+        var handler = new ConsulScriptedHandler(found);
+        var service = CreateService(handler);
+        KeySegment[] expected = [Member];
+
+        var members = await service.ListAsync(Key, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal<KeySegment>(expected, members);
+    }
+
     #endregion
 
     #region ClearAsync Tests
@@ -289,6 +325,23 @@ public sealed class ConsulSetServiceTests : IDisposable
         );
 
         Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ClearAsync_Key_SendsTheTreeDeleteOfItsMembersThenTheDeleteOfItsCount()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.ClearAsync(Key, null, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        var operations = OperationsOf(request);
+        Assert.Equal(2, operations.Length);
+        Assert.Equal(ConsulTxnKv.Verbs.DeleteTree, operations[0].Kv?.Verb);
+        Assert.Equal(MembersPath, operations[0].Kv?.Key);
+        Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[1].Kv?.Verb);
+        Assert.Equal(CountPath, operations[1].Kv?.Key);
     }
 
     #endregion
