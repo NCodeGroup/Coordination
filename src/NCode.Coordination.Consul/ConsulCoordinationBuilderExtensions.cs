@@ -47,6 +47,16 @@ public static class ConsulCoordinationBuilderExtensions
     private const int MinMaxBytes = 1_024;
 
     /// <summary>
+    /// The least value of <see cref="ConsulProviderOptions.MaxConflictAttempts"/>.
+    /// </summary>
+    private const int MinConflictAttempts = 1;
+
+    /// <summary>
+    /// The greatest value of <see cref="ConsulProviderOptions.MaxConflictAttempts"/>.
+    /// </summary>
+    private const int MaxConflictAttempts = 100;
+
+    /// <summary>
     /// Gets the least value of <see cref="ConsulProviderOptions.RequestTimeout"/>, which is included.
     /// </summary>
     private static TimeSpan MinRequestTimeout { get; } = TimeSpan.FromMilliseconds(1);
@@ -83,6 +93,15 @@ public static class ConsulCoordinationBuilderExtensions
         string.Create(
             CultureInfo.InvariantCulture,
             $"ConsulProviderOptions.MaxResponseBytes is at least {MinMaxBytes:N0}."
+        );
+
+    /// <summary>
+    /// Gets the message that refuses a number of conflict attempts outside its range.
+    /// </summary>
+    internal static string MaxConflictAttemptsMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"ConsulProviderOptions.MaxConflictAttempts is {MinConflictAttempts} to {MaxConflictAttempts}."
         );
 
     /// <summary>
@@ -126,8 +145,9 @@ public static class ConsulCoordinationBuilderExtensions
         /// <exception cref="ArgumentException">No address is set, the address is not valid, the token is not valid,
         /// or the key prefix is not valid.</exception>
         /// <exception cref="ArgumentOutOfRangeException">The datacenter is not valid, the request timeout is less
-        /// than one millisecond or one hour or more, the answer size limit is less than 1,024, or the sweep interval
-        /// is less than one second or more than one hour and not infinite.</exception>
+        /// than one millisecond or one hour or more, the answer size limit is less than 1,024, the number of conflict
+        /// attempts is not 1 to 100, or the sweep interval is less than one second or more than one hour and not
+        /// infinite.</exception>
         public ICoordinationBuilder AddConsulProvider(Action<ConsulProviderOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(builder);
@@ -155,6 +175,10 @@ public static class ConsulCoordinationBuilderExtensions
                 RequestTimeout = CheckRequestTimeout(options.RequestTimeout, nameof(configure)),
                 MaxResponseBytes = CheckMaxResponseBytes(
                     options.MaxResponseBytes,
+                    nameof(configure)
+                ),
+                MaxConflictAttempts = CheckMaxConflictAttempts(
+                    options.MaxConflictAttempts,
                     nameof(configure)
                 ),
                 SweepInterval = CheckSweepInterval(options.SweepInterval, nameof(configure)),
@@ -288,6 +312,23 @@ public static class ConsulCoordinationBuilderExtensions
         if (value < MinMaxBytes)
         {
             throw new ArgumentOutOfRangeException(paramName, value, MaxResponseBytesMessage);
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Checks that the number of conflict attempts is 1 to 100.
+    /// </summary>
+    /// <param name="value">The number of attempts.</param>
+    /// <param name="paramName">The name of the argument to report.</param>
+    /// <returns>The number of attempts.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The number is out of range.</exception>
+    private static int CheckMaxConflictAttempts(int value, string paramName)
+    {
+        if (value < MinConflictAttempts || value > MaxConflictAttempts)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, MaxConflictAttemptsMessage);
         }
 
         return value;
