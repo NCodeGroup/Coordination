@@ -108,7 +108,8 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     internal EtcdConflicts Conflicts { get; }
 
     /// <summary>
-    /// Gets the watches that record watches, subscriptions and the membership and election watches read.
+    /// Gets the watches that record watches, subscriptions, the membership and election watches, and the waits for a
+    /// session's end or a release read.
     /// </summary>
     internal EtcdWatches Watches { get; }
 
