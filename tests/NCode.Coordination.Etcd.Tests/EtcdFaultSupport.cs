@@ -26,9 +26,8 @@ internal static class EtcdFaultSupport
     // ADR-1055 F6 gives how long an election takes and how long a member whose leader is paused waits before it fails
     // a write.
     /// <summary>
-    /// Gets how long a request of a fault test waits for its answer, 3 seconds: longer than an election, and shorter
-    /// than a member whose leader is paused waits before it fails a write, so the request moves to the next member
-    /// sooner.
+    /// Gets how long a request of a fault test waits for its answer: longer than an election, and shorter than a member
+    /// whose leader is paused waits before it fails a write, so the request moves to the next member sooner.
     /// </summary>
     public static TimeSpan FaultRequestTimeout { get; } = TimeSpan.FromSeconds(3);
 
