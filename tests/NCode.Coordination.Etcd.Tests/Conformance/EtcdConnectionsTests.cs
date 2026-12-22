@@ -57,6 +57,41 @@ public sealed class EtcdConnectionsTests(EtcdServers servers) : IDisposable
 
     #endregion
 
+    #region Hold Tests
+
+    [EtcdServerTheory]
+    [InlineData(EtcdImages.Release37)]
+    [InlineData(EtcdImages.Release35)]
+    public async Task Hold_BeforeARequest_KeepsItsConnectionShutUntilRelease(string release)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var connections = new EtcdConnections();
+        var single = servers.Single(release);
+        var settings = new EtcdSettings(single.Endpoints, KeyPrefix);
+        var handler = connections.CreateHandler();
+        var transport = EtcdTransport.Create(handler);
+        var server = new EtcdServer(transport, settings, User);
+        Scope.Own(server);
+        Scope.Own(transport);
+        var put = new EtcdPutRequest { Key = NewKey("hold"), Value = [1] };
+        await server.PutAsync(put, cancellationToken);
+
+        connections.Hold();
+        var dropped = connections.Drop();
+        var putting = server.PutAsync(put, cancellationToken).AsTask();
+        var whileHeld = connections.Drop();
+        var completedWhileHeld = putting.IsCompleted;
+        connections.Release();
+        var response = await putting;
+
+        Assert.True(dropped > 0);
+        Assert.Equal(0, whileHeld);
+        Assert.False(completedWhileHeld);
+        Assert.NotNull(response.Header);
+    }
+
+    #endregion
+
     #region DropAsync Tests
 
     [Fact]
