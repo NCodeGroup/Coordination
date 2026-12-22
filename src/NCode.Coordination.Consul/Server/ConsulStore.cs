@@ -54,27 +54,27 @@ internal sealed class ConsulStore
     /// Sends a transaction whose first operations are its checks, and finds which check failed when Consul rolled it
     /// back.
     /// </summary>
-    /// <param name="operations">The operations: the checks first, then the writes.</param>
-    /// <param name="checks">The number of checks at the start of the operations.</param>
+    /// <param name="operations">
+    /// The operations: the checks first, each a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>,
+    /// then the writes, the first of which is none of these.
+    /// </param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
     /// -1 when Consul applied the transaction, or else the position of the first check that failed.
     /// </returns>
     /// <exception cref="ArgumentNullException">The operations are null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The number of checks is negative.</exception>
     /// <exception cref="CoordinationException">
     /// The request failed, or Consul refused a write after each check passed: <c>access-denied</c> when the token may
     /// not read the write's key, and <c>unavailable</c> otherwise, each with nothing written.
     /// </exception>
     public async ValueTask<int> TransactAsync(
         IReadOnlyList<ConsulTxnKv> operations,
-        int checks,
         CancellationToken cancellationToken
     )
     {
         ArgumentNullException.ThrowIfNull(operations);
-        ArgumentOutOfRangeException.ThrowIfNegative(checks);
 
+        var checks = ChecksOf(operations);
         var outcome = await Server
             .TransactAsync(operations, cancellationToken)
             .ConfigureAwait(false);
@@ -103,4 +103,32 @@ internal sealed class ConsulStore
             RefusedMessage
         );
     }
+
+    /// <summary>
+    /// Counts the checks at the start of a transaction's operations: each operation before the first that isn't a
+    /// <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.
+    /// </summary>
+    /// <param name="operations">The operations.</param>
+    /// <returns>The number of checks.</returns>
+    private static int ChecksOf(IReadOnlyList<ConsulTxnKv> operations)
+    {
+        var checks = 0;
+        while (checks < operations.Count && IsCheck(operations[checks]))
+        {
+            checks++;
+        }
+
+        return checks;
+    }
+
+    /// <summary>
+    /// Returns whether an operation checks a key as a read found it.
+    /// </summary>
+    /// <param name="operation">The operation.</param>
+    /// <returns>True for a <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.</returns>
+    private static bool IsCheck(ConsulTxnKv operation) =>
+        operation.Verb
+            is ConsulTxnKv.Verbs.CheckNotExists
+                or ConsulTxnKv.Verbs.CheckIndex
+                or ConsulTxnKv.Verbs.DeleteCas;
 }

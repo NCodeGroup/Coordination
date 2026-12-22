@@ -144,9 +144,7 @@ internal sealed class ConsulSequenceService(ConsulStore store) : ISequenceServic
         var write = ConsulOperations.Set(path, value, 0);
         ConsulTxnKv[] operations = [check, write];
 
-        var failed = await Store
-            .TransactAsync(operations, 1, cancellationToken)
-            .ConfigureAwait(false);
+        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
 
         return (failed == ConsulStore.Applied, sum);
     }

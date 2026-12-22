@@ -42,11 +42,7 @@ public sealed class ConsulStoreTests : IDisposable
         var store = CreateStore(handler);
         var operations = CheckThenWrite();
 
-        var failed = await store.TransactAsync(
-            operations,
-            1,
-            TestContext.Current.CancellationToken
-        );
+        var failed = await store.TransactAsync(operations, TestContext.Current.CancellationToken);
 
         Assert.Equal(ConsulStore.Applied, failed);
     }
@@ -59,11 +55,7 @@ public sealed class ConsulStoreTests : IDisposable
         var store = CreateStore(handler);
         var operations = CheckThenWrite();
 
-        var failed = await store.TransactAsync(
-            operations,
-            1,
-            TestContext.Current.CancellationToken
-        );
+        var failed = await store.TransactAsync(operations, TestContext.Current.CancellationToken);
 
         Assert.Equal(0, failed);
     }
@@ -80,7 +72,7 @@ public sealed class ConsulStoreTests : IDisposable
             "Consul refused a write of the transaction after each of its checks passed, so the transaction wrote nothing.";
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+            store.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -98,7 +90,7 @@ public sealed class ConsulStoreTests : IDisposable
         var operations = CheckThenWrite();
 
         var exception = await Record.ExceptionAsync(() =>
-            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+            store.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.IsType<CoordinationException>(exception);
@@ -117,7 +109,7 @@ public sealed class ConsulStoreTests : IDisposable
         var operations = CheckThenWrite();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+            store.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
@@ -132,7 +124,7 @@ public sealed class ConsulStoreTests : IDisposable
         var operations = CheckThenWrite();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
-            store.TransactAsync(operations, 1, TestContext.Current.CancellationToken).AsTask()
+            store.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -146,24 +138,44 @@ public sealed class ConsulStoreTests : IDisposable
         var store = CreateStore(handler);
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            store.TransactAsync(null!, 1, TestContext.Current.CancellationToken).AsTask()
+            store.TransactAsync(null!, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal("operations", exception.ParamName);
     }
 
     [Fact]
-    public async Task TransactAsync_NegativeChecks_Throws()
+    public async Task TransactAsync_DeleteCasAmongTheChecksFailed_ReturnsItsPosition()
     {
-        var handler = new ConsulScriptedHandler();
+        var rolledBack = ConsulScriptedAnswer.RolledBack(1);
+        var handler = new ConsulScriptedHandler(rolledBack);
         var store = CreateStore(handler);
-        var operations = CheckThenWrite();
+        var check = ConsulOperations.CheckNotExists(CheckedPath);
+        var expired = ConsulOperations.DeleteCas(WrittenPath, 5);
+        byte[] value = [1];
+        var write = ConsulOperations.Set(WrittenPath, value, 0);
+        ConsulTxnKv[] operations = [check, expired, write];
 
-        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            store.TransactAsync(operations, -1, TestContext.Current.CancellationToken).AsTask()
+        var failed = await store.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, failed);
+    }
+
+    [Fact]
+    public async Task TransactAsync_TransactionWithoutChecksRolledBack_ThrowsUnavailable()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var stored = ConsulScriptedAnswer.Ok(StoredBody);
+        var handler = new ConsulScriptedHandler(rolledBack, stored);
+        var store = CreateStore(handler);
+        var delete = ConsulOperations.Delete(WrittenPath);
+        ConsulTxnKv[] operations = [delete];
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            store.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
         );
 
-        Assert.Equal("checks", exception.ParamName);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
     }
 
     #endregion

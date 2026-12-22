@@ -186,7 +186,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         var count = ConsulOperations.Delete(countPath);
         ConsulTxnKv[] operations = [members, count];
 
-        await Store.TransactAsync(operations, 0, cancellationToken).ConfigureAwait(false);
+        await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -235,7 +235,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         List<ConsulTxnKv> operations = [absent, unchanged, written, raised];
         var expiring = member.At(deadline);
 
-        var failed = await TransactAsync(operations, 2, expiring, cancellationToken)
+        var failed = await TransactAsync(operations, expiring, cancellationToken)
             .ConfigureAwait(false);
         if (failed == ConsulStore.Applied)
         {
@@ -318,7 +318,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         List<ConsulTxnKv> operations = [leaving, absent, unchanged, written];
         var expiring = member.At(deadline);
 
-        var failed = await TransactAsync(operations, 3, expiring, cancellationToken)
+        var failed = await TransactAsync(operations, expiring, cancellationToken)
             .ConfigureAwait(false);
 
         return (failed == ConsulStore.Applied, true);
@@ -352,7 +352,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         List<ConsulTxnKv> operations = [guard, written];
         var expiring = member.At(deadline);
 
-        var failed = await TransactAsync(operations, 1, expiring, cancellationToken)
+        var failed = await TransactAsync(operations, expiring, cancellationToken)
             .ConfigureAwait(false);
 
         return (failed == ConsulStore.Applied, !live);
@@ -401,9 +401,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         var written = ConsulOperations.Set(countPath, countValue, 0);
         ConsulTxnKv[] operations = [leaving, unchanged, written];
 
-        var failed = await Store
-            .TransactAsync(operations, 2, cancellationToken)
-            .ConfigureAwait(false);
+        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
 
         return (failed == ConsulStore.Applied, !ConsulDeadline.IsPast(stored.Flags, now));
     }
@@ -413,26 +411,19 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
     /// registration once it is applied.
     /// </summary>
     /// <param name="operations">The operations: the checks first, then the writes.</param>
-    /// <param name="checks">The number of checks at the start of the operations.</param>
     /// <param name="expiring">The member's key, its keyspace and its deadline.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>
-    /// -1 when the transaction was applied, or else the position of the check that
-    /// failed.
-    /// </returns>
+    /// <returns>-1 when the transaction was applied, or else the position of the check that failed.</returns>
     /// <exception cref="CoordinationException">The request failed, or Consul refused a write.</exception>
     private async ValueTask<int> TransactAsync(
         List<ConsulTxnKv> operations,
-        int checks,
         ConsulExpiringKey expiring,
         CancellationToken cancellationToken
     )
     {
         Expiry.AddEntries(operations, expiring);
 
-        var failed = await Store
-            .TransactAsync(operations, checks, cancellationToken)
-            .ConfigureAwait(false);
+        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
         if (failed == ConsulStore.Applied)
         {
             Expiry.MarkRegistered(expiring.KeyspacePath);

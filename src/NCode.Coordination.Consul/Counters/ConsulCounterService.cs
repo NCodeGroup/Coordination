@@ -385,9 +385,7 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
             Expiry.AddRegistration(operations, keyspacePath);
         }
 
-        var failed = await Store
-            .TransactAsync(operations, written.Count, cancellationToken)
-            .ConfigureAwait(false);
+        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
         if (failed != ConsulStore.Applied)
         {
             return false;
