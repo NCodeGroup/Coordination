@@ -170,7 +170,8 @@ internal sealed class ConsulGrantor(ConsulStore store)
             operations.Add(other);
         }
 
-        var keyspacePath = AddWrite(operations, write, attempt);
+        AddWrite(operations, write, attempt);
+        var keyspacePath = write.Terms.IsBoundToSession ? null : write.KeyspacePath;
         var (failed, index) = await Store
             .TransactCreatingAsync(operations, attempt.Path, keyspacePath, cancellationToken)
             .ConfigureAwait(false);
@@ -246,10 +247,7 @@ internal sealed class ConsulGrantor(ConsulStore store)
     /// <param name="operations">The operations of the transaction, which the write follows.</param>
     /// <param name="write">The grant.</param>
     /// <param name="attempt">The attempt.</param>
-    /// <returns>
-    /// The path of the keyspace, for a grant with a deadline, or null for a grant bound to a session.
-    /// </returns>
-    private string? AddWrite(
+    private void AddWrite(
         List<ConsulTxnKv> operations,
         ConsulGrantWrite write,
         ConsulGrantAttempt attempt
@@ -261,7 +259,7 @@ internal sealed class ConsulGrantor(ConsulStore store)
             var locked = ConsulOperations.Lock(unbounded, write.Terms.Session.Value);
             operations.Add(locked);
 
-            return null;
+            return;
         }
 
         var deadline = ConsulDeadline.From(attempt.Now, write.Terms.TimeToLive);
@@ -269,8 +267,6 @@ internal sealed class ConsulGrantor(ConsulStore store)
         operations.Add(set);
         var expiring = new ConsulExpiringKey(write.KeyspacePath, attempt.Path, deadline);
         Expiry.AddEntries(operations, expiring);
-
-        return write.KeyspacePath;
     }
 
     /// <summary>

@@ -13,19 +13,29 @@ namespace NCode.Coordination.Consul.Ownership;
 /// What one recursive read of a semaphore's keys found: the key that holds its capacity, and its slots, each a grant's
 /// key named by the slot's index, live or past its deadline.
 /// </summary>
-/// <param name="live">The slots before their deadline, by their index.</param>
-/// <param name="expired">The slots past their deadline, by their index.</param>
-/// <exception cref="ArgumentNullException">The live or the expired slots are null.</exception>
 // ADR-1042 rule 6.
-internal sealed class ConsulSemaphoreRead(
-    Dictionary<int, ConsulKvEntry> live,
-    Dictionary<int, ConsulKvEntry> expired
-)
+internal sealed class ConsulSemaphoreRead
 {
     /// <summary>
     /// The name of the key that holds a semaphore's capacity, among the keys that the semaphore keeps.
     /// </summary>
     public const string CapacityName = "capacity";
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ConsulSemaphoreRead"/> class.
+    /// </summary>
+    /// <param name="live">The slots before their deadline, by their index.</param>
+    /// <param name="expired">The slots past their deadline, by their index.</param>
+    // A classic constructor, since a primary one can't be private: only Of builds a read, so it keeps the dictionaries
+    // that Of fills and no caller holds.
+    private ConsulSemaphoreRead(
+        Dictionary<int, ConsulKvEntry> live,
+        Dictionary<int, ConsulKvEntry> expired
+    )
+    {
+        Live = live;
+        Expired = expired;
+    }
 
     /// <summary>
     /// Gets the key that holds the semaphore's capacity, or null when it is absent.
@@ -45,14 +55,12 @@ internal sealed class ConsulSemaphoreRead(
     /// <summary>
     /// Gets the slots before their deadline, by their index.
     /// </summary>
-    private Dictionary<int, ConsulKvEntry> Live { get; } =
-        live ?? throw new ArgumentNullException(nameof(live));
+    private Dictionary<int, ConsulKvEntry> Live { get; }
 
     /// <summary>
     /// Gets the slots past their deadline, by their index.
     /// </summary>
-    private Dictionary<int, ConsulKvEntry> Expired { get; } =
-        expired ?? throw new ArgumentNullException(nameof(expired));
+    private Dictionary<int, ConsulKvEntry> Expired { get; }
 
     /// <summary>
     /// Returns the name of a slot among the keys that a semaphore keeps.

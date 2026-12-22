@@ -17,8 +17,9 @@ namespace NCode.Coordination.Consul.Ownership;
 internal sealed class ConsulReleaseWait(ConsulStore store)
 {
     /// <summary>
-    /// The longest that one timer of a wait runs, 24 days, since a timer takes no delay above about 49.7 days. A wait
-    /// for a deadline further away reads the keys again each time its timer ends.
+    /// The longest that one timer of a wait runs, 24 days, well within the longest delay that a timer takes,
+    /// 4,294,967,294 milliseconds or about 49.7 days. A wait for a deadline further away reads the keys again each time
+    /// its timer ends.
     /// </summary>
     public const long LongestTimerMilliseconds = 2_073_600_000;
 

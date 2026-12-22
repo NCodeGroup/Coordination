@@ -61,34 +61,6 @@ public sealed class ConsulSemaphoreReadTests
         Assert.Equal(ConsulStates.UnreadableMessage, exception.Message);
     }
 
-    #region Constructor Tests
-
-    [Fact]
-    public void Constructor_NullLive_Throws()
-    {
-        Dictionary<int, ConsulKvEntry> expired = [];
-
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulSemaphoreRead(null!, expired)
-        );
-
-        Assert.Equal("live", exception.ParamName);
-    }
-
-    [Fact]
-    public void Constructor_NullExpired_Throws()
-    {
-        Dictionary<int, ConsulKvEntry> live = [];
-
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulSemaphoreRead(live, null!)
-        );
-
-        Assert.Equal("expired", exception.ParamName);
-    }
-
-    #endregion
-
     #region SlotName Tests
 
     [Fact]
