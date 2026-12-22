@@ -17,9 +17,25 @@ namespace NCode.Coordination.Consul.Ownership;
 internal sealed class ConsulReleaseWait(ConsulStore store)
 {
     /// <summary>
+    /// The longest that one timer of a wait runs, 24 days, since a timer takes no delay above about 49.7 days. A wait
+    /// for a deadline further away reads the keys again each time its timer ends.
+    /// </summary>
+    public const long LongestTimerMilliseconds = 2_073_600_000;
+
+    /// <summary>
     /// Gets what the services of the primitives share.
     /// </summary>
     private ConsulStore Store { get; } = store ?? throw new ArgumentNullException(nameof(store));
+
+    /// <summary>
+    /// Gets the seam that sends the requests to Consul.
+    /// </summary>
+    private ConsulServer Server => Store.Server;
+
+    /// <summary>
+    /// Gets the clock that the deadlines are measured on.
+    /// </summary>
+    private TimeProvider Time => Store.Time;
 
     /// <summary>
     /// Waits until a read of one key finds a resource released.
@@ -92,12 +108,12 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
         CancellationToken cancellationToken
     )
     {
-        var found = await Store
-            .Server.ReadAsync(path, consistent, cancellationToken)
+        var found = await Server
+            .ReadAsync(path, consistent, cancellationToken)
             .ConfigureAwait(false);
         while (true)
         {
-            var now = ConsulDeadline.Now(Store.Time);
+            var now = ConsulDeadline.Now(Time);
             if (held(found, now) is not { } deadline)
             {
                 return;
@@ -106,8 +122,8 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
             var blocking = consistent with { Consistent = false, WaitIndex = found.Index };
             if (deadline == 0)
             {
-                found = await Store
-                    .Server.ReadAsync(path, blocking, cancellationToken)
+                found = await Server
+                    .ReadAsync(path, blocking, cancellationToken)
                     .ConfigureAwait(false);
                 continue;
             }
@@ -117,20 +133,21 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
 
             // The deadline passed before the keys changed: a consistent read finds them as they are now.
             found = changed
-                ?? await Store
-                    .Server.ReadAsync(path, consistent, cancellationToken)
+                ?? await Server
+                    .ReadAsync(path, consistent, cancellationToken)
                     .ConfigureAwait(false);
         }
     }
 
     /// <summary>
-    /// Reads a path in a blocking read, and gives the read up when a deadline passes first on the caller's clock.
+    /// Reads a path in a blocking read, and gives the read up when a deadline passes first on the caller's clock, or
+    /// the longest timer of a wait ends first.
     /// </summary>
     /// <param name="path">The path that the read reads.</param>
     /// <param name="blocking">The blocking read of the path.</param>
     /// <param name="deadline">The earliest deadline that the last read found, as Unix milliseconds.</param>
     /// <param name="cancellationToken">The token that cancels the wait.</param>
-    /// <returns>What the blocking read found, or null when the deadline passed first.</returns>
+    /// <returns>What the blocking read found, or null when the deadline passed, or the timer ended, first.</returns>
     /// <exception cref="OperationCanceledException">The token is canceled.</exception>
     /// <exception cref="CoordinationException">The read failed.</exception>
     private async ValueTask<ConsulKvRead?> ReadBeforeAsync(
@@ -140,15 +157,16 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
         CancellationToken cancellationToken
     )
     {
-        // The timer starts before the read, so a clock that moves while the read waits always ends it.
+        // The timer starts before the read, so a clock that moves while the read waits always ends it. For a deadline
+        // too far away for one timer, it ends sooner, and the wait reads the keys again as if the deadline had passed.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var now = ConsulDeadline.Now(Store.Time);
-        var left = Math.Max((long)deadline - now, 0L);
+        var now = ConsulDeadline.Now(Time);
+        var left = Math.Clamp((long)deadline - now, 0L, LongestTimerMilliseconds);
         var remaining = TimeSpan.FromMilliseconds(left);
-        var timer = Task.Delay(remaining, Store.Time, stop.Token);
+        var timer = Task.Delay(remaining, Time, stop.Token);
 
         // A clock that moved past the deadline as the timer started leaves the timer behind it, so it never ends.
-        var started = ConsulDeadline.Now(Store.Time);
+        var started = ConsulDeadline.Now(Time);
         if (ConsulDeadline.IsPast(deadline, started))
         {
             await stop.CancelAsync().ConfigureAwait(false);
@@ -156,7 +174,7 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
             return null;
         }
 
-        var change = Store.Server.ReadAsync(path, blocking, stop.Token).AsTask();
+        var change = Server.ReadAsync(path, blocking, stop.Token).AsTask();
         var first = await Task.WhenAny(timer, change).ConfigureAwait(false);
         await stop.CancelAsync().ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
