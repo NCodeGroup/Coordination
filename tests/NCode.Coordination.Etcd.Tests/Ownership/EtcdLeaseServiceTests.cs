@@ -198,6 +198,24 @@ public sealed class EtcdLeaseServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WaitForReleaseAsync_NoKey_CompletesAfterOneReadWithoutAWatch()
+    {
+        var handler = new EtcdScriptedHandler("""{"header":{"revision":"4"}}""");
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
+        var tokens = new EtcdRandomTokens();
+        var watches = EtcdTestScope.CreateWatches(server);
+        var service = new EtcdLeaseService(grants, keys, tokens, watches);
+        var resource = Keyspace.CreateKey("resource");
+
+        await service.WaitForReleaseAsync(resource, null, TestContext.Current.CancellationToken);
+
+        var uri = Assert.Single(handler.Uris);
+        Assert.Equal("/v3/kv/range", uri?.AbsolutePath);
+    }
+
+    [Fact]
     public async Task WaitForReleaseAsync_AKeyThatEtcdDeletes_WatchesTheKeyUntilTheDeletion()
     {
         var watch =

@@ -200,6 +200,29 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WaitForReleaseAsync_AFreeSlot_CompletesAfterOneReadWithoutAWatch()
+    {
+        var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":2}"""u8);
+        var handler = new EtcdScriptedHandler(
+            $$"""{"header":{"revision":"4"},"kvs":[{"key":"YQ==","value":"{{slot}}","create_revision":"3","mod_revision":"3","version":"1","lease":"0"}],"count":"1"}"""
+        );
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var keys = EtcdTestScope.CreateKeys();
+        var conflicts = EtcdTestScope.CreateConflicts();
+        var grants = new EtcdGrants(server, leases, keys, conflicts);
+        var tokens = new EtcdRandomTokens();
+        var watches = EtcdTestScope.CreateWatches(server);
+        var service = new EtcdSemaphoreService(grants, keys, tokens, watches);
+        var resource = Keyspace.CreateKey("resource");
+
+        await service.WaitForReleaseAsync(resource, null, TestContext.Current.CancellationToken);
+
+        var uri = Assert.Single(handler.Uris);
+        Assert.Equal("/v3/kv/range", uri?.AbsolutePath);
+    }
+
+    [Fact]
     public async Task WaitForReleaseAsync_EverySlotHeldThenOneDeleted_WatchesTheSlotsUntilTheDeletion()
     {
         var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":1}"""u8);
