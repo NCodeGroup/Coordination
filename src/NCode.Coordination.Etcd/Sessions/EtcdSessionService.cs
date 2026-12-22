@@ -5,6 +5,7 @@ using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Values;
+using NCode.Coordination.Etcd.Watches;
 using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Sessions;
@@ -16,14 +17,14 @@ namespace NCode.Coordination.Etcd.Sessions;
 /// <param name="server">The seam to etcd.</param>
 /// <param name="leases">The lease layer over the seam.</param>
 /// <param name="keys">The key encoding under the provider's prefix.</param>
-/// <param name="polling">The reads that a wait repeats until the session has ended.</param>
-/// <exception cref="ArgumentNullException">The server, the leases, the keys or the polling is null.</exception>
-// ADR-1013 rule 1 and ADR-1050 rules 1 and 2.
+/// <param name="watches">The watches that a wait follows until the session has ended.</param>
+/// <exception cref="ArgumentNullException">The server, the leases, the keys or the watches are null.</exception>
+// ADR-1013 rule 1, ADR-1050 rules 1 and 2, and ADR-1051 rule 8.
 internal sealed class EtcdSessionService(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,
-    EtcdPolling polling
+    EtcdWatches watches
 ) : ISessionService
 {
     /// <summary>
@@ -48,10 +49,10 @@ internal sealed class EtcdSessionService(
     private EtcdKeys Keys { get; } = keys ?? throw new ArgumentNullException(nameof(keys));
 
     /// <summary>
-    /// Gets the reads that a wait repeats until the session has ended.
+    /// Gets the watches that a wait follows until the session has ended.
     /// </summary>
-    private EtcdPolling Polling { get; } =
-        polling ?? throw new ArgumentNullException(nameof(polling));
+    private EtcdWatches Watches { get; } =
+        watches ?? throw new ArgumentNullException(nameof(watches));
 
     /// <inheritdoc />
     /// <remarks>
@@ -168,8 +169,8 @@ internal sealed class EtcdSessionService(
 
     /// <inheritdoc />
     /// <remarks>
-    /// The wait reads the session's marker key at once and then every
-    /// <see cref="EtcdPolling.Interval"/> until etcd has deleted it. A session id the provider never issued has ended.
+    /// The wait reads the session's marker key, and while the key is present, watches it from the read's revision
+    /// until etcd deletes it, so the wait ends at the deletion. A session id the provider never issued has ended.
     /// </remarks>
     public async ValueTask WaitForEndAsync(
         SessionId session,
@@ -186,8 +187,13 @@ internal sealed class EtcdSessionService(
         }
 
         var marker = Keys.ForSession(session.Keyspace, session.Value);
-        await Polling
-            .UntilAsync(token => Server.IsAbsentAsync(marker, token), cancellationToken)
+        var range = new EtcdWatchRange(marker, null);
+        await Watches
+            .WaitForDeletionAsync(
+                range,
+                token => Watches.ReadPresentRevisionAsync(range, token),
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 
