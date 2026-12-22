@@ -139,9 +139,9 @@ JSON gateway: one stream that a plain client holds with previous values leaves 5
 gateway and on etcd's gRPC API alike, and 75% and 74% on etcd 3.7, and a stream without them leaves 90% on etcd 3.5 and
 92% on etcd 3.7. The cost follows the changes the streams deliver, not the number of streams open: four streams of every
 change leave 35% on etcd 3.5 and 56% on etcd 3.7, 32 streams of keys that no one writes slow none, and the watches that
-share a stream have etcd send each change once. On etcd 3.5, expect the writes that watches read to run at about 40% to
-55% of the rate of the writes that none reads; the benchmark doesn't show why etcd 3.5 serves previous values at a
-higher cost.
+share a stream have etcd send each change once. On etcd 3.5 in these runs, the writes that watches read ran at 35% to
+55% of the rate of the writes that none reads, on a member whose data is in memory; the benchmark didn't run one whose
+data is on disk, and doesn't show why etcd 3.5 serves previous values at a higher cost.
 
 ## Logging
 
