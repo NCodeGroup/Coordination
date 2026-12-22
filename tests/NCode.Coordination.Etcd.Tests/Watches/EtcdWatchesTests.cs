@@ -15,7 +15,7 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
 
     private static EtcdWatchRange Range { get; } = new(Key, null);
 
-    private static ValueTask<long?> ReadNothing(CancellationToken cancellationToken) =>
+    private static ValueTask<long?> ReadNothingAsync(CancellationToken cancellationToken) =>
         ValueTask.FromResult<long?>(null);
 
     private EtcdServiceSetup<EtcdWatches> Setup { get; } =
@@ -265,7 +265,7 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(async () =>
             await watches.WaitForDeletionAsync(
                 null!,
-                ReadNothing,
+                ReadNothingAsync,
                 TestContext.Current.CancellationToken
             )
         );
@@ -294,7 +294,7 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
 
         await watches.WaitForDeletionAsync(
             Range,
-            ReadNothing,
+            ReadNothingAsync,
             TestContext.Current.CancellationToken
         );
 
@@ -321,16 +321,24 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         var watches = EtcdTestScope.CreateWatches(server);
         var reads = 0;
 
-        ValueTask<long?> ReadHeld(CancellationToken cancellationToken)
+        ValueTask<long?> ReadHeldAsync(CancellationToken cancellationToken)
         {
             reads++;
             return ValueTask.FromResult<long?>(reads == 1 ? 4 : 6);
         }
 
-        await watches.WaitForDeletionAsync(Range, ReadHeld, TestContext.Current.CancellationToken);
+        await watches.WaitForDeletionAsync(
+            Range,
+            ReadHeldAsync,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.Equal(2, reads);
-        Assert.Equal(2, handler.Uris.Count);
+        Assert.Collection(
+            handler.Uris,
+            uri => Assert.Equal("/v3/watch", uri?.AbsolutePath),
+            uri => Assert.Equal("/v3/watch", uri?.AbsolutePath)
+        );
         Assert.Collection(
             handler.Bodies,
             body => Assert.Contains("\"start_revision\":\"5\"", body, StringComparison.Ordinal),
@@ -356,13 +364,13 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         await server.DeleteRangeAsync(delete, cancellationToken);
         var reads = 0;
 
-        ValueTask<long?> ReadHeld(CancellationToken token)
+        ValueTask<long?> ReadHeldAsync(CancellationToken token)
         {
             reads++;
             return ValueTask.FromResult(held);
         }
 
-        await watches.WaitForDeletionAsync(range, ReadHeld, cancellationToken);
+        await watches.WaitForDeletionAsync(range, ReadHeldAsync, cancellationToken);
 
         Assert.NotNull(held);
         Assert.Equal(1, reads);
