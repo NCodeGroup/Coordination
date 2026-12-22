@@ -13,6 +13,7 @@ using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Logging;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Tests.Servers;
+using NCode.Coordination.Consul.Values;
 using NCode.Coordination.Consul.Wire;
 using static NCode.Coordination.Consul.Tests.Servers.ConsulTestScope;
 
@@ -28,6 +29,22 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     private const string TestBucketsRoute = "/v1/kv/p/test/_x/?keys&separator=/";
 
     private const string TransactionRoute = "/v1/txn";
+
+    // The set p/prod/_s/tset/ of the scripted keyspace, and its members m1 and m2.
+    private const string SetPath = "p/prod/_s/tset/";
+
+    private const string SetRoute = "/v1/kv/p/prod/_s/tset/?consistent";
+
+    private const string FirstMemberPath = "p/prod/_s/tset/_/tm1/";
+
+    private const string SecondMemberPath = "p/prod/_s/tset/_/tm2/";
+
+    private const string FirstMemberRoute = "/v1/kv/p/prod/_s/tset/_/tm1/?consistent";
+
+    private const string SecondMemberRoute = "/v1/kv/p/prod/_s/tset/_/tm2/?consistent";
+
+    // A deadline in the scripted bucket 10, long past at the scripted clock's start.
+    private const ulong PastFlags = 5_000;
 
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
@@ -286,6 +303,46 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await sweep.SweepAsync(cancellationToken);
 
         return handler.Requests.Where(seen => seen.PathAndQuery == TransactionRoute).ToList();
+    }
+
+    private static byte[] MemberBody(string memberPath, ulong modifyIndex)
+    {
+        var member = new ConsulKvEntry
+        {
+            Key = memberPath,
+            Value = [1],
+            Flags = PastFlags,
+            ModifyIndex = modifyIndex,
+        };
+
+        return EntriesBody([member]);
+    }
+
+    private static byte[] CountBody(long count, ulong modifyIndex)
+    {
+        var key = new Keyspace("prod").CreateKey("set");
+        var value = ConsulStates.WriteCount(key, count);
+        var stored = new ConsulKvEntry
+        {
+            Key = SetPath,
+            Value = value,
+            ModifyIndex = modifyIndex,
+        };
+
+        return EntriesBody([stored]);
+    }
+
+    private static List<ConsulKvEntry> MemberEntries(params IEnumerable<string> memberPaths)
+    {
+        List<ConsulKvEntry> entries = [];
+        foreach (var memberPath in memberPaths)
+        {
+            var entryPath = ConsulKeys.ForExpiryEntry("p/prod/", 10, memberPath);
+            var entry = Entry(entryPath, memberPath, 5);
+            entries.Add(entry);
+        }
+
+        return entries;
     }
 
     private static ScriptedHandler CancellingHandler(
@@ -681,6 +738,106 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         );
         Assert.Equal(0, keys);
         Assert.Equal(1, stray);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task SweepAsync_ExpiredMemberOfASet_LowersTheSetsCount(string release)
+    {
+        var setup = CreateSetup(release);
+        var keyspace = new Keyspace("prod");
+        var key = keyspace.CreateKey("set");
+        var setPath = setup.Keys.ForKey(key, ConsulKeys.Sets);
+        var expiring = KeySegment.FromString("m1");
+        var staying = KeySegment.FromString("m2");
+        var expiringPath = setup.Keys.ForMember(key, ConsulKeys.Sets, expiring);
+        var stayingPath = setup.Keys.ForMember(key, ConsulKeys.Sets, staying);
+        var count = ConsulStates.WriteCount(key, 2);
+        var counted = await setup.Server.PutAsync(
+            setPath,
+            count,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(counted);
+        var soon = DeadlineAfter(setup, Short);
+        var later = DeadlineAfter(setup, Long);
+        await WriteAsync(setup, expiringPath, soon, TestContext.Current.CancellationToken);
+        await WriteAsync(setup, stayingPath, later, TestContext.Current.CancellationToken);
+        setup.Time.Advance(AfterBucket);
+
+        await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var read = new ConsulRead { Consistent = true };
+        var found = await setup.Server.ReadAsync(
+            setPath,
+            read,
+            TestContext.Current.CancellationToken
+        );
+        var stored = Assert.Single(found.Entries);
+        var state = ConsulStates.Read(stored.Value);
+        Assert.Equal(1, state.Count);
+    }
+
+    [Fact]
+    public async Task SweepAsync_TwoExpiredMembersOfOneSet_WritesTheSetsCountOnceLoweredByTwo()
+    {
+        var entries = MemberEntries(FirstMemberPath, SecondMemberPath);
+        var firstBody = MemberBody(FirstMemberPath, 7);
+        var secondBody = MemberBody(SecondMemberPath, 8);
+        var countBody = CountBody(5, 9);
+        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
+        var handler = BucketHandler(entries, target =>
+        {
+            return target switch
+            {
+                FirstMemberRoute => Answer(firstBody),
+                SecondMemberRoute => Answer(secondBody),
+                SetRoute => Answer(countBody),
+                TransactionRoute => Answer(appliedBody),
+                _ => null,
+            };
+        });
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
+        var operations = ReadOperations(sent.Body);
+        Assert.Equal(5, operations.Length);
+        var write = operations[4].Kv;
+        Assert.NotNull(write);
+        Assert.Equal(ConsulTxnKv.Verbs.Cas, write.Verb);
+        Assert.Equal(SetPath, write.Key);
+        Assert.Equal(9UL, write.Index);
+        var state = ConsulStates.Read(write.Value);
+        Assert.Equal(3, state.Count);
+    }
+
+    [Fact]
+    public async Task SweepAsync_ExpiredMemberOfASetWithoutACount_DeletesTheMemberAlone()
+    {
+        var entries = MemberEntries(FirstMemberPath);
+        var firstBody = MemberBody(FirstMemberPath, 7);
+        var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
+        var handler = BucketHandler(entries, target =>
+        {
+            return target switch
+            {
+                FirstMemberRoute => Answer(firstBody),
+                SetRoute => Answer([], HttpStatusCode.NotFound),
+                TransactionRoute => Answer(appliedBody),
+                _ => null,
+            };
+        });
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
+        var operations = ReadOperations(sent.Body);
+        Assert.Equal(2, operations.Length);
+        Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, operations[0].Kv?.Verb);
     }
 
     [Fact]
