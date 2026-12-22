@@ -58,6 +58,19 @@ internal static class ConsulOperations
         };
 
     /// <summary>
+    /// Creates the check that guards the write of a key that a read found: the key is as the read found it.
+    /// </summary>
+    /// <param name="path">The key's path.</param>
+    /// <param name="stored">The key as the read found it.</param>
+    /// <param name="live">Whether the key was before its deadline when the read found it.</param>
+    /// <returns>
+    /// A <c>check-index</c> for a key before its deadline, and a <c>delete-cas</c> for one past it, which the write
+    /// then replaces.
+    /// </returns>
+    public static ConsulTxnKv Guard(string path, ConsulKvEntry stored, bool live) =>
+        live ? CheckIndex(path, stored.ModifyIndex) : DeleteCas(path, stored.ModifyIndex);
+
+    /// <summary>
     /// Creates the write of a key's value and flags.
     /// </summary>
     /// <param name="path">The key's path.</param>

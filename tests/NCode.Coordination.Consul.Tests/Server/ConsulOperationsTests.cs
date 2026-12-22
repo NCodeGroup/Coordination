@@ -76,6 +76,34 @@ public sealed class ConsulOperationsTests
 
     #endregion
 
+    #region Guard Tests
+
+    [Fact]
+    public void Guard_LiveKey_ChecksItsModifyIndex()
+    {
+        var stored = new ConsulKvEntry { Key = Path, ModifyIndex = Index };
+
+        var operation = ConsulOperations.Guard(Path, stored, live: true);
+
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operation.Verb);
+        Assert.Equal(Path, operation.Key);
+        Assert.Equal(Index, operation.Index);
+    }
+
+    [Fact]
+    public void Guard_KeyPastItsDeadline_DeletesItAtItsModifyIndex()
+    {
+        var stored = new ConsulKvEntry { Key = Path, ModifyIndex = Index };
+
+        var operation = ConsulOperations.Guard(Path, stored, live: false);
+
+        Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, operation.Verb);
+        Assert.Equal(Path, operation.Key);
+        Assert.Equal(Index, operation.Index);
+    }
+
+    #endregion
+
     #region Set Tests
 
     [Fact]

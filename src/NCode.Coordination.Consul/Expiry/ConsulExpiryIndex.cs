@@ -17,6 +17,11 @@ namespace NCode.Coordination.Consul.Expiry;
 internal sealed class ConsulExpiryIndex(ConsulKeys keys)
 {
     /// <summary>
+    /// The message that refuses a keyspace's path outside the key prefix.
+    /// </summary>
+    private const string OutsidePrefixMessage = "The keyspace's path is outside the key prefix.";
+
+    /// <summary>
     /// Gets the encoding of the key paths.
     /// </summary>
     private ConsulKeys Keys { get; } = keys;
@@ -61,10 +66,7 @@ internal sealed class ConsulExpiryIndex(ConsulKeys keys)
 
         if (!key.KeyspacePath.StartsWith(Keys.Prefix, StringComparison.Ordinal))
         {
-            throw new ArgumentException(
-                "The keyspace's path is outside the key prefix.",
-                nameof(key)
-            );
+            throw new ArgumentException(OutsidePrefixMessage, nameof(key));
         }
 
         if (!key.KeyPath.StartsWith(key.KeyspacePath, StringComparison.Ordinal))
@@ -99,10 +101,7 @@ internal sealed class ConsulExpiryIndex(ConsulKeys keys)
 
         if (!keyspacePath.StartsWith(Keys.Prefix, StringComparison.Ordinal))
         {
-            throw new ArgumentException(
-                "The keyspace's path is outside the key prefix.",
-                nameof(keyspacePath)
-            );
+            throw new ArgumentException(OutsidePrefixMessage, nameof(keyspacePath));
         }
 
         if (Registered.ContainsKey(keyspacePath))

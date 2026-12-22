@@ -226,9 +226,7 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
             return ConsulOperations.CheckNotExists(counter.Path);
         }
 
-        return counter.Live
-            ? ConsulOperations.CheckIndex(counter.Path, stored.ModifyIndex)
-            : ConsulOperations.DeleteCas(counter.Path, stored.ModifyIndex);
+        return ConsulOperations.Guard(counter.Path, stored, counter.Live);
     }
 
     /// <summary>

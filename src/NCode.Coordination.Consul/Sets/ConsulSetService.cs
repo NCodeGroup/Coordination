@@ -64,7 +64,9 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
     /// The operation reads the set's count and writes the member and the raised count in one transaction that holds
     /// only while the member is absent and the count unchanged; a member that exists is written again with its new
     /// deadline, leaving the count. A count of 10,000 reads the members: a member past its deadline is deleted in the
-    /// transaction that adds the new one, and a set of 10,000 live members fails the add as <c>limit-exceeded</c>.
+    /// transaction that adds the new one, and a set of 10,000 live members fails the add as <c>limit-exceeded</c>. Each
+    /// attempt of an add to a full set reads all its members, up to 10,000 keys, with a consistent read, so the add
+    /// costs up to <c>MaxConflictAttempts</c> such reads.
     /// </remarks>
     public async ValueTask<bool> AddAsync(
         CoordinationKey key,
@@ -344,9 +346,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
     )
     {
         var live = !ConsulDeadline.IsPast(stored.Flags, now);
-        var guard = live
-            ? ConsulOperations.CheckIndex(member.Path, stored.ModifyIndex)
-            : ConsulOperations.DeleteCas(member.Path, stored.ModifyIndex);
+        var guard = ConsulOperations.Guard(member.Path, stored, live);
         var deadline = ConsulDeadline.From(now, member.TimeToLive);
         var written = ConsulOperations.Set(member.Path, member.Value, deadline);
         List<ConsulTxnKv> operations = [guard, written];
