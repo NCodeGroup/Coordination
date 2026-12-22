@@ -401,6 +401,206 @@ public sealed class ConsulKeysTests
 
     #endregion
 
+    #region ForMembers Tests
+
+    [Fact]
+    public void ForMembers_Key_AddsTheMarkAndASlash()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var path = keys.ForMembers(key, ConsulKeys.Sets);
+
+        Assert.Equal("p/prod/ttcell/n7/_s/tset/_/", path);
+    }
+
+    [Fact]
+    public void ForMembers_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForMembers(null!, ConsulKeys.Sets)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForMembers_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentNullException>(() => keys.ForMembers(key, null!));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForMembers_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForMembers(key, "s"));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    #endregion
+
+    #region ForMember Tests
+
+    [Fact]
+    public void ForMember_Member_AddsTheEncodedMember()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m1");
+
+        var path = keys.ForMember(key, ConsulKeys.Sets, member);
+
+        Assert.Equal("p/prod/ttcell/n7/_s/tset/_/tm1/", path);
+    }
+
+    [Fact]
+    public void ForMember_Member_StaysOutOfTheRangeOfAKeyBelowTheSet()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var below = Keyspace.CreateKey("set", "x");
+        var member = KeySegment.FromString("m1");
+
+        var path = keys.ForMember(key, ConsulKeys.Sets, member);
+
+        var belowPath = keys.ForKey(below, ConsulKeys.Sets);
+        var inRange = path.StartsWith(belowPath, StringComparison.Ordinal);
+        Assert.False(inRange);
+    }
+
+    [Fact]
+    public void ForMember_NullKey_Throws()
+    {
+        var keys = CreateKeys();
+        var member = KeySegment.FromString("m1");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForMember(null!, ConsulKeys.Sets, member)
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForMember_NullTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m1");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForMember(key, null!, member)
+        );
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForMember_InvalidTag_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m1");
+
+        var exception = Assert.Throws<ArgumentException>(() => keys.ForMember(key, "s", member));
+
+        Assert.Equal("tag", exception.ParamName);
+    }
+
+    [Fact]
+    public void ForMember_NullMember_Throws()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set");
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            keys.ForMember(key, ConsulKeys.Sets, null!)
+        );
+
+        Assert.Equal("member", exception.ParamName);
+    }
+
+    #endregion
+
+    #region SetOfMember Tests
+
+    [Fact]
+    public void SetOfMember_PathOfAMember_IsThePathOfItsSet()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set", "a_");
+        var member = KeySegment.FromString("m1");
+        var memberPath = keys.ForMember(key, ConsulKeys.Sets, member);
+
+        var setPath = ConsulKeys.SetOfMember(KeyspacePath, memberPath);
+
+        var expected = keys.ForKey(key, ConsulKeys.Sets);
+        Assert.Equal(expected, setPath);
+    }
+
+    [Fact]
+    public void SetOfMember_PathOfAMemberOfAPartitionedSet_IsThePathOfItsSet()
+    {
+        var keys = CreateKeys();
+        var key = Keyspace.CreateKey("set", "a") with { PartitionDepth = 1 };
+        var member = KeySegment.FromInt64(5);
+        var memberPath = keys.ForMember(key, ConsulKeys.Sets, member);
+
+        var setPath = ConsulKeys.SetOfMember(KeyspacePath, memberPath);
+
+        var expected = keys.ForKey(key, ConsulKeys.Sets);
+        Assert.Equal(expected, setPath);
+    }
+
+    [Theory]
+    [InlineData("p/prod/ttcell/n7/_s/tset/")]
+    [InlineData("p/prod/ttcell/n7/_s/tset/_/")]
+    [InlineData("p/prod/ttcell/n7/_s/_/tm1/")]
+    [InlineData("p/prod/ttcell/n7/_s/tab_/tm1/")]
+    [InlineData("p/prod/ttcell/n7/_s/tset/_/tm1")]
+    [InlineData("p/prod/ttcell/n7/_r/tset/_/tm1/")]
+    [InlineData("p/prod/ttcell/n8/_s/tset/_/tm1/")]
+    public void SetOfMember_PathOfNoMember_IsNull(string path)
+    {
+        var setPath = ConsulKeys.SetOfMember(KeyspacePath, path);
+
+        Assert.Null(setPath);
+    }
+
+    [Fact]
+    public void SetOfMember_NullKeyspacePath_Throws()
+    {
+        const string memberPath = "p/prod/ttcell/n7/_s/tset/_/tm1/";
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulKeys.SetOfMember(null!, memberPath)
+        );
+
+        Assert.Equal("keyspacePath", exception.ParamName);
+    }
+
+    [Fact]
+    public void SetOfMember_NullMemberPath_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulKeys.SetOfMember(KeyspacePath, null!)
+        );
+
+        Assert.Equal("memberPath", exception.ParamName);
+    }
+
+    #endregion
     #region ForProbe Tests
 
     [Fact]

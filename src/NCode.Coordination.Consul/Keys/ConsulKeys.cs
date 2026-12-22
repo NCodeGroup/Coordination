@@ -126,6 +126,11 @@ internal sealed partial class ConsulKeys
     private const string ProbePart = "_probe/";
 
     /// <summary>
+    /// The part, and its "/", that follows a key's path in the paths of the key's members.
+    /// </summary>
+    private const string MemberMark = "_/";
+
+    /// <summary>
     /// The hex digits that an escaped byte is written with, indexed by the value of each half of the byte.
     /// </summary>
     private const string HexDigits = "0123456789ABCDEF";
@@ -265,6 +270,75 @@ internal sealed partial class ConsulKeys
         var path = ForKey(key, tag);
 
         return path + "_";
+    }
+
+    /// <summary>
+    /// Returns the start of the paths of a key's members, such as a set's.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <returns>The key's path and "_/".</returns>
+    /// <exception cref="ArgumentNullException">The key or the tag is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    public string ForMembers(CoordinationKey key, string tag)
+    {
+        var path = ForKey(key, tag);
+
+        return path + MemberMark;
+    }
+
+    /// <summary>
+    /// Returns the path of one of a key's members, such as a set's.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="tag">The primitive's tag: "_" and 1 or more lowercase letters.</param>
+    /// <param name="member">The member.</param>
+    /// <returns>The start of the key's members, the encoded member and a "/".</returns>
+    /// <exception cref="ArgumentNullException">The key, the tag or the member is null.</exception>
+    /// <exception cref="ArgumentException">The tag is not valid.</exception>
+    public string ForMember(CoordinationKey key, string tag, KeySegment member)
+    {
+        ArgumentNullException.ThrowIfNull(member);
+
+        var members = ForMembers(key, tag);
+        var encoded = EncodeSegment(member);
+
+        return members + encoded + "/";
+    }
+
+    /// <summary>
+    /// Returns the path of the set whose member a path names.
+    /// </summary>
+    /// <param name="keyspacePath">The keyspace's path, as the key encoding returns it.</param>
+    /// <param name="memberPath">The path, which for a set's member is the path the key encoding returns for it.</param>
+    /// <returns>The set's path, or null when the path names no member of a set of the keyspace.</returns>
+    /// <exception cref="ArgumentNullException">The keyspace's path or the path is null.</exception>
+    public static string? SetOfMember(string keyspacePath, string memberPath)
+    {
+        ArgumentNullException.ThrowIfNull(keyspacePath);
+        ArgumentNullException.ThrowIfNull(memberPath);
+
+        var sets = keyspacePath + Sets + "/";
+        if (!memberPath.StartsWith(sets, StringComparison.Ordinal) || !memberPath.EndsWith('/'))
+        {
+            return null;
+        }
+
+        // A member's path is its set's path, "_/", one encoded segment and a "/": no encoded segment holds a "/" or
+        // starts with "_", so the last "_/" before the segment ends the set's path.
+        var segmentStart = memberPath.LastIndexOf('/', memberPath.Length - 2) + 1;
+        var setEnd = segmentStart - MemberMark.Length;
+        if (
+            segmentStart >= memberPath.Length - 1
+            || setEnd <= sets.Length
+            || memberPath[setEnd - 1] != '/'
+            || string.CompareOrdinal(memberPath, setEnd, MemberMark, 0, MemberMark.Length) != 0
+        )
+        {
+            return null;
+        }
+
+        return memberPath[..setEnd];
     }
 
     /// <summary>
