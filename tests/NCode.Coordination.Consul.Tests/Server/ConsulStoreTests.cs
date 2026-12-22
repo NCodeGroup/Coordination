@@ -25,6 +25,8 @@ public sealed class ConsulStoreTests : IDisposable
 
     private const ulong WrittenIndex = 9;
 
+    private const string Session = "0ddbea7d-4e4a-8513-5874-b4f82890d678";
+
     private const long Now = 1_767_225_600_000;
 
     private const ulong PastDeadline = 1_767_225_599_000;
@@ -42,6 +44,25 @@ public sealed class ConsulStoreTests : IDisposable
         var write = ConsulOperations.Set(WrittenPath, value, 0);
 
         return [check, write];
+    }
+
+    private static ConsulTxnKv[] CheckSessionThenLock()
+    {
+        var session = ConsulOperations.CheckSession(CheckedPath, Session);
+        var absent = ConsulOperations.CheckNotExists(WrittenPath);
+        byte[] value = [1];
+        var set = ConsulOperations.Set(WrittenPath, value, 0);
+        var locked = ConsulOperations.Lock(set, Session);
+
+        return [session, absent, locked];
+    }
+
+    private static ConsulScriptedAnswer CreatedAtTwoIndexes()
+    {
+        var checkedEntry = new ConsulKvEntry { Key = CheckedPath, CreateIndex = CheckedIndex };
+        var writtenEntry = new ConsulKvEntry { Key = WrittenPath, CreateIndex = WrittenIndex };
+
+        return ConsulScriptedAnswer.AppliedWith(writtenEntry, checkedEntry);
     }
 
     private static ConsulScriptedAnswer AppliedAtTwoIndexes()
@@ -212,6 +233,65 @@ public sealed class ConsulStoreTests : IDisposable
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+    }
+
+    [Fact]
+    public async Task TransactAsync_CheckSessionFailed_ReturnsItsPosition()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var failed = await store.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, failed);
+    }
+
+    [Fact]
+    public async Task TransactAsync_LockRefusedWhileItsKeyIsReadable_ReturnsLockRefused()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(2);
+        var stored = ConsulScriptedAnswer.Ok(StoredBody);
+        var handler = new ConsulScriptedHandler(rolledBack, stored);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var failed = await store.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ConsulStore.LockRefused, failed);
+    }
+
+    [Fact]
+    public async Task TransactAsync_LockRefused_ReadsTheKeyOfTheLock()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(2);
+        var stored = ConsulScriptedAnswer.Ok(StoredBody);
+        var handler = new ConsulScriptedHandler(rolledBack, stored);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        await store.TransactAsync(operations, TestContext.Current.CancellationToken);
+
+        var requests = handler.Requests;
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(HttpMethod.Get, requests[1].Method);
+        Assert.Equal(WrittenRoute, requests[1].Target);
+    }
+
+    [Fact]
+    public async Task TransactAsync_LockRefusedWhileItsKeyIsForbidden_ThrowsAccessDenied()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(2);
+        var handler = new ConsulScriptedHandler(rolledBack, ConsulScriptedAnswer.Forbidden);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            store.TransactAsync(operations, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
     }
 
     #endregion
@@ -452,6 +532,180 @@ public sealed class ConsulStoreTests : IDisposable
 
         store.Expiry.AddRegistration(later, KeyspacePath);
         Assert.Single(later);
+    }
+
+    #endregion
+
+    #region TransactCreatingAsync Tests
+
+    [Fact]
+    public async Task TransactCreatingAsync_NullOperations_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store
+                .TransactCreatingAsync(
+                    null!,
+                    WrittenPath,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal("operations", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_NullPath_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store
+                .TransactCreatingAsync(
+                    operations,
+                    null!,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal("path", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_Applied_ReturnsApplied()
+    {
+        var created = CreatedAtTwoIndexes();
+        var handler = new ConsulScriptedHandler(created);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var (failed, _) = await store.TransactCreatingAsync(
+            operations,
+            WrittenPath,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(ConsulStore.Applied, failed);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_Applied_ReturnsTheCreateIndexOfThePath()
+    {
+        var created = CreatedAtTwoIndexes();
+        var handler = new ConsulScriptedHandler(created);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var (_, index) = await store.TransactCreatingAsync(
+            operations,
+            WrittenPath,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(WrittenIndex, index);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_TwoResultsForThePath_ReturnsTheCreateIndexOfTheLast()
+    {
+        var first = new ConsulKvEntry { Key = WrittenPath, CreateIndex = CheckedIndex };
+        var last = new ConsulKvEntry { Key = WrittenPath, CreateIndex = WrittenIndex };
+        var created = ConsulScriptedAnswer.AppliedWith(first, last);
+        var handler = new ConsulScriptedHandler(created);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var (_, index) = await store.TransactCreatingAsync(
+            operations,
+            WrittenPath,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(WrittenIndex, index);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_AppliedWithoutAResultForThePath_ReturnsNoIndex()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var (_, index) = await store.TransactCreatingAsync(
+            operations,
+            WrittenPath,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0UL, index);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_CheckFailed_ReturnsItsPosition()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(1);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var (failed, _) = await store.TransactCreatingAsync(
+            operations,
+            WrittenPath,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(1, failed);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_CheckFailed_ReturnsNoIndex()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(1);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+
+        var (_, index) = await store.TransactCreatingAsync(
+            operations,
+            WrittenPath,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(0UL, index);
+    }
+
+    [Fact]
+    public async Task TransactCreatingAsync_AppliedWithAKeyspacePath_MarksTheKeyspaceRegistered()
+    {
+        var created = CreatedAtTwoIndexes();
+        var handler = new ConsulScriptedHandler(created);
+        var store = CreateStore(handler);
+        var operations = CheckSessionThenLock();
+        List<ConsulTxnKv> later = [];
+
+        await store.TransactCreatingAsync(
+            operations,
+            WrittenPath,
+            KeyspacePath,
+            TestContext.Current.CancellationToken
+        );
+
+        store.Expiry.AddRegistration(later, KeyspacePath);
+        Assert.Empty(later);
     }
 
     #endregion
