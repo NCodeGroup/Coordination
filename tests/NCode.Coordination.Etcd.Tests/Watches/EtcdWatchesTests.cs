@@ -1,6 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Diagnostics;
+using System.IO.Pipelines;
+using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Records;
@@ -11,6 +14,119 @@ namespace NCode.Coordination.Etcd.Watches.Tests;
 
 public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
 {
+    private const string Created =
+        "{\"result\":{\"header\":{\"revision\":\"4\"},\"created\":true}}";
+
+    private const string Compacted =
+        "{\"result\":{\"header\":{\"revision\":\"9\"},\"canceled\":true,\"compact_revision\":\"9\"}}";
+
+    private const string Ended =
+        "{\"result\":{\"header\":{},\"canceled\":true,\"cancel_reason\":\"permission denied\"}}";
+
+    private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(10);
+
+    private static string Changed(params long[] revisions)
+    {
+        var line = new StringBuilder("{\"result\":{\"header\":{},\"events\":[");
+        for (var index = 0; index < revisions.Length; index++)
+        {
+            if (index > 0)
+            {
+                line.Append(',');
+            }
+
+            line.Append("{\"kv\":{\"key\":\"ay8=\",\"mod_revision\":\"")
+                .Append(revisions[index])
+                .Append("\"}}");
+        }
+
+        return line.Append("]}}").ToString();
+    }
+
+    private static async ValueTask WriteLinesAsync(
+        PipeWriter body,
+        CancellationToken cancellationToken,
+        params string[] lines
+    )
+    {
+        foreach (var line in lines)
+        {
+            var bytes = Encoding.UTF8.GetBytes(line + "\n");
+            await body.WriteAsync(bytes, cancellationToken);
+        }
+    }
+
+    private static async ValueTask WriteChangeAsync(
+        PipeWriter body,
+        CancellationToken cancellationToken,
+        params long[] revisions
+    )
+    {
+        var line = Changed(revisions);
+        await WriteLinesAsync(body, cancellationToken, line);
+    }
+
+    private static int CountWatches(EtcdQueuedHandler handler)
+    {
+        var count = 0;
+        foreach (var uri in handler.Uris)
+        {
+            if (uri?.AbsolutePath == "/v3/watch")
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static async ValueTask WaitForWatchesAsync(
+        EtcdQueuedHandler handler,
+        int count,
+        CancellationToken cancellationToken
+    )
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (CountWatches(handler) < count)
+        {
+            Assert.True(elapsed.Elapsed < WaitLimit, $"The watches did not open {count} streams.");
+            await Task.Delay(10, cancellationToken);
+        }
+    }
+
+    private static long[] RevisionsOf(EtcdWatchBatch batch)
+    {
+        var revisions = new long[batch.Events.Length];
+        for (var index = 0; index < revisions.Length; index++)
+        {
+            revisions[index] = batch.Events[index].Kv?.ModRevision ?? 0;
+        }
+
+        return revisions;
+    }
+
+    private static async ValueTask AssertNextAsync(
+        IAsyncEnumerator<EtcdWatchBatch> watch,
+        params long[] expected
+    )
+    {
+        var moved = await watch.MoveNextAsync();
+        Assert.True(moved);
+        var revisions = RevisionsOf(watch.Current);
+        Assert.Equal(expected, revisions);
+    }
+
+    private static async ValueTask CancelAsync(
+        CancellationTokenSource cancellation,
+        IAsyncEnumerator<EtcdWatchBatch> watch,
+        ValueTask<bool> moving
+    )
+    {
+        await cancellation.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await moving);
+        await watch.DisposeAsync();
+    }
+
     private static byte[] Key { get; } = "k/"u8.ToArray();
 
     private static EtcdWatchRange Range { get; } = new(Key, null);
@@ -152,6 +268,224 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
                 Assert.Equal(first, change.PrevKv?.Key);
             }
         );
+    }
+
+    [Fact]
+    public async Task WatchAsync_TwoWatchesOfARangeFromOneRevision_ShareOneStream()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new EtcdQueuedHandler();
+        var body = handler.AnswerWritable();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var first = watches.WatchAsync(Range, 5, cancellationToken);
+        var second = watches.WatchAsync(Range, 5, cancellationToken);
+        await using var firstWatch = first.GetAsyncEnumerator(cancellationToken);
+        await using var secondWatch = second.GetAsyncEnumerator(cancellationToken);
+
+        var firstMoving = AssertNextAsync(firstWatch, 5);
+        var secondMoving = AssertNextAsync(secondWatch, 5);
+        await WriteLinesAsync(body, cancellationToken, Created);
+        await WriteChangeAsync(body, cancellationToken, 5);
+
+        await firstMoving;
+        await secondMoving;
+        var streams = CountWatches(handler);
+        Assert.Equal(1, streams);
+    }
+
+    [Fact]
+    public async Task WatchAsync_WatchesFromLaterRevisions_SkipTheChangesBeforeTheirOwn()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new EtcdQueuedHandler();
+        var body = handler.AnswerWritable();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var fromFive = watches.WatchAsync(Range, 5, cancellationToken);
+        var fromSix = watches.WatchAsync(Range, 6, cancellationToken);
+        var fromSeven = watches.WatchAsync(Range, 7, cancellationToken);
+        await using var fiveWatch = fromFive.GetAsyncEnumerator(cancellationToken);
+        await using var sixWatch = fromSix.GetAsyncEnumerator(cancellationToken);
+        await using var sevenWatch = fromSeven.GetAsyncEnumerator(cancellationToken);
+
+        var fiveMoving = AssertNextAsync(fiveWatch, 5, 6);
+        var sixMoving = AssertNextAsync(sixWatch, 6);
+        var sevenMoving = AssertNextAsync(sevenWatch, 7);
+        await WriteLinesAsync(body, cancellationToken, Created);
+        await WriteChangeAsync(body, cancellationToken, 5, 6);
+        await WriteChangeAsync(body, cancellationToken, 7);
+
+        await fiveMoving;
+        await AssertNextAsync(fiveWatch, 7);
+        await sixMoving;
+        await AssertNextAsync(sixWatch, 7);
+        await sevenMoving;
+        var streams = CountWatches(handler);
+        Assert.Equal(1, streams);
+    }
+
+    [Fact]
+    public async Task WatchAsync_AWatchFromARevisionTheStreamPassed_OpensAStreamOfItsOwn()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new EtcdQueuedHandler();
+        var body = handler.AnswerWritable();
+        handler.AnswerOpen();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var first = watches.WatchAsync(Range, 5, cancellationToken);
+        var late = watches.WatchAsync(Range, 6, cancellation.Token);
+        await using var firstWatch = first.GetAsyncEnumerator(cancellationToken);
+        var lateWatch = late.GetAsyncEnumerator(cancellation.Token);
+
+        var firstMoving = AssertNextAsync(firstWatch, 7);
+        await WriteLinesAsync(body, cancellationToken, Created);
+        await WriteChangeAsync(body, cancellationToken, 7);
+        await firstMoving;
+        var lateMoving = lateWatch.MoveNextAsync();
+        await WaitForWatchesAsync(handler, 2, cancellationToken);
+
+        Assert.Collection(
+            handler.Bodies,
+            text => Assert.Contains("\"start_revision\":\"5\"", text, StringComparison.Ordinal),
+            text => Assert.Contains("\"start_revision\":\"6\"", text, StringComparison.Ordinal)
+        );
+        await CancelAsync(cancellation, lateWatch, lateMoving);
+    }
+
+    [Fact]
+    public async Task WatchAsync_AfterTheLastWatchOfAStreamLeaves_OpensAnotherStream()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new EtcdQueuedHandler();
+        var body = handler.AnswerWritable();
+        handler.AnswerOpen();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var first = watches.WatchAsync(Range, 5, cancellationToken);
+        var next = watches.WatchAsync(Range, 6, cancellation.Token);
+        var firstWatch = first.GetAsyncEnumerator(cancellationToken);
+        var nextWatch = next.GetAsyncEnumerator(cancellation.Token);
+
+        var firstMoving = AssertNextAsync(firstWatch, 5);
+        await WriteLinesAsync(body, cancellationToken, Created);
+        await WriteChangeAsync(body, cancellationToken, 5);
+        await firstMoving;
+        await firstWatch.DisposeAsync();
+        var nextMoving = nextWatch.MoveNextAsync();
+        await WaitForWatchesAsync(handler, 2, cancellationToken);
+
+        Assert.Collection(
+            handler.Bodies,
+            text => Assert.Contains("\"start_revision\":\"5\"", text, StringComparison.Ordinal),
+            text => Assert.Contains("\"start_revision\":\"6\"", text, StringComparison.Ordinal)
+        );
+        await CancelAsync(cancellation, nextWatch, nextMoving);
+    }
+
+    [Fact]
+    public async Task WatchAsync_AWatchThatFallsBehindItsStream_GoesOnFromItsRevisionOnAStreamOfItsOwn()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new EtcdQueuedHandler();
+        var body = handler.AnswerWritable();
+        handler.AnswerOpen();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var slow = watches.WatchAsync(Range, 5, cancellation.Token);
+        var fast = watches.WatchAsync(Range, 5, cancellationToken);
+        var slowWatch = slow.GetAsyncEnumerator(cancellation.Token);
+        await using var fastWatch = fast.GetAsyncEnumerator(cancellationToken);
+        var last = 5L + EtcdWatchSubscriber.Capacity + 1;
+
+        var slowMoving = AssertNextAsync(slowWatch, 5);
+        await WriteLinesAsync(body, cancellationToken, Created);
+        for (var revision = 5L; revision <= last; revision++)
+        {
+            var fastMoving = AssertNextAsync(fastWatch, revision);
+            await WriteChangeAsync(body, cancellationToken, revision);
+            await fastMoving;
+        }
+
+        await slowMoving;
+        for (var revision = 6L; revision < last; revision++)
+        {
+            await AssertNextAsync(slowWatch, revision);
+        }
+
+        var slowLeft = slowWatch.MoveNextAsync();
+        await WaitForWatchesAsync(handler, 2, cancellationToken);
+
+        var bodies = handler.Bodies.ToArray();
+        Assert.Equal(2, bodies.Length);
+        Assert.Contains($"\"start_revision\":\"{last}\"", bodies[1], StringComparison.Ordinal);
+        await CancelAsync(cancellation, slowWatch, slowLeft);
+    }
+
+    [Fact]
+    public async Task WatchAsync_ACompactionUnderTwoWatches_ResyncsEachAndEndsIt()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new EtcdQueuedHandler();
+        var body = handler.AnswerWritable();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var first = watches.WatchAsync(Range, 5, cancellationToken);
+        var second = watches.WatchAsync(Range, 5, cancellationToken);
+        await using var firstWatch = first.GetAsyncEnumerator(cancellationToken);
+        await using var secondWatch = second.GetAsyncEnumerator(cancellationToken);
+
+        var firstMoving = firstWatch.MoveNextAsync();
+        var secondMoving = secondWatch.MoveNextAsync();
+        await WriteLinesAsync(body, cancellationToken, Created);
+        await WriteLinesAsync(body, cancellationToken, Compacted);
+
+        var firstMoved = await firstMoving;
+        Assert.True(firstMoved);
+        Assert.True(firstWatch.Current.IsResync);
+        var firstWatchEnded = await firstWatch.MoveNextAsync();
+        Assert.False(firstWatchEnded);
+        var secondMoved = await secondMoving;
+        Assert.True(secondMoved);
+        Assert.True(secondWatch.Current.IsResync);
+        var secondWatchEnded = await secondWatch.MoveNextAsync();
+        Assert.False(secondWatchEnded);
+        var streams = CountWatches(handler);
+        Assert.Equal(1, streams);
+    }
+
+    [Fact]
+    public async Task WatchAsync_AStreamEtcdEndsTwiceInARow_FailsEveryWatchOfIt()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var handler = new EtcdQueuedHandler();
+        var body = handler.AnswerWritable();
+        handler.AnswerLines(Ended);
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var first = watches.WatchAsync(Range, 5, cancellationToken);
+        var second = watches.WatchAsync(Range, 5, cancellationToken);
+        await using var firstWatch = first.GetAsyncEnumerator(cancellationToken);
+        await using var secondWatch = second.GetAsyncEnumerator(cancellationToken);
+
+        var firstMoving = firstWatch.MoveNextAsync();
+        var secondMoving = secondWatch.MoveNextAsync();
+        await WriteLinesAsync(body, cancellationToken, Ended);
+
+        var firstFailure = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await firstMoving
+        );
+        var secondFailure = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await secondMoving
+        );
+        Assert.Equal(EtcdWatchCursor.CanceledMessage, firstFailure.Message);
+        Assert.Equal(EtcdWatchCursor.CanceledMessage, secondFailure.Message);
+        var streams = CountWatches(handler);
+        Assert.Equal(2, streams);
     }
 
     #endregion

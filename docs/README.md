@@ -37,6 +37,9 @@ offers. Every document in `docs/` has a line here.
 - [benchmarks/postgresql.md](benchmarks/postgresql.md): the PostgreSQL provider's throughput and latency under
   concurrent load on PostgreSQL 19 and 15, from a run of its benchmark
   ([ADR-1044](decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
+- [benchmarks/etcd.md](benchmarks/etcd.md): the etcd provider's throughput and latency under concurrent load on etcd
+  3.7 and 3.5, from a run of its benchmark
+  ([ADR-1044](decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
 - [api-compatibility.md](api-compatibility.md): how the public API of the published packages evolves and is checked,
   and how the package validation baseline is kept.
 

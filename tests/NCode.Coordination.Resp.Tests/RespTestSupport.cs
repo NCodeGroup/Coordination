@@ -32,6 +32,13 @@ internal static class RespTestSupport
     public const string AfterPrefix = "after-";
 
     /// <summary>
+    /// The message of the failure of a subscription that delivered every message in sequence after a failover, which
+    /// took no number of its topic back.
+    /// </summary>
+    public const string NoResyncMessage =
+        "The subscription delivered every message in sequence: the failover took no number of its topic back.";
+
+    /// <summary>
     /// Gets how long a test waits for a server to answer again, or for a fault to take a step.
     /// </summary>
     public static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(30);
@@ -156,7 +163,7 @@ internal static class RespTestSupport
                 delivered = true;
         }
 
-        Assert.True(resynced);
+        Assert.True(resynced, NoResyncMessage);
         Assert.True(delivered);
     }
 

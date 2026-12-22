@@ -70,6 +70,24 @@ internal sealed class EtcdQueuedHandler : HttpMessageHandler
         });
 
     /// <summary>
+    /// Queues an answer with the status 200 whose body stays open and carries what the test writes, as a watch's stream
+    /// that sends each line the test writes to it.
+    /// </summary>
+    /// <returns>The writer of the body, which the test completes to end the stream.</returns>
+    public PipeWriter AnswerWritable()
+    {
+        var pipe = new Pipe();
+        Answers.Enqueue(() =>
+        {
+            var stream = pipe.Reader.AsStream();
+            var content = new StreamContent(stream);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        });
+
+        return pipe.Writer;
+    }
+
+    /// <summary>
     /// Queues a failure to connect.
     /// </summary>
     public void Refuse() =>
