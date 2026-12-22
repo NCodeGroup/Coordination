@@ -40,6 +40,11 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
     private const int OperationsPerCounter = 3;
 
     /// <summary>
+    /// The limit of an increment that has none: no count passes it, since a sum past it fails as an overflow first.
+    /// </summary>
+    private const long NoLimit = long.MaxValue;
+
+    /// <summary>
     /// Gets the message that refuses a batch with too few or too many increments.
     /// </summary>
     public static string BatchSizeMessage { get; } =
@@ -95,7 +100,7 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
         ArgumentOutOfRangeException.ThrowIfLessThan(amount, 1);
         ConsulCall.Check(options, cancellationToken);
 
-        var increment = new CounterIncrement(key, amount, long.MaxValue, timeToLive);
+        var increment = new CounterIncrement(key, amount, NoLimit, timeToLive);
         CounterIncrement[] batch = [increment];
         var result = await Conflicts
             .RunAsync(token => ApplyOnceAsync(batch, token), cancellationToken)
@@ -127,7 +132,7 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
             return 0;
         }
 
-        return ConsulStates.Read(found.Entries[0].Value).Count;
+        return ConsulStates.CountOf(found.Entries[0]);
     }
 
     /// <inheritdoc />
@@ -365,8 +370,7 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
 
             counter.Stored = stored;
             counter.Live = stored is not null && !ConsulDeadline.IsPast(stored.Flags, now);
-            counter.Count =
-                counter.Live && stored is not null ? ConsulStates.Read(stored.Value).Count : 0;
+            counter.Count = counter.Live ? ConsulStates.CountOf(stored) : 0;
         }
     }
 

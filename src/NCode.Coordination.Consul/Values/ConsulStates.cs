@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text.Json;
+using NCode.Coordination.Consul.Wire;
 
 namespace NCode.Coordination.Consul.Values;
 
@@ -138,6 +139,17 @@ internal static class ConsulStates
 
         return state;
     }
+
+    /// <summary>
+    /// Reads the count that a key holds, such as a counter's, a sequence's or a set's.
+    /// </summary>
+    /// <param name="stored">The key as a read found it, or null when it is absent.</param>
+    /// <returns>The count that the key holds, or 0 when it is absent.</returns>
+    /// <exception cref="CoordinationException">
+    /// The key's value isn't one the provider wrote, with code <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static long CountOf(ConsulKvEntry? stored) =>
+        stored is null ? 0 : Read(stored.Value).Count;
 
     /// <summary>
     /// Reads the member of a set that a key of the set holds.

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text;
+using NCode.Coordination.Consul.Wire;
 
 namespace NCode.Coordination.Consul.Values.Tests;
 
@@ -173,6 +174,29 @@ public sealed class ConsulStatesTests
         var exception = Assert.Throws<CoordinationException>(() => ConsulStates.Read(value));
 
         AssertUnreadable(exception);
+    }
+
+    #endregion
+
+    #region CountOf Tests
+
+    [Fact]
+    public void CountOf_AbsentKey_ReturnsZero()
+    {
+        var count = ConsulStates.CountOf(null);
+
+        Assert.Equal(0, count);
+    }
+
+    [Fact]
+    public void CountOf_KeyThatHoldsACount_ReturnsTheCount()
+    {
+        var value = ConsulStates.WriteCount(Key, 5);
+        var stored = new ConsulKvEntry { Value = value };
+
+        var count = ConsulStates.CountOf(stored);
+
+        Assert.Equal(5, count);
     }
 
     #endregion

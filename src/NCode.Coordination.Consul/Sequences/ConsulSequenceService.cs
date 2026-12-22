@@ -128,7 +128,7 @@ internal sealed class ConsulSequenceService(ConsulStore store) : ISequenceServic
         var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
         var stored = found.Entries.IsEmpty ? null : found.Entries[0];
 
-        var last = stored is null ? 0 : ConsulStates.Read(stored.Value).Count;
+        var last = ConsulStates.CountOf(stored);
         if (last > long.MaxValue - amount)
         {
             throw new CoordinationException(

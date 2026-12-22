@@ -192,15 +192,6 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
     }
 
     /// <summary>
-    /// Reads the count that a set's key holds.
-    /// </summary>
-    /// <param name="stored">The set's key, or null when it is absent.</param>
-    /// <returns>The set's number of members, which is 0 without a key.</returns>
-    /// <exception cref="CoordinationException">The value isn't one the provider wrote.</exception>
-    private static long CountOf(ConsulKvEntry? stored) =>
-        stored is null ? 0 : ConsulStates.Read(stored.Value).Count;
-
-    /// <summary>
     /// Makes one attempt to add a member to a set.
     /// </summary>
     /// <param name="add">The add.</param>
@@ -220,7 +211,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
             .ReadAsync(add.CountPath, read, cancellationToken)
             .ConfigureAwait(false);
         var countStored = counted.Entries.IsEmpty ? null : counted.Entries[0];
-        var count = CountOf(countStored);
+        var count = ConsulStates.CountOf(countStored);
         if (count >= CoordinationLimits.MaxSetMembers)
         {
             return await AddToFullSetAsync(add, countStored, now, cancellationToken)
@@ -395,7 +386,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
             .ReadAsync(countPath, read, cancellationToken)
             .ConfigureAwait(false);
         var countStored = counted.Entries.IsEmpty ? null : counted.Entries[0];
-        var count = CountOf(countStored);
+        var count = ConsulStates.CountOf(countStored);
         var lowered = count > 0 ? count - 1 : 0;
         var countValue = ConsulStates.WriteCount(key, lowered);
 
