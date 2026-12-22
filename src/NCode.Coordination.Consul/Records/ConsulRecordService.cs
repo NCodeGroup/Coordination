@@ -191,12 +191,47 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
     }
 
     /// <inheritdoc />
-    public ValueTask<RecordPage> ListAsync(
+    /// <remarks>
+    /// The operation is one consistent recursive read of the prefix's path, which leaves out each record past its
+    /// deadline. Each page reads every record under the prefix, which the largest response the provider reads,
+    /// <c>MaxResponseBytes</c>, must hold. The records sort by the digest of their path, and a page's token is the last
+    /// digest it lists when more follow.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The page's continuation token is not one the provider issued.</exception>
+    public async ValueTask<RecordPage> ListAsync(
         CoordinationKey prefix,
         RecordPageRequest page,
         OperationOptions? options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException();
+    )
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+        ArgumentNullException.ThrowIfNull(page);
+        ConsulCall.Check(options, cancellationToken);
+
+        // An opaque token that no listing gave is an invalid argument, never a listing that starts again.
+        var after = page.ContinuationToken;
+        if (after is not null && !ConsulRecords.IsToken(after))
+        {
+            throw new ArgumentException(ForeignTokenMessage, nameof(page));
+        }
+
+        // A prefix's partition depth doesn't narrow a listing.
+        var unpartitioned = prefix with { PartitionDepth = 0 };
+        var path = Keys.ForKey(unpartitioned, ConsulKeys.Records);
+        var now = ConsulDeadline.Now(Time);
+        var read = new ConsulRead { Recurse = true, Consistent = true };
+        var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+        var listing = new ConsulRecordListing
+        {
+            Keyspace = prefix.Keyspace,
+            Now = now,
+            Limit = page.Limit,
+            After = after,
+        };
+
+        return ConsulRecords.PageOf(found, listing);
+    }
 
     /// <summary>
     /// Refuses a lifetime that binds a record to a session.

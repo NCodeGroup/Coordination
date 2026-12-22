@@ -17,6 +17,11 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     private const string ReadRoute = "/v1/kv/ncode-coordination/prod/ttcell/_r/tcfg/?consistent";
 
+    private const string ListRoute =
+        "/v1/kv/ncode-coordination/prod/ttcell/_r/tcfg/?recurse&consistent";
+
+    private const int PageLimit = 10;
+
     private const ulong RecordIndex = 7;
 
     private const ulong ChangedIndex = 8;
@@ -50,6 +55,11 @@ public sealed class ConsulRecordServiceTests : IDisposable
     private static byte[] Value { get; } = [1, 2];
 
     private static byte[] TooLong { get; } = new byte[CoordinationLimits.MaxValueLength + 1];
+
+    private static RecordPageRequest FirstPage { get; } = new(PageLimit);
+
+    private static RecordPageRequest ForeignPage { get; } =
+        new(PageLimit) { ContinuationToken = "abc" };
 
     private ConsulTestScope Scope { get; } = new();
 
@@ -1069,6 +1079,118 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
         Assert.IsType<CoordinationException>(exception);
         Assert.Single(handler.Requests);
+    }
+
+    #endregion
+
+    #region ListAsync Tests
+
+    [Fact]
+    public async Task ListAsync_NullPrefix_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .ListAsync(null!, FirstPage, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("prefix", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ListAsync_NullPage_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.ListAsync(Key, null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("page", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ListAsync_TokenNoListingGave_ThrowsForThePage()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .ListAsync(Key, ForeignPage, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("page", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task ListAsync_TokenNoListingGave_ThrowsTheForeignTokenMessage()
+    {
+        const string expected =
+            "The continuation token was not issued by the Consul provider's listing of records.";
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .ListAsync(Key, ForeignPage, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.StartsWith(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ListAsync_Prefix_ReadsItsPathRecursivelyAndConsistently()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        await service.ListAsync(Key, FirstPage, null, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(ListRoute, request.Target);
+    }
+
+    [Fact]
+    public async Task ListAsync_PrefixWithAPartitionDepth_ReadsThePathOfDepthZero()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+        var partitioned = Key with { PartitionDepth = 1 };
+
+        await service.ListAsync(
+            partitioned,
+            FirstPage,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(ListRoute, request.Target);
+    }
+
+    [Fact]
+    public async Task ListAsync_LiveRecordUnderThePrefix_ListsIt()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var page = await service.ListAsync(
+            Key,
+            FirstPage,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var record = Assert.Single(page.Records);
+        Assert.Equal(Key, record.Key);
     }
 
     #endregion
