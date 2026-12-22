@@ -74,17 +74,19 @@ public sealed class ConsulSweeperTests
 
     private static ValueTask WithSweeperAsync(
         Exception? firstFailure,
-        Func<ConsulSweeper, CountingTimeProvider, CountingSweep, ValueTask> test
+        Func<ConsulSweeper, CountingTimeProvider, CountingSweep, CancellationToken, ValueTask> test,
+        CancellationToken cancellationToken
     )
     {
         var logger = NullLogger<ConsulSweeper>.Instance;
-        return WithSweeperAsync(firstFailure, logger, test);
+        return WithSweeperAsync(firstFailure, logger, test, cancellationToken);
     }
 
     private static async ValueTask WithSweeperAsync(
         Exception? firstFailure,
         ILogger<ConsulSweeper> logger,
-        Func<ConsulSweeper, CountingTimeProvider, CountingSweep, ValueTask> test
+        Func<ConsulSweeper, CountingTimeProvider, CountingSweep, CancellationToken, ValueTask> test,
+        CancellationToken cancellationToken
     )
     {
         var sweep = new CountingSweep(firstFailure);
@@ -97,7 +99,7 @@ public sealed class ConsulSweeperTests
             time,
             logger
         );
-        await test(sweeper, time, sweep);
+        await test(sweeper, time, sweep, cancellationToken);
     }
 
     #region Constructor Tests
@@ -148,124 +150,150 @@ public sealed class ConsulSweeperTests
     [Fact]
     public async Task Start_Twice_StartsOneTimer()
     {
-        await WithSweeperAsync(firstFailure: null, (sweeper, time, _) =>
-        {
-            sweeper.Start();
-            sweeper.Start();
+        await WithSweeperAsync(
+            firstFailure: null,
+            (sweeper, time, _, _) =>
+            {
+                sweeper.Start();
+                sweeper.Start();
 
-            Assert.Equal(1, time.Timers);
-            return ValueTask.CompletedTask;
-        });
+                Assert.Equal(1, time.Timers);
+                return ValueTask.CompletedTask;
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]
     public async Task Start_AfterDispose_StartsNoTimer()
     {
-        await WithSweeperAsync(firstFailure: null, async (sweeper, time, _) =>
-        {
-            await sweeper.DisposeAsync();
+        await WithSweeperAsync(
+            firstFailure: null,
+            async (sweeper, time, _, _) =>
+            {
+                await sweeper.DisposeAsync();
 
-            sweeper.Start();
+                sweeper.Start();
 
-            Assert.Equal(0, time.Timers);
-        });
+                Assert.Equal(0, time.Timers);
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]
     public async Task Start_FirstDelayPassed_Sweeps()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await WithSweeperAsync(firstFailure: null, async (sweeper, time, sweep) =>
-        {
-            sweeper.Start();
+        await WithSweeperAsync(
+            firstFailure: null,
+            async (sweeper, time, sweep, cancellationToken) =>
+            {
+                sweeper.Start();
 
-            time.Advance(FirstDelay);
+                time.Advance(FirstDelay);
 
-            await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
-            Assert.Equal(1, sweep.Calls);
-        });
+                await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
+                Assert.Equal(1, sweep.Calls);
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]
     public async Task Start_BeforeFirstDelay_DoesNotSweep()
     {
-        await WithSweeperAsync(firstFailure: null, (sweeper, time, sweep) =>
-        {
-            var beforeFirstDelay = TimeSpan.FromSeconds(1);
-            sweeper.Start();
+        await WithSweeperAsync(
+            firstFailure: null,
+            (sweeper, time, sweep, _) =>
+            {
+                var beforeFirstDelay = TimeSpan.FromSeconds(1);
+                sweeper.Start();
 
-            time.Advance(beforeFirstDelay);
+                time.Advance(beforeFirstDelay);
 
-            Assert.Equal(0, sweep.Calls);
-            return ValueTask.CompletedTask;
-        });
+                Assert.Equal(0, sweep.Calls);
+                return ValueTask.CompletedTask;
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]
     public async Task Start_IntervalPassedAfterFirstSweep_SweepsAgain()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await WithSweeperAsync(firstFailure: null, async (sweeper, time, sweep) =>
-        {
-            sweeper.Start();
-            time.Advance(FirstDelay);
-            await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
+        await WithSweeperAsync(
+            firstFailure: null,
+            async (sweeper, time, sweep, cancellationToken) =>
+            {
+                sweeper.Start();
+                time.Advance(FirstDelay);
+                await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
 
-            time.Advance(Interval);
+                time.Advance(Interval);
 
-            await sweep.SecondCall.WaitAsync(WaitLimit, cancellationToken);
-            Assert.Equal(2, sweep.Calls);
-        });
+                await sweep.SecondCall.WaitAsync(WaitLimit, cancellationToken);
+                Assert.Equal(2, sweep.Calls);
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]
     public async Task Start_SweepThrowsCoordinationException_LogsSweepFailedAndSweepsAgain()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
         var logger = new FakeLogger<ConsulSweeper>();
         var failure = new CoordinationException(
             CoordinationErrorCodes.Unavailable,
             outcomeUnknown: false,
             "down"
         );
-        await WithSweeperAsync(failure, logger, async (sweeper, time, sweep) =>
-        {
-            sweeper.Start();
-            time.Advance(FirstDelay);
-            await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
+        await WithSweeperAsync(
+            failure,
+            logger,
+            async (sweeper, time, sweep, cancellationToken) =>
+            {
+                sweeper.Start();
+                time.Advance(FirstDelay);
+                await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
 
-            time.Advance(Interval);
+                time.Advance(Interval);
 
-            await sweep.SecondCall.WaitAsync(WaitLimit, cancellationToken);
-            var records = logger.Collector.GetSnapshot();
-            var record = Assert.Single(records);
-            Assert.Equal(EventIds.SweepFailed, record.Id.Id);
-            Assert.Equal(LogLevel.Warning, record.Level);
-            Assert.Same(failure, record.Exception);
-        });
+                await sweep.SecondCall.WaitAsync(WaitLimit, cancellationToken);
+                var records = logger.Collector.GetSnapshot();
+                var record = Assert.Single(records);
+                Assert.Equal(EventIds.SweepFailed, record.Id.Id);
+                Assert.Equal(LogLevel.Warning, record.Level);
+                Assert.Same(failure, record.Exception);
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]
     public async Task Start_SweepThrowsUnexpectedly_LogsSweepFaultedAndSweepsAgain()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
         var logger = new FakeLogger<ConsulSweeper>();
         var failure = new InvalidOperationException();
-        await WithSweeperAsync(failure, logger, async (sweeper, time, sweep) =>
-        {
-            sweeper.Start();
-            time.Advance(FirstDelay);
-            await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
+        await WithSweeperAsync(
+            failure,
+            logger,
+            async (sweeper, time, sweep, cancellationToken) =>
+            {
+                sweeper.Start();
+                time.Advance(FirstDelay);
+                await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
 
-            time.Advance(Interval);
+                time.Advance(Interval);
 
-            await sweep.SecondCall.WaitAsync(WaitLimit, cancellationToken);
-            var records = logger.Collector.GetSnapshot();
-            var record = Assert.Single(records);
-            Assert.Equal(EventIds.SweepFaulted, record.Id.Id);
-            Assert.Equal(LogLevel.Error, record.Level);
-            Assert.Same(failure, record.Exception);
-        });
+                await sweep.SecondCall.WaitAsync(WaitLimit, cancellationToken);
+                var records = logger.Collector.GetSnapshot();
+                var record = Assert.Single(records);
+                Assert.Equal(EventIds.SweepFaulted, record.Id.Id);
+                Assert.Equal(LogLevel.Error, record.Level);
+                Assert.Same(failure, record.Exception);
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     #endregion
@@ -275,19 +303,22 @@ public sealed class ConsulSweeperTests
     [Fact]
     public async Task Dispose_Started_StopsTheLoop()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await WithSweeperAsync(firstFailure: null, async (sweeper, time, sweep) =>
-        {
-            sweeper.Start();
-            time.Advance(FirstDelay);
-            await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
+        await WithSweeperAsync(
+            firstFailure: null,
+            async (sweeper, time, sweep, cancellationToken) =>
+            {
+                sweeper.Start();
+                time.Advance(FirstDelay);
+                await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
 
-            sweeper.Dispose();
+                sweeper.Dispose();
 
-            time.Advance(Interval);
+                time.Advance(Interval);
 
-            Assert.Equal(1, sweep.Calls);
-        });
+                Assert.Equal(1, sweep.Calls);
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]
@@ -317,19 +348,22 @@ public sealed class ConsulSweeperTests
     [Fact]
     public async Task DisposeAsync_Started_StopsTheLoop()
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        await WithSweeperAsync(firstFailure: null, async (sweeper, time, sweep) =>
-        {
-            sweeper.Start();
-            time.Advance(FirstDelay);
-            await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
+        await WithSweeperAsync(
+            firstFailure: null,
+            async (sweeper, time, sweep, cancellationToken) =>
+            {
+                sweeper.Start();
+                time.Advance(FirstDelay);
+                await sweep.FirstCall.WaitAsync(WaitLimit, cancellationToken);
 
-            await sweeper.DisposeAsync().AsTask().WaitAsync(WaitLimit, cancellationToken);
+                await sweeper.DisposeAsync().AsTask().WaitAsync(WaitLimit, cancellationToken);
 
-            time.Advance(Interval);
+                time.Advance(Interval);
 
-            Assert.Equal(1, sweep.Calls);
-        });
+                Assert.Equal(1, sweep.Calls);
+            },
+            TestContext.Current.CancellationToken
+        );
     }
 
     [Fact]

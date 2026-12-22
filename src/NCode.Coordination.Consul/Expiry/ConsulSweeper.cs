@@ -111,7 +111,7 @@ internal sealed class ConsulSweeper(
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        var (first, timer, loop) = MarkCancelled();
+        var first = TryBeginDispose(out var timer, out var loop);
         if (first)
         {
             await Cancellation.CancelAsync().ConfigureAwait(false);
@@ -140,8 +140,7 @@ internal sealed class ConsulSweeper(
     /// </remarks>
     public void Dispose()
     {
-        var (first, timer, _) = MarkCancelled();
-        if (!first)
+        if (!TryBeginDispose(out var timer, out _))
         {
             return;
         }
@@ -154,19 +153,28 @@ internal sealed class ConsulSweeper(
     }
 
     /// <summary>
-    /// Marks the sweeper cancelled, so that it starts no loop, and reads its timer and loop under the lock. The
-    /// caller cancels the loop's token after the lock, so no callback of the token runs under it.
+    /// Tries to begin the dispose: marks the sweeper cancelled, so that it starts no loop, unless an earlier call did,
+    /// and reads its timer and loop under the lock either way. The caller cancels the loop's token after the lock, so
+    /// no callback of the token runs under it.
     /// </summary>
+    /// <param name="timer">The timer, or null when the loop never started.</param>
+    /// <param name="loop">The task of the loop.</param>
     /// <returns>
-    /// Whether this call marked the sweeper cancelled, and so cancels the loop's token and disposes the timer and
-    /// the token's source; the timer, or null when the loop never started; and the task of the loop.
+    /// True when this call marked the sweeper cancelled, and so cancels the loop's token and disposes the timer and
+    /// the token's source; false when an earlier call did.
     /// </returns>
-    private (bool First, ITimer? Timer, Task Loop) MarkCancelled()
+    private bool TryBeginDispose(out ITimer? timer, out Task loop)
     {
         using var scope = Gate.EnterScope();
-        var first = !Cancelled;
+        timer = Timer;
+        loop = Loop;
+        if (Cancelled)
+        {
+            return false;
+        }
+
         Cancelled = true;
-        return (first, Timer, Loop);
+        return true;
     }
 
     /// <summary>
