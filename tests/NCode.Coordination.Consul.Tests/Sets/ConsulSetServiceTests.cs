@@ -15,6 +15,8 @@ public sealed class ConsulSetServiceTests : IDisposable
 
     private const string ExpiredMemberPath = "ncode-coordination/prod/ttcell/_s/tset/_/tm2/";
 
+    private const string OtherMemberPath = "ncode-coordination/prod/ttcell/_s/tset/_/tm3/";
+
     private const string CountPath = "ncode-coordination/prod/ttcell/_s/tset/";
 
     private const string MembersPath = "ncode-coordination/prod/ttcell/_s/tset/_/";
@@ -93,6 +95,34 @@ public sealed class ConsulSetServiceTests : IDisposable
             ConsulScriptedAnswer.NotFound,
             existed,
             stored,
+            ConsulScriptedAnswer.Applied
+        );
+    }
+
+    // The count read, a transaction whose count check fails, the count read again and the applied retry.
+    private static ConsulScriptedHandler CreateCountChangedHandler()
+    {
+        var changed = ConsulScriptedAnswer.RolledBack(1);
+
+        return new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            changed,
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+    }
+
+    // The count read, a transaction that finds the member present, the read of the member that finds it gone, the
+    // count read again and the applied retry.
+    private static ConsulScriptedHandler CreateMemberDeletedHandler()
+    {
+        var existed = ConsulScriptedAnswer.RolledBack(0);
+
+        return new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            existed,
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.NotFound,
             ConsulScriptedAnswer.Applied
         );
     }
@@ -192,15 +222,9 @@ public sealed class ConsulSetServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task AddAsync_CountChangedBeforeTheWrite_AddsTheMemberOnTheNextAttempt()
+    public async Task AddAsync_CountChangedBeforeTheWrite_ReturnsTrue()
     {
-        var changed = ConsulScriptedAnswer.RolledBack(1);
-        var handler = new ConsulScriptedHandler(
-            ConsulScriptedAnswer.NotFound,
-            changed,
-            ConsulScriptedAnswer.NotFound,
-            ConsulScriptedAnswer.Applied
-        );
+        var handler = CreateCountChangedHandler();
         var service = CreateService(handler);
 
         var added = await service.AddAsync(
@@ -212,20 +236,29 @@ public sealed class ConsulSetServiceTests : IDisposable
         );
 
         Assert.True(added);
+    }
+
+    [Fact]
+    public async Task AddAsync_CountChangedBeforeTheWrite_ReadsAndSendsAgain()
+    {
+        var handler = CreateCountChangedHandler();
+        var service = CreateService(handler);
+
+        await service.AddAsync(
+            Key,
+            Member,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
         Assert.Equal(4, handler.Requests.Count);
     }
 
     [Fact]
-    public async Task AddAsync_MemberDeletedBetweenTheCheckAndTheRead_AddsTheMemberOnTheNextAttempt()
+    public async Task AddAsync_MemberDeletedBetweenTheCheckAndTheRead_ReturnsTrue()
     {
-        var existed = ConsulScriptedAnswer.RolledBack(0);
-        var handler = new ConsulScriptedHandler(
-            ConsulScriptedAnswer.NotFound,
-            existed,
-            ConsulScriptedAnswer.NotFound,
-            ConsulScriptedAnswer.NotFound,
-            ConsulScriptedAnswer.Applied
-        );
+        var handler = CreateMemberDeletedHandler();
         var service = CreateService(handler);
 
         var added = await service.AddAsync(
@@ -237,7 +270,47 @@ public sealed class ConsulSetServiceTests : IDisposable
         );
 
         Assert.True(added);
+    }
+
+    [Fact]
+    public async Task AddAsync_MemberDeletedBetweenTheCheckAndTheRead_ReadsAndSendsAgain()
+    {
+        var handler = CreateMemberDeletedHandler();
+        var service = CreateService(handler);
+
+        await service.AddAsync(
+            Key,
+            Member,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
         Assert.Equal(5, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task AddAsync_FullSetOfLiveMembers_ThrowsLimitExceededNotAppliedWithTheFullMessage()
+    {
+        var live = Start.AddHours(1);
+        var otherMember = KeySegment.FromString("m3");
+        var otherEntry = MemberEntry(OtherMemberPath, otherMember, live);
+        ConsulKvEntry[] entries = [otherEntry];
+        var full = StoredCount(CoordinationLimits.MaxSetMembers);
+        var members = FoundMembers(entries);
+        var handler = new ConsulScriptedHandler(full, members);
+        var service = CreateService(handler);
+        const string expected = "A set holds at most 10,000 live members.";
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            service
+                .AddAsync(Key, Member, TimeToLive, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(expected, exception.Message);
     }
 
     [Fact]
