@@ -7,7 +7,7 @@ namespace NCode.Coordination.Consul.Values;
 
 /// <summary>
 /// The value that the provider keeps under each key of a primitive: the key it belongs to and the primitive's state,
-/// such as a count or a set's member. A key's deadline is its flags, not part of its value.
+/// such as a count, a set's member or a record's value. A key's deadline is its flags, not part of its value.
 /// </summary>
 // ADR-1041 rules 3 and 6.
 internal sealed class ConsulState
@@ -36,4 +36,16 @@ internal sealed class ConsulState
     /// </summary>
     [JsonPropertyName("member")]
     public ConsulSegmentValue? Member { get; init; }
+
+    /// <summary>
+    /// Gets the partition depth of a record's key, and null for a depth of 0 and for any other key.
+    /// </summary>
+    [JsonPropertyName("depth")]
+    public int? Depth { get; init; }
+
+    /// <summary>
+    /// Gets the value of a record that the key holds, and null for any other key.
+    /// </summary>
+    [JsonPropertyName("record")]
+    public byte[]? Record { get; init; }
 }

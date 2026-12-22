@@ -87,6 +87,30 @@ internal static class ConsulStates
     }
 
     /// <summary>
+    /// Writes the value of a record's key.
+    /// </summary>
+    /// <param name="key">The key of the record.</param>
+    /// <param name="data">The record's bytes.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The key is null.</exception>
+    public static byte[] WriteRecord(CoordinationKey key, ReadOnlyMemory<byte> data)
+    {
+        var segments = SegmentsOf(key);
+        var depth = key.PartitionDepth > 0 ? key.PartitionDepth : (int?)null;
+        var bytes = data.ToArray();
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = segments,
+            Count = 0,
+            Depth = depth,
+            Record = bytes,
+        };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
     /// Writes a state that was read again with another count, keeping the key it belongs to.
     /// </summary>
     /// <param name="state">The state as it was read.</param>
@@ -168,9 +192,62 @@ internal static class ConsulStates
             throw Unreadable(null);
         }
 
+        return SegmentOf(member);
+    }
+
+    /// <summary>
+    /// Reads the key and the bytes that a record's key holds.
+    /// </summary>
+    /// <param name="keyspace">The keyspace of the record.</param>
+    /// <param name="value">The value's bytes, or null when the key holds none.</param>
+    /// <returns>The record's key, with its partition depth, and its bytes.</returns>
+    /// <exception cref="ArgumentNullException">The keyspace is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The value isn't one the provider wrote, or holds no record or a key that isn't valid, with code
+    /// <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static (CoordinationKey Key, byte[] Data) ReadRecord(Keyspace keyspace, byte[]? value)
+    {
+        ArgumentNullException.ThrowIfNull(keyspace);
+
+        var state = Read(value);
+        if (state.Record is not { } data)
+        {
+            throw Unreadable(null);
+        }
+
+        var segments = new KeySegment[state.Key.Length];
+        for (var position = 0; position < segments.Length; position++)
+        {
+            segments[position] = SegmentOf(state.Key[position]);
+        }
+
         try
         {
-            return (member.Text, member.Number, member.Uuid) switch
+            var key = new CoordinationKey(keyspace, segments) { PartitionDepth = state.Depth ?? 0 };
+
+            return (key, data);
+        }
+        catch (ArgumentException exception)
+        {
+            throw Unreadable(exception);
+        }
+    }
+
+    /// <summary>
+    /// Maps a segment as a value holds it to a key segment.
+    /// </summary>
+    /// <param name="value">The segment's value, or null.</param>
+    /// <returns>The key segment.</returns>
+    /// <exception cref="CoordinationException">
+    /// The value is null, holds no field or more than one, or isn't valid, with code <c>unavailable</c> and the
+    /// outcome known.
+    /// </exception>
+    private static KeySegment SegmentOf(ConsulSegmentValue? value)
+    {
+        try
+        {
+            return (value?.Text, value?.Number, value?.Uuid) switch
             {
                 ({ } text, null, null) => KeySegment.FromString(text),
                 (null, { } number, null) => KeySegment.FromInt64(number),
