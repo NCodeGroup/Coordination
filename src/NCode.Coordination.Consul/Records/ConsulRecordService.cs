@@ -299,16 +299,12 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
         }
 
         // The key exists: a record before its deadline is a conflict, and one past it is replaced.
-        var read = new ConsulRead { Consistent = true };
-        var found = await Server
-            .ReadAsync(write.Path, read, cancellationToken)
-            .ConfigureAwait(false);
-        if (found.Entries.IsEmpty)
+        var stored = await ReadKeyAsync(write.Path, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
         {
             return (false, RecordWriteResult.Conflict);
         }
 
-        var stored = found.Entries[0];
         if (!ConsulDeadline.IsPast(stored.Flags, now))
         {
             return (true, RecordWriteResult.Conflict);
@@ -463,16 +459,31 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
         CancellationToken cancellationToken
     )
     {
-        var read = new ConsulRead { Consistent = true };
-        var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
-        if (found.Entries.IsEmpty)
+        var stored = await ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
         {
             return null;
         }
 
-        var stored = found.Entries[0];
-
         return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
+    }
+
+    /// <summary>
+    /// Reads a record's key consistently.
+    /// </summary>
+    /// <param name="path">The path of the record's key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The key, or null when it is absent.</returns>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    private async ValueTask<ConsulKvEntry?> ReadKeyAsync(
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var read = new ConsulRead { Consistent = true };
+        var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+
+        return found.Entries.IsEmpty ? null : found.Entries[0];
     }
 
     /// <summary>
