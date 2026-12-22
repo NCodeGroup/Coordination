@@ -781,4 +781,295 @@ public sealed class ConsulRecordServiceTests : IDisposable
     }
 
     #endregion
+
+    #region CompareAndDeleteAsync Tests
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_NullKey_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .CompareAndDeleteAsync(null!, Expected, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_NullExpected_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .CompareAndDeleteAsync(Key, null!, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("expected", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_AbsentKey_ReturnsNotFound()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        var status = await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(RecordDeleteStatus.NotFound, status);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_KeyPastItsDeadline_ReturnsNotFound()
+    {
+        var stored = Stored(PastDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var status = await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(RecordDeleteStatus.NotFound, status);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_KeyAtAnotherRevision_ReturnsConflict()
+    {
+        var stored = Stored(LiveDeadline, ChangedIndex);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var status = await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(RecordDeleteStatus.Conflict, status);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_KeyAtTheExpectedRevision_ReturnsDeleted()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        var status = await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(RecordDeleteStatus.Deleted, status);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_KeyAtTheExpectedRevision_ChecksItsIndexBeforeTheDelete()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[1]);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
+        Assert.Equal(RecordIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_KeyAtTheExpectedRevision_DeletesItAfterTheCheck()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[1]);
+        Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[1].Verb);
+        Assert.Equal(RecordPath, operations[1].Key);
+    }
+
+    [Fact]
+    public async Task CompareAndDeleteAsync_KeyChangedBeforeTheDelete_ReturnsConflict()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var changed = ConsulScriptedAnswer.RolledBack(0);
+        var storedAgain = Stored(LiveDeadline, ChangedIndex);
+        var handler = new ConsulScriptedHandler(stored, changed, storedAgain);
+        var service = CreateService(handler);
+
+        var status = await service.CompareAndDeleteAsync(
+            Key,
+            Expected,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(RecordDeleteStatus.Conflict, status);
+    }
+
+    #endregion
+
+    #region TakeAsync Tests
+
+    [Fact]
+    public async Task TakeAsync_NullKey_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.TakeAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TakeAsync_AbsentKey_ReturnsNull()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        var record = await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        Assert.Null(record);
+    }
+
+    [Fact]
+    public async Task TakeAsync_KeyPastItsDeadline_ReturnsNull()
+    {
+        var stored = Stored(PastDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var record = await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        Assert.Null(record);
+    }
+
+    [Fact]
+    public async Task TakeAsync_LiveKey_ReturnsItsModifyIndexAsItsRevision()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        var record = await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(record);
+        Assert.Equal(Expected, record.Revision);
+    }
+
+    [Fact]
+    public async Task TakeAsync_LiveKey_ChecksItsIndexBeforeTheDelete()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        var operations = OperationsOf(handler.Requests[1]);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
+        Assert.Equal(RecordIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task TakeAsync_LiveKey_DeletesItAfterTheCheck()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        var operations = OperationsOf(handler.Requests[1]);
+        Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[1].Verb);
+        Assert.Equal(RecordPath, operations[1].Key);
+    }
+
+    [Fact]
+    public async Task TakeAsync_KeyDeletedBeforeTheDelete_ReturnsNull()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var changed = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(stored, changed, ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        var record = await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        Assert.Null(record);
+    }
+
+    [Fact]
+    public async Task TakeAsync_KeyChangedBeforeTheDelete_TakesItAtItsNewRevision()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var changed = ConsulScriptedAnswer.RolledBack(0);
+        var storedAgain = Stored(LiveDeadline, ChangedIndex);
+        var applied = ConsulScriptedAnswer.Applied;
+        var handler = new ConsulScriptedHandler(stored, changed, storedAgain, applied);
+        var service = CreateService(handler);
+        var expected = new Revision(8);
+
+        var record = await service.TakeAsync(Key, null, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(record);
+        Assert.Equal(expected, record.Revision);
+    }
+
+    [Fact]
+    public async Task TakeAsync_ValueTheProviderDidNotWrite_ThrowsBeforeTheDelete()
+    {
+        var entry = new ConsulKvEntry
+        {
+            Key = RecordPath,
+            Value = Value,
+            Flags = LiveDeadline,
+            ModifyIndex = RecordIndex,
+        };
+        var stored = ConsulScriptedAnswer.Stored(entry);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var exception = await Record.ExceptionAsync(() =>
+            service.TakeAsync(Key, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.IsType<CoordinationException>(exception);
+        Assert.Single(handler.Requests);
+    }
+
+    #endregion
 }

@@ -145,19 +145,50 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
     }
 
     /// <inheritdoc />
-    public ValueTask<RecordDeleteStatus> CompareAndDeleteAsync(
+    /// <remarks>
+    /// The operation reads the record's key consistently, which is not found when the key is absent or past its
+    /// deadline, and compares its modify index with the expected revision. When they match, one transaction checks the
+    /// index and deletes the key; a failed check repeats the attempt. The sweep deletes the record's expiry entry.
+    /// </remarks>
+    public async ValueTask<RecordDeleteStatus> CompareAndDeleteAsync(
         CoordinationKey key,
         Revision expected,
         OperationOptions? options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException();
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(expected);
+        ConsulCall.Check(options, cancellationToken);
+
+        var path = Keys.ForKey(key, ConsulKeys.Records);
+
+        return await Conflicts
+            .RunAsync(token => DeleteOnceAsync(path, expected, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
-    public ValueTask<StoredRecord?> TakeAsync(
+    /// <remarks>
+    /// The operation reads the record's key consistently, which is null when the key is absent or past its deadline,
+    /// and reads the record from its value. One transaction then checks the key's index and deletes the key; a failed
+    /// check repeats the attempt. The sweep deletes the record's expiry entry.
+    /// </remarks>
+    public async ValueTask<StoredRecord?> TakeAsync(
         CoordinationKey key,
         OperationOptions? options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException();
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ConsulCall.Check(options, cancellationToken);
+
+        var path = Keys.ForKey(key, ConsulKeys.Records);
+
+        return await Conflicts
+            .RunAsync(token => TakeOnceAsync(key, path, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public ValueTask<RecordPage> ListAsync(
@@ -295,6 +326,93 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
     /// <returns>True when the key's modify index is the revision.</returns>
     private static bool IsAt(ConsulKvEntry stored, Revision expected) =>
         stored.ModifyIndex == (ulong)expected.Value;
+
+    /// <summary>
+    /// Makes one attempt to delete a record that has the expected revision.
+    /// </summary>
+    /// <param name="path">The path of the record's key.</param>
+    /// <param name="expected">The revision the record must have.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt decided, and the status.</returns>
+    /// <exception cref="CoordinationException">A request failed.</exception>
+    private async ValueTask<(bool Done, RecordDeleteStatus Result)> DeleteOnceAsync(
+        string path,
+        Revision expected,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = ConsulDeadline.Now(Time);
+        var stored = await ReadLiveAsync(path, now, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return (true, RecordDeleteStatus.NotFound);
+        }
+
+        if (!IsAt(stored, expected))
+        {
+            return (true, RecordDeleteStatus.Conflict);
+        }
+
+        var deleted = await DeleteAsync(path, stored, cancellationToken).ConfigureAwait(false);
+
+        return (deleted, RecordDeleteStatus.Deleted);
+    }
+
+    /// <summary>
+    /// Makes one attempt to read a record and delete it.
+    /// </summary>
+    /// <param name="key">The key of the record.</param>
+    /// <param name="path">The path of the record's key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt decided, and the record, or null when it is absent or past its deadline.</returns>
+    /// <exception cref="CoordinationException">
+    /// A request failed, or the key's value isn't one the provider wrote, in which case nothing is deleted.
+    /// </exception>
+    private async ValueTask<(bool Done, StoredRecord? Result)> TakeOnceAsync(
+        CoordinationKey key,
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = ConsulDeadline.Now(Time);
+        var stored = await ReadLiveAsync(path, now, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return (true, null);
+        }
+
+        // The record is read from its value before the delete, so a value the provider didn't write fails with
+        // nothing deleted.
+        var record = ConsulRecords.RecordOf(key.Keyspace, stored);
+        var deleted = await DeleteAsync(path, stored, cancellationToken).ConfigureAwait(false);
+
+        return (deleted, record);
+    }
+
+    /// <summary>
+    /// Sends the transaction that deletes a record's key while it is as a read found it.
+    /// </summary>
+    /// <param name="path">The path of the record's key.</param>
+    /// <param name="stored">The key as the attempt read it.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when the transaction was applied, and false when the key's check failed.</returns>
+    /// <exception cref="CoordinationException">The request failed, or Consul refused the delete.</exception>
+    private async ValueTask<bool> DeleteAsync(
+        string path,
+        ConsulKvEntry stored,
+        CancellationToken cancellationToken
+    )
+    {
+        // A delete-cas of a key that is already gone applies, so the key's own check comes before its delete: a record
+        // deleted since the read would otherwise be reported deleted, or taken, a second time.
+        var present = ConsulOperations.CheckIndex(path, stored.ModifyIndex);
+        var delete = ConsulOperations.Delete(path);
+        ConsulTxnKv[] operations = [present, delete];
+
+        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
+
+        return failed == ConsulStore.Applied;
+    }
 
     /// <summary>
     /// Reads a record's key consistently.
