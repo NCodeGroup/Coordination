@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text.Json;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
@@ -228,6 +229,15 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
             uri => Assert.Equal("/v3/kv/range", uri?.AbsolutePath),
             uri => Assert.Equal("/v3/watch", uri?.AbsolutePath)
         );
+        var read = JsonElement.Parse(handler.Bodies[0]);
+        var created = JsonElement.Parse(handler.Bodies[1]).GetProperty("create_request");
+        var readKey = read.GetProperty("key").GetString();
+        var readEnd = read.GetProperty("range_end").GetString();
+        var watchKey = created.GetProperty("key").GetString();
+        var watchEnd = created.GetProperty("range_end").GetString();
+        Assert.Equal(readKey, watchKey);
+        Assert.Equal(readEnd, watchEnd);
+        Assert.Contains("\"start_revision\":\"5\"", handler.Bodies[1], StringComparison.Ordinal);
     }
 
     #endregion

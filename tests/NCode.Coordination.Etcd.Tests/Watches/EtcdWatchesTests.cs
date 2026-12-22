@@ -308,13 +308,18 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         ValueTask<long?> ReadHeld(CancellationToken cancellationToken)
         {
             reads++;
-            return ValueTask.FromResult<long?>(4);
+            return ValueTask.FromResult<long?>(reads == 1 ? 4 : 6);
         }
 
         await watches.WaitForDeletionAsync(Range, ReadHeld, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, reads);
         Assert.Equal(2, handler.Uris.Count);
+        Assert.Collection(
+            handler.Bodies,
+            body => Assert.Contains("\"start_revision\":\"5\"", body, StringComparison.Ordinal),
+            body => Assert.Contains("\"start_revision\":\"7\"", body, StringComparison.Ordinal)
+        );
     }
 
     [EtcdServerTheory]

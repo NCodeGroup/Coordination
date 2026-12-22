@@ -251,6 +251,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
             uri => Assert.Equal("/v3/kv/range", uri?.AbsolutePath),
             uri => Assert.Equal("/v3/watch", uri?.AbsolutePath)
         );
+        Assert.Contains("\"start_revision\":\"5\"", handler.Bodies[1], StringComparison.Ordinal);
     }
 
     #endregion
