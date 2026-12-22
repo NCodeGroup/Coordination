@@ -11,16 +11,14 @@ namespace NCode.Coordination.Consul.Expiry;
 /// Runs the sweep on a timer until it is disposed, and sweeps again after a sweep fails.
 /// </summary>
 /// <param name="sweep">The sweep to run at each tick.</param>
-/// <param name="interval">The time between the sweeps.</param>
-/// <param name="firstDelay">The time from the start to the first sweep.</param>
+/// <param name="schedule">The time from the start to the first sweep, and the time between the sweeps.</param>
 /// <param name="time">The clock that times the sweeps.</param>
 /// <param name="logger">The logger that reports a failed sweep.</param>
 /// <exception cref="ArgumentNullException">The sweep, the clock or the logger are null.</exception>
 // ADR-1041 rule 7.
 internal sealed class ConsulSweeper(
     Func<CancellationToken, ValueTask> sweep,
-    TimeSpan interval,
-    TimeSpan firstDelay,
+    ConsulSweepSchedule schedule,
     TimeProvider time,
     ILogger<ConsulSweeper> logger
 ) : IAsyncDisposable, IDisposable
@@ -62,14 +60,9 @@ internal sealed class ConsulSweeper(
         sweep ?? throw new ArgumentNullException(nameof(sweep));
 
     /// <summary>
-    /// Gets the time between the sweeps.
+    /// Gets the time from the start to the first sweep, and the time between the sweeps.
     /// </summary>
-    private TimeSpan Interval { get; } = interval;
-
-    /// <summary>
-    /// Gets the time from the start to the first sweep.
-    /// </summary>
-    private TimeSpan FirstDelay { get; } = firstDelay;
+    private ConsulSweepSchedule Schedule { get; } = schedule;
 
     /// <summary>
     /// Gets the clock that times the sweeps.
@@ -102,7 +95,12 @@ internal sealed class ConsulSweeper(
         var ticks = Channel.CreateBounded<bool>(options);
         var writer = ticks.Writer;
         // The clock's timer ticks the loop: a PeriodicTimer's first tick comes a whole interval after its start.
-        Timer = Time.CreateTimer(_ => writer.TryWrite(true), null, FirstDelay, Interval);
+        Timer = Time.CreateTimer(
+            _ => writer.TryWrite(true),
+            null,
+            Schedule.FirstDelay,
+            Schedule.Interval
+        );
         var reader = ticks.Reader;
         var token = Cancellation.Token;
         Loop = Task.Run(() => RunAsync(reader, token).AsTask(), CancellationToken.None);

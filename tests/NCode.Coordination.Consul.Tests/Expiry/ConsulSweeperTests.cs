@@ -18,6 +18,9 @@ public sealed class ConsulSweeperTests
 
     private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(10);
 
+    private static ConsulSweepSchedule Schedule { get; } =
+        new() { FirstDelay = FirstDelay, Interval = Interval };
+
     private sealed class CountingSweep(Exception? firstFailure)
     {
         private TaskCompletionSource First { get; } =
@@ -92,13 +95,7 @@ public sealed class ConsulSweeperTests
         var sweep = new CountingSweep(firstFailure);
         var time = new CountingTimeProvider();
 
-        await using var sweeper = new ConsulSweeper(
-            sweep.SweepAsync,
-            Interval,
-            FirstDelay,
-            time,
-            logger
-        );
+        await using var sweeper = new ConsulSweeper(sweep.SweepAsync, Schedule, time, logger);
         await test(sweeper, time, sweep, cancellationToken);
     }
 
@@ -111,7 +108,7 @@ public sealed class ConsulSweeperTests
         var logger = NullLogger<ConsulSweeper>.Instance;
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulSweeper(null!, Interval, FirstDelay, time, logger)
+            new ConsulSweeper(null!, Schedule, time, logger)
         );
 
         Assert.Equal("sweep", exception.ParamName);
@@ -124,7 +121,7 @@ public sealed class ConsulSweeperTests
         ValueTask Sweep(CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulSweeper(Sweep, Interval, FirstDelay, null!, logger)
+            new ConsulSweeper(Sweep, Schedule, null!, logger)
         );
 
         Assert.Equal("time", exception.ParamName);
@@ -137,7 +134,7 @@ public sealed class ConsulSweeperTests
         ValueTask Sweep(CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulSweeper(Sweep, Interval, FirstDelay, time, null!)
+            new ConsulSweeper(Sweep, Schedule, time, null!)
         );
 
         Assert.Equal("logger", exception.ParamName);
@@ -328,7 +325,7 @@ public sealed class ConsulSweeperTests
         var sweep = new StopFailingSweep();
         var time = new FakeTimeProvider();
         var logger = new FakeLogger<ConsulSweeper>();
-        var sweeper = new ConsulSweeper(sweep.SweepAsync, Interval, FirstDelay, time, logger);
+        var sweeper = new ConsulSweeper(sweep.SweepAsync, Schedule, time, logger);
         sweeper.Start();
         time.Advance(FirstDelay);
         await sweep.EnteredTask.WaitAsync(WaitLimit, cancellationToken);
@@ -373,7 +370,7 @@ public sealed class ConsulSweeperTests
         var sweep = new StopFailingSweep();
         var time = new FakeTimeProvider();
         var logger = new FakeLogger<ConsulSweeper>();
-        var sweeper = new ConsulSweeper(sweep.SweepAsync, Interval, FirstDelay, time, logger);
+        var sweeper = new ConsulSweeper(sweep.SweepAsync, Schedule, time, logger);
         sweeper.Start();
         time.Advance(FirstDelay);
         await sweep.EnteredTask.WaitAsync(WaitLimit, cancellationToken);

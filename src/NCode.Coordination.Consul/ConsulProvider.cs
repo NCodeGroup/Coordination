@@ -220,7 +220,8 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
         var sweeperLogger = loggerFactory.CreateLogger<ConsulSweeper>();
         var sweep = new ConsulSweep(Server, Keys, host.Time, sweepLogger);
         var firstDelay = jitter.Next(interval);
+        var schedule = new ConsulSweepSchedule { FirstDelay = firstDelay, Interval = interval };
 
-        return new ConsulSweeper(sweep.SweepAsync, interval, firstDelay, host.Time, sweeperLogger);
+        return new ConsulSweeper(sweep.SweepAsync, schedule, host.Time, sweeperLogger);
     }
 }
