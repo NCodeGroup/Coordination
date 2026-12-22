@@ -73,6 +73,8 @@ public sealed class EtcdProviderRestartTests
                 cancellationToken
             );
             Assert.NotNull(stored);
+            var actual = stored.Value.ToArray();
+            Assert.Equal(value, actual);
         }
     }
 
