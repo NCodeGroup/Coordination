@@ -77,12 +77,13 @@ internal static class EtcdConformance
 
     /// <summary>
     /// Creates the target of one conformance test on the cluster of three members that the test class owns, whose drop
-    /// also pauses or restarts the cluster's leader.
+    /// also pauses or restarts the cluster's leader, once the members agree on a leader, and again while the probe finds
+    /// the cluster unavailable, as a leader that changes just after the members agree on it makes it.
     /// </summary>
     /// <param name="fault">The cluster that the test class owns.</param>
     /// <param name="cancellationToken">The token that cancels the creation.</param>
     /// <returns>The target of the test.</returns>
-    public static ValueTask<ConformanceTarget> CreateFaultTargetAsync(
+    public static async ValueTask<ConformanceTarget> CreateFaultTargetAsync(
         EtcdFaultCluster fault,
         CancellationToken cancellationToken
     )
@@ -92,8 +93,13 @@ internal static class EtcdConformance
             $"Set {EtcdServers.EnvironmentVariable}=docker to run the tests against etcd in Docker."
         );
 
-        var endpoints = fault.Cluster.Endpoints;
-        return CreateTargetAsync(endpoints, EtcdProfiles.Cluster, null, fault, cancellationToken);
+        var cluster = fault.Cluster;
+        _ = await cluster.WaitForLeaderAsync(EtcdCluster.NoMember, cancellationToken);
+        var endpoints = cluster.Endpoints;
+        return await EtcdFaultSupport.WaitUntilAnsweredAsync(
+            token => CreateTargetAsync(endpoints, EtcdProfiles.Cluster, null, fault, token),
+            cancellationToken
+        );
     }
 
     /// <summary>
