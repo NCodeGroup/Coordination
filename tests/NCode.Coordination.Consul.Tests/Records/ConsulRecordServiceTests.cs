@@ -29,6 +29,9 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     private const string ValueTooLongMessage = "A value has at most 65,536 bytes.";
 
+    private const string UnreadableMessage =
+        "A value under the provider's key prefix in Consul isn't one the provider wrote, so the operation stopped.";
+
     private const ulong RecordIndex = 7;
 
     private const ulong ChangedIndex = 8;
@@ -97,6 +100,19 @@ public sealed class ConsulRecordServiceTests : IDisposable
         var entry = new ConsulKvEntry { Key = RecordPath, ModifyIndex = WrittenIndex };
 
         return ConsulScriptedAnswer.AppliedWith(entry);
+    }
+
+    private static ConsulScriptedAnswer Foreign()
+    {
+        var entry = new ConsulKvEntry
+        {
+            Key = RecordPath,
+            Value = Value,
+            Flags = LiveDeadline,
+            ModifyIndex = RecordIndex,
+        };
+
+        return ConsulScriptedAnswer.Stored(entry);
     }
 
     private static ConsulTxnKv[] OperationsOf(ConsulScriptedRequest request)
@@ -1238,24 +1254,32 @@ public sealed class ConsulRecordServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task TakeAsync_ValueTheProviderDidNotWrite_ThrowsBeforeTheDelete()
+    public async Task TakeAsync_ValueTheProviderDidNotWrite_ThrowsUnavailableNotAppliedWithTheUnreadableMessage()
     {
-        var entry = new ConsulKvEntry
-        {
-            Key = RecordPath,
-            Value = Value,
-            Flags = LiveDeadline,
-            ModifyIndex = RecordIndex,
-        };
-        var stored = ConsulScriptedAnswer.Stored(entry);
-        var handler = new ConsulScriptedHandler(stored);
+        var foreign = Foreign();
+        var handler = new ConsulScriptedHandler(foreign);
         var service = CreateService(handler);
 
-        var exception = await Record.ExceptionAsync(() =>
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             service.TakeAsync(Key, null, TestContext.Current.CancellationToken).AsTask()
         );
 
-        Assert.IsType<CoordinationException>(exception);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(UnreadableMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task TakeAsync_ValueTheProviderDidNotWrite_SendsNoDelete()
+    {
+        var foreign = Foreign();
+        var handler = new ConsulScriptedHandler(foreign);
+        var service = CreateService(handler);
+
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            service.TakeAsync(Key, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
         Assert.Single(handler.Requests);
     }
 
