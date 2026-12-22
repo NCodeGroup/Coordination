@@ -205,17 +205,17 @@ internal sealed class EtcdGrants(
     }
 
     /// <summary>
-    /// Reads whether a semaphore has a free slot: it holds no slot, or fewer than its holders' capacity. One range
+    /// Reads whether every slot of a semaphore is held: it holds as many slots as its holders' capacity. One range
     /// returns the count of the held slots and the first slot alone, whose value holds the capacity.
     /// </summary>
     /// <param name="resource">The semaphore.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>True when a slot is free.</returns>
+    /// <returns>The revision of the read when every slot is held, or null when a slot is free.</returns>
     /// <exception cref="ArgumentNullException">The semaphore is null.</exception>
     /// <exception cref="CoordinationException">
-    /// The request failed, or a slot holds a value the provider didn't write.
+    /// The request failed, its answer holds no revision, or a slot holds a value the provider didn't write.
     /// </exception>
-    public async ValueTask<bool> HasFreeSlotAsync(
+    public async ValueTask<long?> ReadFullRevisionAsync(
         CoordinationKey resource,
         CancellationToken cancellationToken
     )
@@ -233,12 +233,18 @@ internal sealed class EtcdGrants(
         var response = await Server.RangeAsync(request, cancellationToken).ConfigureAwait(false);
         if (response.Kvs is not [var first, ..])
         {
-            return true;
+            return null;
         }
 
         var state = EtcdStates.Read(first.Value);
         var (_, capacity) = EtcdStates.ReadSlot(state);
-        return response.Count < capacity;
+        if (response.Count < capacity)
+        {
+            return null;
+        }
+
+        var revision = EtcdRecordRequests.RevisionOf(response.Header, false);
+        return revision.Value;
     }
 
     /// <summary>

@@ -3,6 +3,7 @@
 
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Watches;
 
 namespace NCode.Coordination.Etcd.Ownership;
 
@@ -14,14 +15,14 @@ namespace NCode.Coordination.Etcd.Ownership;
 /// <param name="grants">The grants' keys.</param>
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <param name="tokens">The source of the grants' owner tokens.</param>
-/// <param name="polling">The reads that a wait repeats until a slot is free.</param>
-/// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the polling is null.</exception>
+/// <param name="watches">The watches that a wait follows until a slot is free.</param>
+/// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the watches are null.</exception>
 // ADR-1013 rules 3 and 5, ADR-1048 rules 4 and 9, and ADR-1050 rules 4 and 6.
 internal sealed class EtcdSemaphoreService(
     EtcdGrants grants,
     EtcdKeys keys,
     IEtcdTokens tokens,
-    EtcdPolling polling
+    EtcdWatches watches
 ) : ISemaphoreService
 {
     /// <summary>
@@ -40,10 +41,10 @@ internal sealed class EtcdSemaphoreService(
     private IEtcdTokens Tokens { get; } = tokens ?? throw new ArgumentNullException(nameof(tokens));
 
     /// <summary>
-    /// Gets the reads that a wait repeats until a slot is free.
+    /// Gets the watches that a wait follows until a slot is free.
     /// </summary>
-    private EtcdPolling Polling { get; } =
-        polling ?? throw new ArgumentNullException(nameof(polling));
+    private EtcdWatches Watches { get; } =
+        watches ?? throw new ArgumentNullException(nameof(watches));
 
     /// <inheritdoc />
     /// <remarks>
@@ -115,8 +116,8 @@ internal sealed class EtcdSemaphoreService(
 
     /// <inheritdoc />
     /// <remarks>
-    /// The wait reads the semaphore's slots at once and then every <see cref="EtcdPolling.Interval"/> until fewer
-    /// slots are held than the holders' capacity.
+    /// The wait reads the semaphore's slots, and while as many are held as the holders' capacity, watches them from the
+    /// read's revision until etcd deletes one, so the wait ends at the deletion.
     /// </remarks>
     public async ValueTask WaitForReleaseAsync(
         CoordinationKey resource,
@@ -127,8 +128,15 @@ internal sealed class EtcdSemaphoreService(
         ArgumentNullException.ThrowIfNull(resource);
         EtcdCall.Check(options, cancellationToken);
 
-        await Polling
-            .UntilAsync(token => Grants.HasFreeSlotAsync(resource, token), cancellationToken)
+        var start = Keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
+        var end = EtcdKeys.RangeEnd(start);
+        var range = new EtcdWatchRange(start, end);
+        await Watches
+            .WaitForDeletionAsync(
+                range,
+                token => Grants.ReadFullRevisionAsync(resource, token),
+                cancellationToken
+            )
             .ConfigureAwait(false);
     }
 

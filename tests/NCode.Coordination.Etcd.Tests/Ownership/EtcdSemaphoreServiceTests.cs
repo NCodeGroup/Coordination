@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Tests.Servers;
 
@@ -33,9 +34,10 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
-        return new EtcdSemaphoreService(grants, keys, tokens, polling);
+        return new EtcdSemaphoreService(grants, keys, tokens, watches);
     }
 
     #region Constructor Tests
@@ -45,10 +47,11 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     {
         var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSemaphoreService(null!, keys, tokens, polling)
+            new EtcdSemaphoreService(null!, keys, tokens, watches)
         );
 
         Assert.Equal("grants", exception.ParamName);
@@ -59,10 +62,11 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     {
         var grants = Scope.CreateGrants();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSemaphoreService(grants, null!, tokens, polling)
+            new EtcdSemaphoreService(grants, null!, tokens, watches)
         );
 
         Assert.Equal("keys", exception.ParamName);
@@ -73,17 +77,18 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
     {
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSemaphoreService(grants, keys, null!, polling)
+            new EtcdSemaphoreService(grants, keys, null!, watches)
         );
 
         Assert.Equal("tokens", exception.ParamName);
     }
 
     [Fact]
-    public void Constructor_NullPolling_Throws()
+    public void Constructor_NullWatches_Throws()
     {
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
@@ -93,7 +98,7 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
             new EtcdSemaphoreService(grants, keys, tokens, null!)
         );
 
-        Assert.Equal("polling", exception.ParamName);
+        Assert.Equal("watches", exception.ParamName);
     }
 
     #endregion
@@ -191,6 +196,38 @@ public sealed class EtcdSemaphoreServiceTests : IDisposable
         );
 
         Assert.Equal("resource", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task WaitForReleaseAsync_EverySlotHeldThenOneDeleted_WatchesTheSlotsUntilTheDeletion()
+    {
+        var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":1}"""u8);
+        var watch =
+            """{"result":{"header":{"revision":"4"},"created":true}}"""
+            + "\n"
+            + """{"result":{"header":{"revision":"5"},"events":[{"type":"DELETE","kv":{"key":"YQ==","mod_revision":"5"}}]}}"""
+            + "\n";
+        var handler = new EtcdScriptedHandler(
+            $$"""{"header":{"revision":"4"},"kvs":[{"key":"YQ==","value":"{{slot}}","create_revision":"3","mod_revision":"3","version":"1","lease":"0"}],"count":"1"}""",
+            watch
+        );
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var keys = EtcdTestScope.CreateKeys();
+        var conflicts = EtcdTestScope.CreateConflicts();
+        var grants = new EtcdGrants(server, leases, keys, conflicts);
+        var tokens = new EtcdRandomTokens();
+        var watches = EtcdTestScope.CreateWatches(server);
+        var service = new EtcdSemaphoreService(grants, keys, tokens, watches);
+        var resource = Keyspace.CreateKey("resource");
+
+        await service.WaitForReleaseAsync(resource, null, TestContext.Current.CancellationToken);
+
+        Assert.Collection(
+            handler.Uris,
+            uri => Assert.Equal("/v3/kv/range", uri?.AbsolutePath),
+            uri => Assert.Equal("/v3/watch", uri?.AbsolutePath)
+        );
     }
 
     #endregion

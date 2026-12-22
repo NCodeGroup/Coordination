@@ -221,26 +221,26 @@ public sealed class EtcdGrantsTests : IDisposable
 
     #endregion
 
-    #region HasFreeSlotAsync Tests
+    #region ReadFullRevisionAsync Tests
 
     [Fact]
-    public async Task HasFreeSlotAsync_NullResource_Throws()
+    public async Task ReadFullRevisionAsync_NullResource_Throws()
     {
         var grants = CreateGrants();
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            grants.HasFreeSlotAsync(null!, TestContext.Current.CancellationToken).AsTask()
+            grants.ReadFullRevisionAsync(null!, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal("resource", exception.ParamName);
     }
 
     [Theory]
-    [InlineData("1", true)]
-    [InlineData("2", false)]
-    public async Task HasFreeSlotAsync_CountOfTheHeldSlots_IsFreeOnlyBelowTheCapacity(
+    [InlineData("1", null)]
+    [InlineData("2", 9L)]
+    public async Task ReadFullRevisionAsync_CountOfTheHeldSlots_ReadsTheRevisionOnlyAtTheCapacity(
         string count,
-        bool expected
+        long? expected
     )
     {
         var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":2}"""u8);
@@ -249,9 +249,26 @@ public sealed class EtcdGrantsTests : IDisposable
         );
         var resource = Keyspace.CreateKey("resource");
 
-        var free = await grants.HasFreeSlotAsync(resource, TestContext.Current.CancellationToken);
+        var revision = await grants.ReadFullRevisionAsync(
+            resource,
+            TestContext.Current.CancellationToken
+        );
 
-        Assert.Equal(expected, free);
+        Assert.Equal(expected, revision);
+    }
+
+    [Fact]
+    public async Task ReadFullRevisionAsync_NoSlot_ReadsNull()
+    {
+        var grants = CreateGrants("""{"header":{"revision":"9"}}""");
+        var resource = Keyspace.CreateKey("resource");
+
+        var revision = await grants.ReadFullRevisionAsync(
+            resource,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Null(revision);
     }
 
     #endregion
