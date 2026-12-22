@@ -43,6 +43,10 @@ internal sealed class EtcdWatchShare(
     /// <summary>
     /// Gets the source that stops the stream once the last watch leaves.
     /// </summary>
+    /// <remarks>
+    /// It is never disposed: it holds no timer and no linked token, so a dispose would free nothing, and the last watch
+    /// cancels it after the stream may have ended on its own, where a source disposed as the stream ended would throw.
+    /// </remarks>
     private CancellationTokenSource Stop { get; } = new();
 
     /// <summary>
@@ -86,8 +90,11 @@ internal sealed class EtcdWatchShare(
     /// Takes a watch out of the stream, and stops the stream when it was the last.
     /// </summary>
     /// <param name="subscriber">The watch's place in the stream.</param>
+    /// <returns>
+    /// A task that completes once the watch has left, and the stream has been told to stop when it was the last.
+    /// </returns>
     /// <exception cref="ArgumentNullException">The watch's place is null.</exception>
-    public void Leave(EtcdWatchSubscriber subscriber)
+    public async ValueTask LeaveAsync(EtcdWatchSubscriber subscriber)
     {
         ArgumentNullException.ThrowIfNull(subscriber);
 
@@ -102,10 +109,7 @@ internal sealed class EtcdWatchShare(
         }
 
         Ended(this);
-
-        // The source is never disposed: it holds no timer or handle to free, and the pump may still be reading its
-        // token.
-        Stop.Cancel();
+        await Stop.CancelAsync().ConfigureAwait(false);
     }
 
     /// <summary>

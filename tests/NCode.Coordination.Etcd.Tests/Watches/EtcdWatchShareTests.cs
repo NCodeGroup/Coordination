@@ -85,7 +85,7 @@ public sealed class EtcdWatchShareTests : IDisposable
     }
 
     [Fact]
-    public void TryJoin_AfterTheLastWatchLeft_JoinsNothing()
+    public async Task TryJoin_AfterTheLastWatchLeft_JoinsNothing()
     {
         var cursor = CreateCursor(5);
         var ended = 0;
@@ -93,7 +93,7 @@ public sealed class EtcdWatchShareTests : IDisposable
         var first = share.TryJoin(5);
         Assert.NotNull(first);
 
-        share.Leave(first);
+        await share.LeaveAsync(first);
         var second = share.TryJoin(5);
 
         Assert.Null(second);
@@ -102,21 +102,23 @@ public sealed class EtcdWatchShareTests : IDisposable
 
     #endregion
 
-    #region Leave Tests
+    #region LeaveAsync Tests
 
     [Fact]
-    public void Leave_NullSubscriber_Throws()
+    public async Task LeaveAsync_NullSubscriber_Throws()
     {
         var cursor = CreateCursor(5);
         var share = new EtcdWatchShare(cursor, ShareKey, Ignore);
 
-        var exception = Assert.Throws<ArgumentNullException>(() => share.Leave(null!));
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            share.LeaveAsync(null!).AsTask()
+        );
 
         Assert.Equal("subscriber", exception.ParamName);
     }
 
     [Fact]
-    public void Leave_OneOfTwoWatches_KeepsTheShare()
+    public async Task LeaveAsync_OneOfTwoWatches_KeepsTheShare()
     {
         var cursor = CreateCursor(5);
         var ended = 0;
@@ -126,7 +128,7 @@ public sealed class EtcdWatchShareTests : IDisposable
         Assert.NotNull(first);
         Assert.NotNull(second);
 
-        share.Leave(first);
+        await share.LeaveAsync(first);
         var third = share.TryJoin(5);
 
         Assert.NotNull(third);

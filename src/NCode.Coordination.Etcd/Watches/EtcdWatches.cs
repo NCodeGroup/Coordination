@@ -301,7 +301,7 @@ internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<
             }
             finally
             {
-                share.Leave(subscriber);
+                await share.LeaveAsync(subscriber).ConfigureAwait(false);
             }
 
             subscriber.ThrowIfFailed();
