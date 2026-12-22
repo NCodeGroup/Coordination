@@ -8,6 +8,7 @@ using NCode.Coordination.Consul.Counters;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Occurrences;
+using NCode.Coordination.Consul.Records;
 using NCode.Coordination.Consul.Sequences;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Sets;
@@ -15,8 +16,9 @@ using NCode.Coordination.Consul.Sets;
 namespace NCode.Coordination.Consul;
 
 /// <summary>
-/// The provider that keeps primitives in Consul, through its HTTP API. It serves occurrences, counters, sequences and
-/// sets, and declares every other primitive unsupported until the story of the primitive lands.
+/// The provider that keeps primitives in Consul, through its HTTP API. It serves occurrences, counters, sequences, sets
+/// and records, declares transactions unsupported, since Consul's transactions compare no values and have no else
+/// branch, and declares every other primitive unsupported until the story of the primitive lands.
 /// </summary>
 // ADR-1038 rule 1.
 internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -31,6 +33,12 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     /// </summary>
     internal const string NotBuiltReason =
         "The Consul provider doesn't serve this primitive yet: its story under https://github.com/NCodeGroup/Coordination/issues/77 hasn't landed.";
+
+    /// <summary>
+    /// The reason that the provider gives for declaring transactions unsupported.
+    /// </summary>
+    internal const string TransactionsReason =
+        "Consul's transactions compare no values and have no else branch, so the Consul provider doesn't serve transactions of conditions and two branches of writes.";
 
     /// <summary>
     /// Gets the jitter that draws the delay before the first sweep of a provider that the public constructor creates.
@@ -173,8 +181,8 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: the guarantees of each it serves, and each other
-    /// unsupported until its story lands.
+    /// Returns what the provider declares for every primitive: the guarantees of each it serves, why it doesn't serve
+    /// transactions, and each other unsupported until its story lands.
     /// </summary>
     /// <param name="profile">The profile whose consistency and durability the provider declares.</param>
     /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
@@ -200,10 +208,14 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     /// <param name="primitive">The primitive.</param>
     /// <param name="profile">The profile whose consistency and durability the provider declares.</param>
     /// <returns>The support of the primitive.</returns>
-    // ADR-1039 rule 7, ADR-1040 rule 7 and ADR-1041 rule 6.
+    // ADR-1014 rule 5, ADR-1039 rule 7, ADR-1040 rules 7 and 8, and ADR-1041 rule 6.
     private static PrimitiveSupport Declare(Primitive primitive, ConsulProfile profile)
     {
-        if (primitive == Primitives.Occurrence || primitive == Primitives.Set)
+        if (
+            primitive == Primitives.Occurrence
+            || primitive == Primitives.Set
+            || primitive == Primitives.Record
+        )
         {
             return PrimitiveSupport.Supported(
                 primitive,
@@ -229,6 +241,11 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             return PrimitiveSupport.Supported(primitive, profile.Consistency, profile.Durability);
         }
 
+        if (primitive == Primitives.Transaction)
+        {
+            return PrimitiveSupport.Unsupported(primitive, TransactionsReason);
+        }
+
         return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
     }
 
@@ -252,6 +269,7 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             [typeof(ICounterService)] = new ConsulCounterService(Store),
             [typeof(ISequenceService)] = new ConsulSequenceService(Store),
             [typeof(ISetService)] = new ConsulSetService(Store),
+            [typeof(IRecordService)] = new ConsulRecordService(Store),
         };
 
         return services.ToFrozenDictionary();
