@@ -79,9 +79,9 @@ Two providers are planned and not finished:
   [#71](https://github.com/NCodeGroup/Coordination/issues/71), records and transactions,
   [#73](https://github.com/NCodeGroup/Coordination/issues/73), occurrences, counters, sequences and sets,
   [#72](https://github.com/NCodeGroup/Coordination/issues/72), sessions, membership, leases, semaphores, elections and
-  claims, [#74](https://github.com/NCodeGroup/Coordination/issues/74), and record watches and notifications,
-  [#75](https://github.com/NCodeGroup/Coordination/issues/75), are built, with story
-  [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its fault runs.
+  claims, [#74](https://github.com/NCodeGroup/Coordination/issues/74), record watches and notifications,
+  [#75](https://github.com/NCodeGroup/Coordination/issues/75), and its fault runs,
+  [#76](https://github.com/NCodeGroup/Coordination/issues/76), are built.
 - Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), with stories
   [#79](https://github.com/NCodeGroup/Coordination/issues/79) to
   [#84](https://github.com/NCodeGroup/Coordination/issues/84).
