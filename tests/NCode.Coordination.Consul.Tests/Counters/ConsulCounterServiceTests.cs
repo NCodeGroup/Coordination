@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Values;
@@ -90,6 +91,38 @@ public sealed class ConsulCounterServiceTests : IDisposable
         );
 
         Assert.Equal("timeToLive", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task IncrementAsync_AmountOfZero_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            service
+                .IncrementAsync(Key, 0, TimeToLive, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("amount", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task IncrementAsync_OptionsWithAnExtension_ThrowsUnsupported()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+        var extensions = ImmutableDictionary<string, string>.Empty.Add("consul.unknown", "on");
+        var options = new OperationOptions { Extensions = extensions };
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            service
+                .IncrementAsync(Key, 1, TimeToLive, options, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
     }
 
     [Fact]
@@ -188,6 +221,109 @@ public sealed class ConsulCounterServiceTests : IDisposable
 
         Assert.Equal("increments", exception.ParamName);
         Assert.Equal(expected, exception.Message);
+    }
+
+    [Fact]
+    public async Task IncrementBatchAsync_NoIncrement_ThrowsWithTheBatchSizeMessage()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+        CounterIncrement[] increments = [];
+        const string expected = "A batch has 1 to 16 increments. (Parameter 'increments')";
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .IncrementBatchAsync(increments, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("increments", exception.ParamName);
+        Assert.Equal(expected, exception.Message);
+    }
+
+    [Fact]
+    public async Task IncrementBatchAsync_SeventeenIncrements_ThrowsWithTheBatchSizeMessage()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+        var increment = new CounterIncrement(Key, 1, long.MaxValue, TimeToLive);
+        var increments = new CounterIncrement[CoordinationLimits.MaxBatchIncrements + 1];
+        Array.Fill(increments, increment);
+        const string expected = "A batch has 1 to 16 increments. (Parameter 'increments')";
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .IncrementBatchAsync(increments, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("increments", exception.ParamName);
+        Assert.Equal(expected, exception.Message);
+    }
+
+    [Fact]
+    public async Task IncrementBatchAsync_IncrementsInTwoKeyspaces_ThrowsWithTheOneKeyspaceMessage()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+        var other = new Keyspace("prod", "tother");
+        var otherKey = other.CreateKey("c");
+        var first = new CounterIncrement(Key, 1, long.MaxValue, TimeToLive);
+        var second = new CounterIncrement(otherKey, 1, long.MaxValue, TimeToLive);
+        CounterIncrement[] increments = [first, second];
+        const string expected =
+            "Every increment of a batch is in one keyspace. (Parameter 'increments')";
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .IncrementBatchAsync(increments, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("increments", exception.ParamName);
+        Assert.Equal(expected, exception.Message);
+    }
+
+    [Fact]
+    public async Task IncrementBatchAsync_OneIncrement_ReturnsItsCount()
+    {
+        var handler = new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+        var increment = new CounterIncrement(Key, 1, long.MaxValue, TimeToLive);
+        CounterIncrement[] increments = [increment];
+        long[] expected = [1];
+
+        var result = await service.IncrementBatchAsync(
+            increments,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(expected, result.Counts);
+    }
+
+    [Fact]
+    public async Task IncrementBatchAsync_SixteenIncrements_ReturnsACountForEach()
+    {
+        var handler = new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+        var increment = new CounterIncrement(Key, 1, long.MaxValue, TimeToLive);
+        var increments = new CounterIncrement[CoordinationLimits.MaxBatchIncrements];
+        Array.Fill(increments, increment);
+
+        var result = await service.IncrementBatchAsync(
+            increments,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(CoordinationLimits.MaxBatchIncrements, result.Counts.Length);
     }
 
     #endregion
