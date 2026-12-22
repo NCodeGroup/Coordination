@@ -28,6 +28,12 @@ public sealed class ConsulRecordsTests
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
+    private static Revision RecordRevision { get; } = new((long)RecordIndex);
+
+    private static Revision ReadRevision { get; } = new((long)ReadIndex);
+
+    private static Revision LowestRevision { get; } = new(1);
+
     private static CoordinationKey Key { get; } = Keyspace.CreateKey(PrefixSegment);
 
     private static CoordinationKey FirstKey { get; } = Keyspace.CreateKey(PrefixSegment, "a");
@@ -124,21 +130,17 @@ public sealed class ConsulRecordsTests
     [Fact]
     public void RevisionOf_Index_IsTheIndex()
     {
-        var expected = new Revision(7);
-
         var revision = ConsulRecords.RevisionOf(RecordIndex);
 
-        Assert.Equal(expected, revision);
+        Assert.Equal(RecordRevision, revision);
     }
 
     [Fact]
     public void RevisionOf_Zero_IsOne()
     {
-        var expected = new Revision(1);
-
         var revision = ConsulRecords.RevisionOf(0);
 
-        Assert.Equal(expected, revision);
+        Assert.Equal(LowestRevision, revision);
     }
 
     [Fact]
@@ -218,11 +220,10 @@ public sealed class ConsulRecordsTests
     public void RecordOf_StoredRecord_HasItsModifyIndexAsItsRevision()
     {
         var stored = EntryAt(FirstKey, RecordIndex);
-        var expected = new Revision(7);
 
         var record = ConsulRecords.RecordOf(Keyspace, stored);
 
-        Assert.Equal(expected, record.Revision);
+        Assert.Equal(RecordRevision, record.Revision);
     }
 
     #endregion
@@ -243,7 +244,7 @@ public sealed class ConsulRecordsTests
     [Fact]
     public void IsToken_ShorterText_IsFalse()
     {
-        var text = new string('A', 42);
+        var text = new string('A', ConsulRecords.TokenLength - 1);
 
         var result = ConsulRecords.IsToken(text);
 
@@ -253,7 +254,7 @@ public sealed class ConsulRecordsTests
     [Fact]
     public void IsToken_TextOutsideTheAlphabet_IsFalse()
     {
-        var text = new string('!', 43);
+        var text = new string('!', ConsulRecords.TokenLength);
 
         var result = ConsulRecords.IsToken(text);
 
@@ -391,11 +392,10 @@ public sealed class ConsulRecordsTests
         var entries = ThreeEntries();
         var found = Found(entries, ReadIndex);
         var listing = Listing(Limit, null);
-        var expected = new Revision(50);
 
         var page = ConsulRecords.PageOf(found, listing);
 
-        Assert.Equal(expected, page.Revision);
+        Assert.Equal(ReadRevision, page.Revision);
     }
 
     [Fact]
@@ -404,11 +404,10 @@ public sealed class ConsulRecordsTests
         var entries = ThreeEntries();
         var found = Found(entries, 3);
         var listing = Listing(Limit, null);
-        var expected = new Revision(7);
 
         var page = ConsulRecords.PageOf(found, listing);
 
-        Assert.Equal(expected, page.Revision);
+        Assert.Equal(RecordRevision, page.Revision);
     }
 
     [Fact]
@@ -416,11 +415,10 @@ public sealed class ConsulRecordsTests
     {
         var found = Found([], 0);
         var listing = Listing(Limit, null);
-        var expected = new Revision(1);
 
         var page = ConsulRecords.PageOf(found, listing);
 
-        Assert.Equal(expected, page.Revision);
+        Assert.Equal(LowestRevision, page.Revision);
     }
 
     #endregion
