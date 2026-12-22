@@ -79,7 +79,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
         Tokens = new EtcdRandomTokens();
         var jitter = new EtcdRandomJitter();
         Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
-        Polling = new EtcdPolling(time);
         var watchLogger = loggerFactory.CreateLogger<EtcdWatches>();
         Watches = new EtcdWatches(Server, time, watchLogger);
         Grants = new EtcdGrants(Server, Leases, Keys, Conflicts);
@@ -107,11 +106,6 @@ internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, ID
     /// Gets the loop that repeats an attempt that another writer's change stopped.
     /// </summary>
     internal EtcdConflicts Conflicts { get; }
-
-    /// <summary>
-    /// Gets the reads that the waits repeat.
-    /// </summary>
-    internal EtcdPolling Polling { get; }
 
     /// <summary>
     /// Gets the watches that record watches, subscriptions and the membership and election watches read.
