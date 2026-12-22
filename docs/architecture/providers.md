@@ -68,7 +68,7 @@ READMEs list what each profile declares and the settings its probe checks.
 | RESP | `resp` | NCode.Coordination.Resp | `AddRespProvider` | Valkey or Garnet, through StackExchange.Redis |
 | PostgreSQL | `postgresql` | NCode.Coordination.PostgreSql | `AddPostgreSqlProvider` | PostgreSQL, through Npgsql, in tables of one schema that the provider migrates |
 | etcd | `etcd` | NCode.Coordination.Etcd | `AddEtcdProvider` | etcd, through requests of its own to etcd's JSON gateway; it serves every primitive |
-| Consul | `consul` | NCode.Coordination.Consul | `AddConsulProvider` | Consul, through requests of its own to Consul's HTTP API; it serves no primitive until the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77) build them |
+| Consul | `consul` | NCode.Coordination.Consul | `AddConsulProvider` | Consul, through requests of its own to Consul's HTTP API; it serves occurrences, counters, sequences and sets, and its other primitives arrive with the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77) |
 
 The [guarantees](guarantees.md) page lists what each provider declares. The READMEs of
 [NCode.Coordination](../../src/NCode.Coordination/README.md),
@@ -91,13 +91,15 @@ Two providers are planned and not finished:
   [#75](https://github.com/NCodeGroup/Coordination/issues/75), are built, with story
   [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its fault runs.
 - Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), whose foundation,
-  [#79](https://github.com/NCodeGroup/Coordination/issues/79), is built, with stories
-  [#80](https://github.com/NCodeGroup/Coordination/issues/80) to
-  [#84](https://github.com/NCodeGroup/Coordination/issues/84) for its primitives.
+  [#79](https://github.com/NCodeGroup/Coordination/issues/79), and occurrences, counters, sequences and sets,
+  [#80](https://github.com/NCodeGroup/Coordination/issues/80), are built, with stories
+  [#81](https://github.com/NCodeGroup/Coordination/issues/81) to
+  [#84](https://github.com/NCodeGroup/Coordination/issues/84) for its other primitives.
 
 Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
-stable release does not wait for either (ADR-1038, ADR-1046). The Consul package declares every primitive unsupported
-until the story that builds it lands, and the etcd package serves every primitive.
+stable release does not wait for either (ADR-1038, ADR-1046). The Consul package serves occurrences, counters,
+sequences and sets and declares every other primitive unsupported until the story that builds it lands, and the etcd
+package serves every primitive.
 
 ## Writing a Provider
 

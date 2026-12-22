@@ -115,16 +115,18 @@ bullet.
   `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
   `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
   `consistency.linearizable-until-failover`.
-- Consul (`Declare` in `src/NCode.Coordination.Consul/ConsulProvider.cs`): every primitive is declared unsupported
-  until the story of [#77](https://github.com/NCodeGroup/Coordination/issues/77) that builds it lands. Its profiles,
-  named in `src/NCode.Coordination.Consul/ConsulProfiles.cs`, are `consul-cluster`, the default, whose consistency
-  is `consistency.linearizable-across-failover`, and `consul-single-server`, whose consistency is
+- Consul (`Declare` in `src/NCode.Coordination.Consul/ConsulProvider.cs`): occurrences and sets declare the profile's
+  consistency and durability and `expiry.caller-clock`, counters also `atomicity.across-partitions`, and sequences the
+  profile's consistency and durability; every other primitive is declared unsupported until the story of
+  [#77](https://github.com/NCodeGroup/Coordination/issues/77) that builds it lands. Its profiles, named in
+  `src/NCode.Coordination.Consul/ConsulProfiles.cs`, are `consul-cluster`, the default, whose consistency is
+  `consistency.linearizable-across-failover`, and `consul-single-server`, whose consistency is
   `consistency.linearizable-until-failover`; both declare `durability.durable`.
 
-Only the etcd provider's primitives declare `consistency.linearizable-across-failover`, under the `etcd-cluster`
-profile, and the Consul provider ([#77](https://github.com/NCodeGroup/Coordination/issues/77)) is planned for a server
-that keeps it too. Each new provider adds its bullet to this list; the [providers](providers.md) page describes how a
-provider is written.
+The etcd provider's primitives, under the `etcd-cluster` profile, and the Consul provider's occurrences, counters,
+sequences and sets, under the `consul-cluster` profile, declare `consistency.linearizable-across-failover`; the Consul
+provider's other primitives arrive with the stories of [#77](https://github.com/NCodeGroup/Coordination/issues/77).
+Each new provider adds its bullet to this list; the [providers](providers.md) page describes how a provider is written.
 
 ## Related Decisions
 
