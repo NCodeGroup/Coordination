@@ -14,17 +14,20 @@ namespace NCode.Coordination.Etcd.Tests.Conformance;
 internal sealed class EtcdConnections
 {
     /// <summary>
-    /// Creates the source whose task each new connection waits for before it opens.
+    /// Creates a source whose task each new connection waits for before it opens, which holds them until it completes.
     /// </summary>
-    /// <param name="open">Whether the connections open at once.</param>
-    /// <returns>The source, completed when the connections open at once.</returns>
-    private static TaskCompletionSource CreateOpening(bool open)
+    /// <returns>The source, not completed.</returns>
+    private static TaskCompletionSource CreateHeld() =>
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Creates a source whose task is complete, so each new connection opens at once.
+    /// </summary>
+    /// <returns>The source, completed.</returns>
+    private static TaskCompletionSource CreateOpen()
     {
-        var opening = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (open)
-        {
-            opening.SetResult();
-        }
+        var opening = CreateHeld();
+        opening.SetResult();
 
         return opening;
     }
@@ -38,7 +41,7 @@ internal sealed class EtcdConnections
     /// Gets or sets the source whose task each new connection waits for before it opens, completed unless
     /// <see cref="Hold"/> holds the connections.
     /// </summary>
-    private TaskCompletionSource Opening { get; set; } = CreateOpening(true);
+    private TaskCompletionSource Opening { get; set; } = CreateOpen();
 
     /// <summary>
     /// Creates the handler of the provider under test: the transport's own handler, whose connections open through
@@ -90,7 +93,7 @@ internal sealed class EtcdConnections
     /// <summary>
     /// Makes each connection that the handler opens from now on wait until <see cref="Release"/>.
     /// </summary>
-    public void Hold() => Opening = CreateOpening(false);
+    public void Hold() => Opening = CreateHeld();
 
     /// <summary>
     /// Lets the connections that <see cref="Hold"/> holds open.

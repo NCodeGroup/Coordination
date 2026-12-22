@@ -44,15 +44,11 @@ public sealed class EtcdClusterTests : IDisposable
         var leader = await cluster.WaitForLeaderAsync(EtcdCluster.NoMember, cancellationToken);
 
         await cluster.PauseAsync(leader, cancellationToken);
-        int next;
-        try
-        {
-            next = await cluster.WaitForLeaderAsync(leader, cancellationToken);
-        }
-        finally
-        {
-            await cluster.UnpauseAsync(leader, cancellationToken);
-        }
+        var next = await EtcdFaultSupport.RunThenRepairAsync(
+            token => cluster.WaitForLeaderAsync(leader, token),
+            token => cluster.UnpauseAsync(leader, token),
+            cancellationToken
+        );
 
         Assert.NotEqual(leader, next);
         Assert.InRange(next, 0, MemberCount - 1);

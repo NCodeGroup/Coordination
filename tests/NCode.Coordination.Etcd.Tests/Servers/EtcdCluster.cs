@@ -84,7 +84,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         string image,
         int memberCount,
         CancellationToken cancellationToken
-    ) => StartMembersAsync(image, memberCount, true, cancellationToken);
+    ) => StartMembersAsync(image, memberCount, MountInMemory, cancellationToken);
 
     /// <summary>
     /// Starts the members of a cluster without authentication, each with its data directory on its container's disk, so
@@ -98,20 +98,20 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         string image,
         int memberCount,
         CancellationToken cancellationToken
-    ) => StartMembersAsync(image, memberCount, false, cancellationToken);
+    ) => StartMembersAsync(image, memberCount, KeepOnDisk, cancellationToken);
 
     /// <summary>
     /// Starts the members of a cluster without authentication.
     /// </summary>
     /// <param name="image">The image of each member.</param>
     /// <param name="memberCount">The number of members.</param>
-    /// <param name="inMemory">Whether each member's data directory is in memory, or else on its disk.</param>
+    /// <param name="mountData">The step that mounts each member's data directory.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started cluster.</returns>
     private static async ValueTask<EtcdCluster> StartMembersAsync(
         string image,
         int memberCount,
-        bool inMemory,
+        Func<ContainerBuilder, ContainerBuilder> mountData,
         CancellationToken cancellationToken
     )
     {
@@ -124,7 +124,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             .Select(name =>
             {
                 var flags = new EtcdMemberFlags(name, initial, token);
-                return CreateMember(image, network, flags, inMemory);
+                return CreateMember(image, network, flags, mountData);
             })
             .ToImmutableArray();
 
@@ -176,13 +176,13 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// <param name="image">The image of the member.</param>
     /// <param name="network">The network that the members share.</param>
     /// <param name="flags">The member's name and the cluster that it starts with.</param>
-    /// <param name="inMemory">Whether the member's data directory is in memory, or else on its disk.</param>
+    /// <param name="mountData">The step that mounts the member's data directory.</param>
     /// <returns>The container of the member.</returns>
     private static IContainer CreateMember(
         string image,
         INetwork network,
         EtcdMemberFlags flags,
-        bool inMemory
+        Func<ContainerBuilder, ContainerBuilder> mountData
     )
     {
         var waitStrategy = Wait.ForUnixContainer()
@@ -190,10 +190,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         var builder = new ContainerBuilder(image)
             .WithNetwork(network)
             .WithNetworkAliases(flags.Name);
-        if (inMemory)
-        {
-            builder = builder.WithTmpfsMount(DataPath);
-        }
+        builder = mountData(builder);
 
         return builder
             .WithPortBinding(ClientPort, assignRandomHostPort: true)
@@ -221,6 +218,21 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             .WithWaitStrategy(waitStrategy)
             .Build();
     }
+
+    /// <summary>
+    /// Mounts a member's data directory in memory, so each commit's fsync costs a memory write.
+    /// </summary>
+    /// <param name="builder">The builder of the member's container.</param>
+    /// <returns>The builder, with the mount.</returns>
+    private static ContainerBuilder MountInMemory(ContainerBuilder builder) =>
+        builder.WithTmpfsMount(DataPath);
+
+    /// <summary>
+    /// Leaves a member's data directory on its container's disk, so a stop and a start of the member keep its data.
+    /// </summary>
+    /// <param name="builder">The builder of the member's container.</param>
+    /// <returns>The builder, unchanged.</returns>
+    private static ContainerBuilder KeepOnDisk(ContainerBuilder builder) => builder;
 
     /// <summary>
     /// Gets the client endpoint of a member's container on the host.
@@ -377,7 +389,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// </summary>
     /// <param name="index">The index of the member.</param>
     /// <param name="cancellationToken">The token that cancels the read.</param>
-    /// <returns>The status, or null when the member didn't answer in time.</returns>
+    /// <returns>The status, or null when the read failed as unavailable, as when the member didn't answer.</returns>
     private async ValueTask<EtcdStatusResponse?> ReadStatusAsync(
         int index,
         CancellationToken cancellationToken
@@ -394,7 +406,8 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         {
             return await server.StatusAsync(cancellationToken);
         }
-        catch (CoordinationException)
+        catch (CoordinationException exception)
+            when (exception.Code == CoordinationErrorCodes.Unavailable)
         {
             return null;
         }
