@@ -4,6 +4,7 @@
 using System.Text;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Records;
 using NCode.Coordination.Etcd.Tests.Servers;
 
 namespace NCode.Coordination.Etcd.Ownership.Tests;
@@ -221,26 +222,26 @@ public sealed class EtcdGrantsTests : IDisposable
 
     #endregion
 
-    #region HasFreeSlotAsync Tests
+    #region ReadFullRevisionAsync Tests
 
     [Fact]
-    public async Task HasFreeSlotAsync_NullResource_Throws()
+    public async Task ReadFullRevisionAsync_NullResource_Throws()
     {
         var grants = CreateGrants();
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            grants.HasFreeSlotAsync(null!, TestContext.Current.CancellationToken).AsTask()
+            grants.ReadFullRevisionAsync(null!, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal("resource", exception.ParamName);
     }
 
     [Theory]
-    [InlineData("1", true)]
-    [InlineData("2", false)]
-    public async Task HasFreeSlotAsync_CountOfTheHeldSlots_IsFreeOnlyBelowTheCapacity(
+    [InlineData("1", null)]
+    [InlineData("2", 9L)]
+    public async Task ReadFullRevisionAsync_CountOfTheHeldSlots_ReadsTheRevisionOnlyAtTheCapacity(
         string count,
-        bool expected
+        long? expected
     )
     {
         var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":2}"""u8);
@@ -249,9 +250,73 @@ public sealed class EtcdGrantsTests : IDisposable
         );
         var resource = Keyspace.CreateKey("resource");
 
-        var free = await grants.HasFreeSlotAsync(resource, TestContext.Current.CancellationToken);
+        var revision = await grants.ReadFullRevisionAsync(
+            resource,
+            TestContext.Current.CancellationToken
+        );
 
-        Assert.Equal(expected, free);
+        Assert.Equal(expected, revision);
+    }
+
+    [Fact]
+    public async Task ReadFullRevisionAsync_NoSlot_ReadsNull()
+    {
+        var grants = CreateGrants("""{"header":{"revision":"9"}}""");
+        var resource = Keyspace.CreateKey("resource");
+
+        var revision = await grants.ReadFullRevisionAsync(
+            resource,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Null(revision);
+    }
+
+    [Fact]
+    public async Task ReadFullRevisionAsync_EverySlotHeldWithNoRevision_IsUnavailableAndKnown()
+    {
+        var slot = Convert.ToBase64String("""{"v":1,"owner":"o1","slot":0,"capacity":1}"""u8);
+        var grants = CreateGrants(
+            $$"""{"kvs":[{"key":"YQ==","value":"{{slot}}","create_revision":"7","mod_revision":"7","version":"1","lease":"0"}],"count":"1"}"""
+        );
+        var resource = Keyspace.CreateKey("resource");
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            grants.ReadFullRevisionAsync(resource, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Contains(EtcdRecordRequests.NoRevisionMessage, exception.Message);
+    }
+
+    #endregion
+
+    #region SlotRange Tests
+
+    [Fact]
+    public void SlotRange_NullResource_Throws()
+    {
+        var grants = CreateGrants();
+
+        var exception = Assert.Throws<ArgumentNullException>(() => grants.SlotRange(null!));
+
+        Assert.Equal("resource", exception.ParamName);
+    }
+
+    [Fact]
+    public void SlotRange_ASemaphore_CoversEveryKeyUnderItsName()
+    {
+        var grants = CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
+        var resource = Keyspace.CreateKey("resource");
+        var start = keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
+        var end = EtcdKeys.RangeEnd(start);
+
+        var range = grants.SlotRange(resource);
+
+        Assert.Equal(start, range.Start);
+        Assert.Equal(end, range.End);
     }
 
     #endregion
@@ -265,22 +330,6 @@ public sealed class EtcdGrantsTests : IDisposable
 
         var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
             grants.ReadAsync(null!, TestContext.Current.CancellationToken).AsTask()
-        );
-
-        Assert.Equal("name", exception.ParamName);
-    }
-
-    #endregion
-
-    #region IsAbsentAsync Tests
-
-    [Fact]
-    public async Task IsAbsentAsync_NullName_Throws()
-    {
-        var grants = CreateGrants();
-
-        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            grants.IsAbsentAsync(null!, TestContext.Current.CancellationToken).AsTask()
         );
 
         Assert.Equal("name", exception.ParamName);

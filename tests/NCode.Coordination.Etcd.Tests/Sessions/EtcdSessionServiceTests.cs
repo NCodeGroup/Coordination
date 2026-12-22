@@ -32,9 +32,9 @@ public sealed class EtcdSessionServiceTests : IDisposable
         var server = EtcdScriptedServers.Create(Scope, handler);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = EtcdTestScope.CreateKeys();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = EtcdTestScope.CreateWatches(server);
 
-        return new EtcdSessionService(server, leases, keys, polling);
+        return new EtcdSessionService(server, leases, keys, watches);
     }
 
     #region Constructor Tests
@@ -45,10 +45,10 @@ public sealed class EtcdSessionServiceTests : IDisposable
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = EtcdTestScope.CreateKeys();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSessionService(null!, leases, keys, polling)
+            new EtcdSessionService(null!, leases, keys, watches)
         );
 
         Assert.Equal("server", exception.ParamName);
@@ -59,10 +59,10 @@ public sealed class EtcdSessionServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var keys = EtcdTestScope.CreateKeys();
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSessionService(server, null!, keys, polling)
+            new EtcdSessionService(server, null!, keys, watches)
         );
 
         Assert.Equal("leases", exception.ParamName);
@@ -73,17 +73,17 @@ public sealed class EtcdSessionServiceTests : IDisposable
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
-        var polling = EtcdTestScope.CreatePolling();
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSessionService(server, leases, null!, polling)
+            new EtcdSessionService(server, leases, null!, watches)
         );
 
         Assert.Equal("keys", exception.ParamName);
     }
 
     [Fact]
-    public void Constructor_NullPolling_Throws()
+    public void Constructor_NullWatches_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
         var leases = new EtcdLeases(server, TimeProvider.System);
@@ -93,7 +93,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
             new EtcdSessionService(server, leases, keys, null!)
         );
 
-        Assert.Equal("polling", exception.ParamName);
+        Assert.Equal("watches", exception.ParamName);
     }
 
     #endregion
@@ -230,6 +230,28 @@ public sealed class EtcdSessionServiceTests : IDisposable
         await service.WaitForEndAsync(Unissued, null, TestContext.Current.CancellationToken);
 
         Assert.Empty(handler.Uris);
+    }
+
+    [Fact]
+    public async Task WaitForEndAsync_AMarkerThatEtcdDeletes_WatchesTheMarkerUntilTheDeletion()
+    {
+        var watch =
+            """{"result":{"header":{"revision":"4"},"created":true}}"""
+            + "\n"
+            + """{"result":{"header":{"revision":"5"},"events":[{"type":"DELETE","kv":{"key":"YQ==","mod_revision":"5"}}]}}"""
+            + "\n";
+        var handler = new EtcdScriptedHandler("""{"header":{"revision":"4"},"count":"1"}""", watch);
+        var service = CreateService(handler);
+        var session = EtcdSessionIds.Create(Keyspace, 171);
+
+        await service.WaitForEndAsync(session, null, TestContext.Current.CancellationToken);
+
+        Assert.Collection(
+            handler.Uris,
+            uri => Assert.Equal("/v3/kv/range", uri?.AbsolutePath),
+            uri => Assert.Equal("/v3/watch", uri?.AbsolutePath)
+        );
+        Assert.Contains("\"start_revision\":\"5\"", handler.Bodies[1], StringComparison.Ordinal);
     }
 
     #endregion

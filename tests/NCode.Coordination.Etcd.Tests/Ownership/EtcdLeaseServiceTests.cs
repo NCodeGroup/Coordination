@@ -33,9 +33,10 @@ public sealed class EtcdLeaseServiceTests : IDisposable
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
-        return new EtcdLeaseService(grants, keys, tokens, polling);
+        return new EtcdLeaseService(grants, keys, tokens, watches);
     }
 
     #region Constructor Tests
@@ -45,10 +46,11 @@ public sealed class EtcdLeaseServiceTests : IDisposable
     {
         var keys = EtcdTestScope.CreateKeys();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdLeaseService(null!, keys, tokens, polling)
+            new EtcdLeaseService(null!, keys, tokens, watches)
         );
 
         Assert.Equal("grants", exception.ParamName);
@@ -59,10 +61,11 @@ public sealed class EtcdLeaseServiceTests : IDisposable
     {
         var grants = Scope.CreateGrants();
         var tokens = new EtcdRandomTokens();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdLeaseService(grants, null!, tokens, polling)
+            new EtcdLeaseService(grants, null!, tokens, watches)
         );
 
         Assert.Equal("keys", exception.ParamName);
@@ -73,17 +76,18 @@ public sealed class EtcdLeaseServiceTests : IDisposable
     {
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
-        var polling = EtcdTestScope.CreatePolling();
+        var server = EtcdScriptedServers.Create(Scope);
+        var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdLeaseService(grants, keys, null!, polling)
+            new EtcdLeaseService(grants, keys, null!, watches)
         );
 
         Assert.Equal("tokens", exception.ParamName);
     }
 
     [Fact]
-    public void Constructor_NullPolling_Throws()
+    public void Constructor_NullWatches_Throws()
     {
         var grants = Scope.CreateGrants();
         var keys = EtcdTestScope.CreateKeys();
@@ -93,7 +97,7 @@ public sealed class EtcdLeaseServiceTests : IDisposable
             new EtcdLeaseService(grants, keys, tokens, null!)
         );
 
-        Assert.Equal("polling", exception.ParamName);
+        Assert.Equal("watches", exception.ParamName);
     }
 
     #endregion
@@ -191,6 +195,51 @@ public sealed class EtcdLeaseServiceTests : IDisposable
         );
 
         Assert.Equal("resource", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task WaitForReleaseAsync_NoKey_CompletesAfterOneReadWithoutAWatch()
+    {
+        var handler = new EtcdScriptedHandler("""{"header":{"revision":"4"}}""");
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
+        var tokens = new EtcdRandomTokens();
+        var watches = EtcdTestScope.CreateWatches(server);
+        var service = new EtcdLeaseService(grants, keys, tokens, watches);
+        var resource = Keyspace.CreateKey("resource");
+
+        await service.WaitForReleaseAsync(resource, null, TestContext.Current.CancellationToken);
+
+        var uri = Assert.Single(handler.Uris);
+        Assert.Equal("/v3/kv/range", uri?.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task WaitForReleaseAsync_AKeyThatEtcdDeletes_WatchesTheKeyUntilTheDeletion()
+    {
+        var watch =
+            """{"result":{"header":{"revision":"4"},"created":true}}"""
+            + "\n"
+            + """{"result":{"header":{"revision":"5"},"events":[{"type":"DELETE","kv":{"key":"YQ==","mod_revision":"5"}}]}}"""
+            + "\n";
+        var handler = new EtcdScriptedHandler("""{"header":{"revision":"4"},"count":"1"}""", watch);
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var grants = Scope.CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
+        var tokens = new EtcdRandomTokens();
+        var watches = EtcdTestScope.CreateWatches(server);
+        var service = new EtcdLeaseService(grants, keys, tokens, watches);
+        var resource = Keyspace.CreateKey("resource");
+
+        await service.WaitForReleaseAsync(resource, null, TestContext.Current.CancellationToken);
+
+        Assert.Collection(
+            handler.Uris,
+            uri => Assert.Equal("/v3/kv/range", uri?.AbsolutePath),
+            uri => Assert.Equal("/v3/watch", uri?.AbsolutePath)
+        );
+        Assert.Contains("\"start_revision\":\"5\"", handler.Bodies[1], StringComparison.Ordinal);
     }
 
     #endregion

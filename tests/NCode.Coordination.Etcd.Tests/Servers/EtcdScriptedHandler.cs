@@ -21,25 +21,31 @@ internal sealed class EtcdScriptedHandler(params IEnumerable<string> answers) : 
     /// </summary>
     public List<Uri?> Uris { get; } = [];
 
+    /// <summary>
+    /// Gets the body of each request the handler received, in the order of the requests.
+    /// </summary>
+    public List<string> Bodies { get; } = [];
+
     /// <inheritdoc />
-    protected override Task<HttpResponseMessage> SendAsync(
+    protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken
     )
     {
         Uris.Add(request.RequestUri);
+        var bytes = request.Content is { } sent
+            ? await sent.ReadAsByteArrayAsync(cancellationToken)
+            : [];
+        var body = StrictUtf8.GetString(bytes);
+        Bodies.Add(body);
+
         if (!Answers.TryDequeue(out var json))
         {
-            var exhausted = new InvalidOperationException(
-                "The script holds no answer for this request."
-            );
-
-            return Task.FromException<HttpResponseMessage>(exhausted);
+            throw new InvalidOperationException("The script holds no answer for this request.");
         }
 
         var content = new StringContent(json, StrictUtf8, "application/json");
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
 
-        return Task.FromResult(response);
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
     }
 }
