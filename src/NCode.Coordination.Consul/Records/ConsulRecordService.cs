@@ -1,0 +1,304 @@
+// Copyright © NCode Group
+// SPDX-License-Identifier: Apache-2.0
+
+using NCode.Coordination.Consul.Expiry;
+using NCode.Coordination.Consul.Keys;
+using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Values;
+using NCode.Coordination.Consul.Wire;
+
+namespace NCode.Coordination.Consul.Records;
+
+/// <summary>
+/// The records of the Consul provider: each is one key whose value holds its key and bytes, whose modify index is its
+/// revision and whose flags hold a time to live's deadline, which every read honors.
+/// </summary>
+/// <param name="store">What the services of the primitives share.</param>
+/// <exception cref="ArgumentNullException">The store is null.</exception>
+// ADR-1014 rules 1 to 3, ADR-1040 rules 1 to 4 and ADR-1041 rules 3 to 7.
+internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
+{
+    /// <summary>
+    /// The message of the failure when a record is bound to a session.
+    /// </summary>
+    public const string SessionMessage =
+        "The Consul provider doesn't bind records to sessions yet: its story under https://github.com/NCodeGroup/Coordination/issues/77 hasn't landed.";
+
+    /// <summary>
+    /// The message of the failure when a listing is given a continuation token that the provider didn't issue.
+    /// </summary>
+    public const string ForeignTokenMessage =
+        "The continuation token was not issued by the Consul provider's listing of records.";
+
+    /// <summary>
+    /// Gets what the services of the primitives share.
+    /// </summary>
+    private ConsulStore Store { get; } = store ?? throw new ArgumentNullException(nameof(store));
+
+    /// <summary>
+    /// Gets the seam that sends the requests to Consul.
+    /// </summary>
+    private ConsulServer Server => Store.Server;
+
+    /// <summary>
+    /// Gets the key encoding under the provider's prefix.
+    /// </summary>
+    private ConsulKeys Keys => Store.Keys;
+
+    /// <summary>
+    /// Gets the index that records the expiry of the keys that carry a deadline.
+    /// </summary>
+    private ConsulExpiryIndex Expiry => Store.Expiry;
+
+    /// <summary>
+    /// Gets the clock that the deadlines are measured on.
+    /// </summary>
+    private TimeProvider Time => Store.Time;
+
+    /// <summary>
+    /// Gets the loop that repeats an attempt that another writer's change stopped.
+    /// </summary>
+    private ConsulConflicts Conflicts => Store.Conflicts;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The operation is one transaction that checks the key is absent and writes it, with its expiry entry and the
+    /// keyspace's registration for a time to live. When the key exists, a consistent read decides: a live record is a
+    /// conflict, a record past its deadline is replaced in a transaction that deletes it by the index read and writes
+    /// the new one, and a key that is gone repeats the attempt. A record bound to a session fails as
+    /// <c>unsupported</c>.
+    /// </remarks>
+    public async ValueTask<RecordWriteResult> CreateAsync(
+        CoordinationKey key,
+        ReadOnlyMemory<byte> value,
+        RecordLifetime lifetime,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(lifetime);
+        ConsulCall.CheckValue(value, nameof(value));
+        ConsulCall.Check(options, cancellationToken);
+        RefuseSession(lifetime);
+
+        var write = CreateWrite(key, value, lifetime);
+
+        return await Conflicts
+            .RunAsync(token => CreateOnceAsync(write, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The operation is one consistent read of the record's key, which is not found when the key is absent or past its
+    /// deadline.
+    /// </remarks>
+    public async ValueTask<StoredRecord?> ReadAsync(
+        CoordinationKey key,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ConsulCall.Check(options, cancellationToken);
+
+        var path = Keys.ForKey(key, ConsulKeys.Records);
+        var now = ConsulDeadline.Now(Time);
+        var stored = await ReadLiveAsync(path, now, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return null;
+        }
+
+        return ConsulRecords.RecordOf(key.Keyspace, stored);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<RecordWriteResult> CompareAndSwapAsync(
+        CoordinationKey key,
+        Revision expected,
+        ReadOnlyMemory<byte> value,
+        RecordLifetime lifetime,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    public ValueTask<RecordDeleteStatus> CompareAndDeleteAsync(
+        CoordinationKey key,
+        Revision expected,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    public ValueTask<StoredRecord?> TakeAsync(
+        CoordinationKey key,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
+
+    /// <inheritdoc />
+    public ValueTask<RecordPage> ListAsync(
+        CoordinationKey prefix,
+        RecordPageRequest page,
+        OperationOptions? options,
+        CancellationToken cancellationToken
+    ) => throw new NotSupportedException();
+
+    /// <summary>
+    /// Refuses a lifetime that binds a record to a session.
+    /// </summary>
+    /// <param name="lifetime">The lifetime.</param>
+    /// <exception cref="CoordinationException">
+    /// The lifetime holds a session: <c>unsupported</c> with the outcome known.
+    /// </exception>
+    private static void RefuseSession(RecordLifetime lifetime)
+    {
+        if (lifetime.Session is not null)
+        {
+            throw new CoordinationException(
+                CoordinationErrorCodes.Unsupported,
+                outcomeUnknown: false,
+                SessionMessage
+            );
+        }
+    }
+
+    /// <summary>
+    /// Makes the write of a record's key.
+    /// </summary>
+    /// <param name="key">The key of the record.</param>
+    /// <param name="value">The value of the record.</param>
+    /// <param name="lifetime">How long the record lasts.</param>
+    /// <returns>The write, which holds a copy of the value.</returns>
+    private ConsulRecordWrite CreateWrite(
+        CoordinationKey key,
+        ReadOnlyMemory<byte> value,
+        RecordLifetime lifetime
+    )
+    {
+        var keyspacePath = Keys.ForKeyspace(key.Keyspace);
+        var path = Keys.ForKey(key, ConsulKeys.Records);
+        var envelope = ConsulStates.WriteRecord(key, value);
+
+        return new ConsulRecordWrite
+        {
+            KeyspacePath = keyspacePath,
+            Path = path,
+            Value = envelope,
+            TimeToLive = lifetime.TimeToLive,
+        };
+    }
+
+    /// <summary>
+    /// Makes one attempt to create a record.
+    /// </summary>
+    /// <param name="write">The write of the record's key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt decided, and the result.</returns>
+    /// <exception cref="CoordinationException">A request failed.</exception>
+    private async ValueTask<(bool Done, RecordWriteResult Result)> CreateOnceAsync(
+        ConsulRecordWrite write,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = ConsulDeadline.Now(Time);
+        var absent = ConsulOperations.CheckNotExists(write.Path);
+        var created = await WriteAsync(write, absent, now, cancellationToken).ConfigureAwait(false);
+        if (created is not null)
+        {
+            return (true, created);
+        }
+
+        // The key exists: a record before its deadline is a conflict, and one past it is replaced.
+        var read = new ConsulRead { Consistent = true };
+        var found = await Server
+            .ReadAsync(write.Path, read, cancellationToken)
+            .ConfigureAwait(false);
+        if (found.Entries.IsEmpty)
+        {
+            return (false, RecordWriteResult.Conflict);
+        }
+
+        var stored = found.Entries[0];
+        if (!ConsulDeadline.IsPast(stored.Flags, now))
+        {
+            return (true, RecordWriteResult.Conflict);
+        }
+
+        var guard = ConsulOperations.Guard(write.Path, stored, live: false);
+        var replaced = await WriteAsync(write, guard, now, cancellationToken).ConfigureAwait(false);
+
+        return (replaced is not null, replaced ?? RecordWriteResult.Conflict);
+    }
+
+    /// <summary>
+    /// Reads a record's key consistently.
+    /// </summary>
+    /// <param name="path">The path of the record's key.</param>
+    /// <param name="now">The instant that the attempt read, as Unix milliseconds.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The key, or null when it is absent or past its deadline.</returns>
+    /// <exception cref="CoordinationException">The request failed.</exception>
+    private async ValueTask<ConsulKvEntry?> ReadLiveAsync(
+        string path,
+        long now,
+        CancellationToken cancellationToken
+    )
+    {
+        var read = new ConsulRead { Consistent = true };
+        var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
+        if (found.Entries.IsEmpty)
+        {
+            return null;
+        }
+
+        var stored = found.Entries[0];
+
+        return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
+    }
+
+    /// <summary>
+    /// Sends a transaction that writes a record's key behind a check, with the record's expiry entry and the keyspace's
+    /// registration when it has a time to live.
+    /// </summary>
+    /// <param name="write">The write of the record's key.</param>
+    /// <param name="check">The check that the write holds behind.</param>
+    /// <param name="now">The instant that the attempt read, as Unix milliseconds.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The written result when the transaction was applied, or null when the check failed.</returns>
+    /// <exception cref="CoordinationException">
+    /// The request failed, Consul refused a write, or the answer named no index for an applied write.
+    /// </exception>
+    private async ValueTask<RecordWriteResult?> WriteAsync(
+        ConsulRecordWrite write,
+        ConsulTxnKv check,
+        long now,
+        CancellationToken cancellationToken
+    )
+    {
+        ulong deadline = 0;
+        string? keyspacePath = null;
+        if (write.TimeToLive is { } timeToLive)
+        {
+            deadline = ConsulDeadline.From(now, timeToLive);
+            keyspacePath = write.KeyspacePath;
+        }
+
+        var set = ConsulOperations.Set(write.Path, write.Value, deadline);
+        List<ConsulTxnKv> operations = [check, set];
+        if (keyspacePath is not null)
+        {
+            var expiring = new ConsulExpiringKey(keyspacePath, write.Path, deadline);
+            Expiry.AddEntries(operations, expiring);
+        }
+
+        var (failed, index) = await Store
+            .TransactWritingAsync(operations, keyspacePath, cancellationToken)
+            .ConfigureAwait(false);
+
+        return failed == ConsulStore.Applied ? ConsulRecords.WrittenAt(index) : null;
+    }
+}
