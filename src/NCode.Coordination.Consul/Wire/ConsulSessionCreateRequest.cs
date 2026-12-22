@@ -11,6 +11,16 @@ namespace NCode.Coordination.Consul.Wire;
 internal sealed class ConsulSessionCreateRequest
 {
     /// <summary>
+    /// The behavior that deletes the keys a session holds when the session ends.
+    /// </summary>
+    public const string DeleteBehavior = "delete";
+
+    /// <summary>
+    /// The lock delay that leaves a released key free to lock at once.
+    /// </summary>
+    public const string NoLockDelay = "0s";
+
+    /// <summary>
     /// Gets the session's name.
     /// </summary>
     [JsonPropertyName("Name")]

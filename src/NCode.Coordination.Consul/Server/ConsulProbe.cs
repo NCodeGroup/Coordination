@@ -208,8 +208,8 @@ internal sealed class ConsulProbe(
         {
             Name = SessionName,
             Ttl = ConsulSessionTerm.Format(ConsulSessionTerm.MinimumSeconds),
-            Behavior = "delete",
-            LockDelay = "0s",
+            Behavior = ConsulSessionCreateRequest.DeleteBehavior,
+            LockDelay = ConsulSessionCreateRequest.NoLockDelay,
             NodeChecks = [],
         };
 
