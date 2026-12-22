@@ -137,27 +137,48 @@ public sealed class ConsulExpiryIndexTests
     }
 
     [Fact]
-    public void AddEntries_NullArguments_Throw()
+    public void AddEntries_NullOperations_Throws()
     {
         var keyspace = new Keyspace("c", "k");
         var keyspacePath = Keys.ForKeyspace(keyspace);
         var keyPath = KeyPathOf(keyspace, "a");
         var index = new ConsulExpiryIndex(Keys);
-        var operations = new List<ConsulTxnKv>();
 
-        var operationsException = Assert.Throws<ArgumentNullException>(() =>
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             index.AddEntries(null!, keyspacePath, keyPath, Deadline)
         );
-        var keyspaceException = Assert.Throws<ArgumentNullException>(() =>
+
+        Assert.Equal("operations", exception.ParamName);
+    }
+
+    [Fact]
+    public void AddEntries_NullKeyspacePath_Throws()
+    {
+        var keyspace = new Keyspace("c", "k");
+        var keyPath = KeyPathOf(keyspace, "a");
+        var index = new ConsulExpiryIndex(Keys);
+        var operations = new List<ConsulTxnKv>();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             index.AddEntries(operations, null!, keyPath, Deadline)
         );
-        var keyException = Assert.Throws<ArgumentNullException>(() =>
+
+        Assert.Equal("keyspacePath", exception.ParamName);
+    }
+
+    [Fact]
+    public void AddEntries_NullKeyPath_Throws()
+    {
+        var keyspace = new Keyspace("c", "k");
+        var keyspacePath = Keys.ForKeyspace(keyspace);
+        var index = new ConsulExpiryIndex(Keys);
+        var operations = new List<ConsulTxnKv>();
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             index.AddEntries(operations, keyspacePath, null!, Deadline)
         );
 
-        Assert.Equal("operations", operationsException.ParamName);
-        Assert.Equal("keyspacePath", keyspaceException.ParamName);
-        Assert.Equal("keyPath", keyException.ParamName);
+        Assert.Equal("keyPath", exception.ParamName);
     }
 
     #endregion

@@ -103,25 +103,42 @@ public sealed class ConsulSweeperTests
     #region Constructor Tests
 
     [Fact]
-    public void Constructor_NullArguments_Throw()
+    public void Constructor_NullSweep_Throws()
     {
         var time = TimeProvider.System;
         var logger = NullLogger<ConsulSweeper>.Instance;
-        ValueTask Sweep(CancellationToken cancellationToken) => ValueTask.CompletedTask;
 
-        var sweepException = Assert.Throws<ArgumentNullException>(() =>
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             new ConsulSweeper(null!, Interval, FirstDelay, time, logger)
         );
-        var timeException = Assert.Throws<ArgumentNullException>(() =>
+
+        Assert.Equal("sweep", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullTime_Throws()
+    {
+        var logger = NullLogger<ConsulSweeper>.Instance;
+        ValueTask Sweep(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             new ConsulSweeper(Sweep, Interval, FirstDelay, null!, logger)
         );
-        var loggerException = Assert.Throws<ArgumentNullException>(() =>
+
+        Assert.Equal("time", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullLogger_Throws()
+    {
+        var time = TimeProvider.System;
+        ValueTask Sweep(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             new ConsulSweeper(Sweep, Interval, FirstDelay, time, null!)
         );
 
-        Assert.Equal("sweep", sweepException.ParamName);
-        Assert.Equal("time", timeException.ParamName);
-        Assert.Equal("logger", loggerException.ParamName);
+        Assert.Equal("logger", exception.ParamName);
     }
 
     #endregion

@@ -37,31 +37,59 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     #region Constructor Tests
 
     [Fact]
-    public void Constructor_NullArguments_Throw()
+    public void Constructor_NullTransport_Throws()
     {
-        var transport = ConsulTransport.Create();
         var settings = new ConsulSettings(ClosedAddress, KeyPrefix);
         var host = ConsulHostServices.Default;
         var profile = ConsulProfiles.Cluster;
 
-        var transportException = Assert.Throws<ArgumentNullException>(() =>
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             new ConsulProvider(null!, profile, settings, host)
         );
-        var profileException = Assert.Throws<ArgumentNullException>(() =>
+
+        Assert.Equal("transport", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullProfile_Throws()
+    {
+        using var transport = ConsulTransport.Create();
+        var settings = new ConsulSettings(ClosedAddress, KeyPrefix);
+        var host = ConsulHostServices.Default;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             new ConsulProvider(transport, null!, settings, host)
         );
-        var settingsException = Assert.Throws<ArgumentNullException>(() =>
+
+        Assert.Equal("profile", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullSettings_Throws()
+    {
+        using var transport = ConsulTransport.Create();
+        var host = ConsulHostServices.Default;
+        var profile = ConsulProfiles.Cluster;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             new ConsulProvider(transport, profile, null!, host)
         );
-        var hostException = Assert.Throws<ArgumentNullException>(() =>
+
+        Assert.Equal("settings", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullHost_Throws()
+    {
+        using var transport = ConsulTransport.Create();
+        var settings = new ConsulSettings(ClosedAddress, KeyPrefix);
+        var profile = ConsulProfiles.Cluster;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
             new ConsulProvider(transport, profile, settings, null!)
         );
-        transport.Dispose();
 
-        Assert.Equal("transport", transportException.ParamName);
-        Assert.Equal("profile", profileException.ParamName);
-        Assert.Equal("settings", settingsException.ParamName);
-        Assert.Equal("host", hostException.ParamName);
+        Assert.Equal("host", exception.ParamName);
     }
 
     [Fact]
