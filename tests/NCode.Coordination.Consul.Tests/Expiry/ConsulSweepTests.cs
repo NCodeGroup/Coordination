@@ -105,7 +105,8 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             Flags = deadline,
         };
         List<ConsulTxnKv> operations = [key];
-        setup.Index.AddEntries(operations, setup.KeyspacePath, keyPath, deadline);
+        var expiring = new ConsulExpiringKey(setup.KeyspacePath, keyPath, deadline);
+        setup.Index.AddEntries(operations, expiring);
 
         var outcome = await setup.Server.TransactAsync(operations, cancellationToken);
 
