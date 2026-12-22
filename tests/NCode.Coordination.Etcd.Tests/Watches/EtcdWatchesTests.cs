@@ -376,5 +376,57 @@ public sealed class EtcdWatchesTests(EtcdServers servers) : IDisposable
         Assert.Equal(1, reads);
     }
 
+    [Fact]
+    public async Task WaitForDeletionAsync_AWatchEtcdEndsTwiceInARow_ThrowsWithoutReadingAgain()
+    {
+        const string canceled =
+            "{\"result\":{\"header\":{},\"created\":true,\"canceled\":true,\"cancel_reason\":\"permission denied\"}}\n";
+        var handler = new EtcdScriptedHandler(canceled, canceled);
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var reads = 0;
+
+        ValueTask<long?> ReadHeldAsync(CancellationToken cancellationToken)
+        {
+            reads++;
+            return ValueTask.FromResult<long?>(4);
+        }
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await watches.WaitForDeletionAsync(
+                Range,
+                ReadHeldAsync,
+                TestContext.Current.CancellationToken
+            )
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.Equal(EtcdWatchCursor.CanceledMessage, exception.Message);
+        Assert.Equal(1, reads);
+    }
+
+    [Fact]
+    public async Task WaitForDeletionAsync_ACanceledToken_ThrowsBeforeTheWatch()
+    {
+        var handler = new EtcdScriptedHandler();
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var watches = EtcdTestScope.CreateWatches(server);
+        var canceled = new CancellationToken(canceled: true);
+        var reads = 0;
+
+        ValueTask<long?> ReadHeldAsync(CancellationToken cancellationToken)
+        {
+            reads++;
+            return ValueTask.FromResult<long?>(4);
+        }
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+            await watches.WaitForDeletionAsync(Range, ReadHeldAsync, canceled)
+        );
+
+        Assert.Equal(1, reads);
+        Assert.Empty(handler.Uris);
+    }
+
     #endregion
 }
