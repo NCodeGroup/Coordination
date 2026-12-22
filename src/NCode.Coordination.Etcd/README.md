@@ -115,16 +115,17 @@ An operation that reads, then writes, tries again when another writer changed wh
 `MaxConflictAttempts` times, 8 by default, each after a random delay of up to 10 ms, doubled after each try, at most
 200 ms; then it fails as `unavailable`, with nothing written.
 
-A wait for a session's end or a release reads etcd every 100 ms. Each subscription and each record, membership or
-election watch is one stream of etcd's watch, which opens again on the next endpoint from the revision after the last
-change it delivered when it breaks, and so misses nothing etcd's history still holds; every `WatchCheckInterval`, 30
-seconds by default, it reads from its member whether the stream missed a change, and moves the stream to the next
-endpoint when that read fails or the stream missed one. A response longer than `MaxResponseBytes`, which a long replay
-may give, makes the watch read its keys again and resync. A time to live is an etcd lease of whole seconds, at least 2,
-which etcd ends; writes whose times to live end close together share one, so a record may outlive its time to live by
-an eighth of it, at most a minute. A transaction's values count toward `MaxRequestBytes`: raise it and etcd's
-`--max-request-bytes` together for transactions of many large values. Turn on etcd's auto-compaction: an uncompacted
-history fills etcd's space quota, and a watch further behind than the history etcd keeps resyncs.
+A wait for a session's end or a release reads the key or the slots it waits on, and while they hold, watches them from
+that read's revision until etcd deletes one, so the wait ends at the deletion. Each wait, each subscription and each
+record, membership or election watch is one stream of etcd's watch, which opens again on the next endpoint from the
+revision after the last change it delivered when it breaks, and so misses nothing etcd's history still holds; every
+`WatchCheckInterval`, 30 seconds by default, it reads from its member whether the stream missed a change, and moves the
+stream to the next endpoint when that read fails or the stream missed one. A response longer than `MaxResponseBytes`,
+which a long replay may give, makes the watch read its keys again and resync. A time to live is an etcd lease of whole
+seconds, at least 2, which etcd ends; writes whose times to live end close together share one, so a record may outlive
+its time to live by an eighth of it, at most a minute. A transaction's values count toward `MaxRequestBytes`: raise it
+and etcd's `--max-request-bytes` together for transactions of many large values. Turn on etcd's auto-compaction: an
+uncompacted history fills etcd's space quota, and a watch further behind than the history etcd keeps resyncs.
 
 ## Logging
 
