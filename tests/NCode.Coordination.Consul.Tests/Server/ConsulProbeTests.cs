@@ -60,7 +60,7 @@ public sealed class ConsulProbeTests(ConsulServers servers) : IDisposable
     {
         var address = servers.Cluster(release).Address;
         // Other tests probe the same cluster at the same time, so the test counts only its own probe's key.
-        var token = "0123456789abcdef";
+        const string token = "0123456789abcdef";
         var tokens = new FixedTokens(token);
         var (server, probe) = CreateProbe(address, ConsulProfiles.Cluster, null, tokens: tokens);
         var path = new ConsulKeys(KeyPrefix).ForProbe(token);

@@ -83,6 +83,19 @@ public sealed class ConsulServerTests : IDisposable
     #region ReadAsync Tests
 
     [Fact]
+    public async Task ReadAsync_NullPath_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.ReadAsync(null!, default, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("path", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
     public async Task ReadAsync_RemoteHttpAddress_ThrowsUnsupportedAndSendsNothing()
     {
         var address = new Uri("http://consul.example.com:8500/");
@@ -242,12 +255,15 @@ public sealed class ConsulServerTests : IDisposable
         var pending = server.ReadAsync("a/", blocking, TestContext.Current.CancellationToken);
         // A read that does not block, sent after the blocking one, ends at RequestTimeout, so the blocking read's
         // own RequestTimeout has passed too when the gate opens.
-        _ = await Record.ExceptionAsync(() =>
+        var timedOut = await Assert.ThrowsAsync<CoordinationException>(() =>
             server.ReadAsync("a/", default, TestContext.Current.CancellationToken).AsTask()
         );
         gate.SetResult();
         var result = await pending.AsTask().WaitAsync(limit, TestContext.Current.CancellationToken);
 
+        Assert.Equal(CoordinationErrorCodes.Unavailable, timedOut.Code);
+        Assert.False(timedOut.OutcomeUnknown);
+        Assert.IsAssignableFrom<OperationCanceledException>(timedOut.InnerException);
         Assert.Empty(result.Entries);
     }
 
@@ -350,11 +366,10 @@ public sealed class ConsulServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(
+        const string expected =
             ConsulFailures.FailedPrefix
-                + "the answer is longer than the 1024 bytes that MaxResponseBytes allows.",
-            exception.Message
-        );
+            + "the answer is longer than the 1024 bytes that MaxResponseBytes allows.";
+        Assert.Equal(expected, exception.Message);
     }
 
     [Fact]
@@ -471,6 +486,19 @@ public sealed class ConsulServerTests : IDisposable
     #region KeysAsync Tests
 
     [Fact]
+    public async Task KeysAsync_NullPrefix_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.KeysAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("prefix", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
     public async Task KeysAsync_Prefix_SendsTheKeysQueryAndReadsTheKeys()
     {
         var server = CreateServer();
@@ -503,6 +531,19 @@ public sealed class ConsulServerTests : IDisposable
     #endregion
 
     #region PutAsync Tests
+
+    [Fact]
+    public async Task PutAsync_NullPath_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.PutAsync(null!, default, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("path", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
 
     [Fact]
     public async Task PutAsync_Value_SendsTheRawValueAsOctetStream()
@@ -573,11 +614,10 @@ public sealed class ConsulServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(
+        const string expected =
             ConsulFailures.FailedPrefix
-                + "the request carries 524289 bytes, more than the 524288 that Consul accepts.",
-            exception.Message
-        );
+            + "the request carries 524289 bytes, more than the 524288 that Consul accepts.";
+        Assert.Equal(expected, exception.Message);
         Assert.Empty(Handler.Uris);
     }
 
@@ -793,6 +833,19 @@ public sealed class ConsulServerTests : IDisposable
     #region DeleteAsync Tests
 
     [Fact]
+    public async Task DeleteAsync_NullPath_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.DeleteAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("path", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
     public async Task DeleteAsync_Key_SendsADeleteAndReadsItsAnswer()
     {
         var server = CreateServer();
@@ -925,6 +978,19 @@ public sealed class ConsulServerTests : IDisposable
     #region TransactAsync Tests
 
     [Fact]
+    public async Task TransactAsync_NullOperations_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.TransactAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("operations", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
     public async Task TransactAsync_NoOperation_ThrowsArgumentException()
     {
         var server = CreateServer();
@@ -955,11 +1021,10 @@ public sealed class ConsulServerTests : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(
+        const string expected =
             ConsulFailures.FailedPrefix
-                + "the transaction holds 65 operations, more than the 64 that Consul accepts.",
-            exception.Message
-        );
+            + "the transaction holds 65 operations, more than the 64 that Consul accepts.";
+        Assert.Equal(expected, exception.Message);
         Assert.Empty(Handler.Uris);
     }
 
@@ -1140,6 +1205,19 @@ public sealed class ConsulServerTests : IDisposable
     #region CreateSessionAsync Tests
 
     [Fact]
+    public async Task CreateSessionAsync_NullCreate_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.CreateSessionAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("create", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
     public async Task CreateSessionAsync_Session_SendsItAndReadsTheId()
     {
         var server = CreateServer();
@@ -1187,6 +1265,19 @@ public sealed class ConsulServerTests : IDisposable
     #endregion
 
     #region RenewSessionAsync Tests
+
+    [Fact]
+    public async Task RenewSessionAsync_NullId_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.RenewSessionAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("id", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
 
     [Fact]
     public async Task RenewSessionAsync_Session_SendsAPutAndReadsTheFirstSession()
@@ -1241,6 +1332,19 @@ public sealed class ConsulServerTests : IDisposable
     #region DestroySessionAsync Tests
 
     [Fact]
+    public async Task DestroySessionAsync_NullId_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.DestroySessionAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("id", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
+
+    [Fact]
     public async Task DestroySessionAsync_Session_SendsAPutAndReadsItsAnswer()
     {
         var server = CreateServer();
@@ -1276,6 +1380,19 @@ public sealed class ConsulServerTests : IDisposable
     #endregion
 
     #region ReadSessionAsync Tests
+
+    [Fact]
+    public async Task ReadSessionAsync_NullId_ThrowsArgumentNullExceptionAndSendsNothing()
+    {
+        var server = CreateServer();
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            server.ReadSessionAsync(null!, null, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("id", exception.ParamName);
+        Assert.Empty(Handler.Uris);
+    }
 
     [Fact]
     public async Task ReadSessionAsync_EmptyArray_ReadsNullAndTheIndex()
