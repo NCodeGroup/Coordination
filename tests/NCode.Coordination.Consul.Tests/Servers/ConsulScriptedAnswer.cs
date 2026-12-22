@@ -44,13 +44,12 @@ internal sealed record ConsulScriptedAnswer(HttpStatusCode Status, string Body)
     public static ConsulScriptedAnswer Ok(string body) => new(HttpStatusCode.OK, body);
 
     /// <summary>
-    /// Creates the answer to a read that found one key.
+    /// Creates the answer to a read that found keys.
     /// </summary>
-    /// <param name="entry">The key as the read found it.</param>
+    /// <param name="entries">The keys as the read found them.</param>
     /// <returns>The answer.</returns>
-    public static ConsulScriptedAnswer Stored(ConsulKvEntry entry)
+    public static ConsulScriptedAnswer Stored(params ConsulKvEntry[] entries)
     {
-        ConsulKvEntry[] entries = [entry];
         var body = JsonSerializer.Serialize(entries, ConsulJsonContext.Default.ConsulKvEntryArray);
 
         return new ConsulScriptedAnswer(HttpStatusCode.OK, body);

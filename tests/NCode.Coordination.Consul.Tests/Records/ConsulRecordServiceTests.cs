@@ -50,6 +50,12 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     private static CoordinationKey Key { get; } = Keyspace.CreateKey("cfg");
 
+    private static CoordinationKey FirstKey { get; } = Keyspace.CreateKey("cfg", "a");
+
+    private static CoordinationKey SecondKey { get; } = Keyspace.CreateKey("cfg", "b");
+
+    private static ConsulKeys Keys { get; } = new(ConsulTestScope.KeyPrefix);
+
     private static Revision Expected { get; } = new((long)RecordIndex);
 
     private static Revision ChangedRevision { get; } = new((long)ChangedIndex);
@@ -74,6 +80,8 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     private static RecordPageRequest FirstPage { get; } = new(PageLimit);
 
+    private static RecordPageRequest SingleRecordPage { get; } = new(1);
+
     private static RecordPageRequest ForeignPage { get; } =
         new(PageLimit) { ContinuationToken = "abc" };
 
@@ -81,16 +89,23 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     public void Dispose() => Scope.Dispose();
 
-    private static ConsulScriptedAnswer Stored(ulong deadline, ulong index)
+    private static ConsulKvEntry EntryOf(CoordinationKey key, ulong deadline, ulong index)
     {
-        var value = ConsulStates.WriteRecord(Key, Value);
-        var entry = new ConsulKvEntry
+        var path = Keys.ForKey(key, ConsulKeys.Records);
+        var value = ConsulStates.WriteRecord(key, Value);
+
+        return new ConsulKvEntry
         {
-            Key = RecordPath,
+            Key = path,
             Value = value,
             Flags = deadline,
             ModifyIndex = index,
         };
+    }
+
+    private static ConsulScriptedAnswer Stored(ulong deadline, ulong index)
+    {
+        var entry = EntryOf(Key, deadline, index);
 
         return ConsulScriptedAnswer.Stored(entry);
     }
@@ -1393,6 +1408,73 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
         var record = Assert.Single(page.Records);
         Assert.Equal(Key, record.Key);
+    }
+
+    [Fact]
+    public async Task ListAsync_PageWithALimit_ListsNoMoreRecordsThanTheLimit()
+    {
+        var first = EntryOf(FirstKey, LiveDeadline, RecordIndex);
+        var second = EntryOf(SecondKey, LiveDeadline, RecordIndex);
+        var stored = ConsulScriptedAnswer.Stored(first, second);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var page = await service.ListAsync(
+            Key,
+            SingleRecordPage,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Single(page.Records);
+    }
+
+    [Fact]
+    public async Task ListAsync_TokenOfThePageBefore_ListsTheOtherRecord()
+    {
+        var first = EntryOf(FirstKey, LiveDeadline, RecordIndex);
+        var second = EntryOf(SecondKey, LiveDeadline, RecordIndex);
+        var stored = ConsulScriptedAnswer.Stored(first, second);
+        var handler = new ConsulScriptedHandler(stored, stored);
+        var service = CreateService(handler);
+        var before = await service.ListAsync(
+            Key,
+            SingleRecordPage,
+            null,
+            TestContext.Current.CancellationToken
+        );
+        var following = new RecordPageRequest(1) { ContinuationToken = before.ContinuationToken };
+
+        var after = await service.ListAsync(
+            Key,
+            following,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var listedBefore = Assert.Single(before.Records);
+        var listedAfter = Assert.Single(after.Records);
+        Assert.NotEqual(listedBefore.Key, listedAfter.Key);
+    }
+
+    [Fact]
+    public async Task ListAsync_RecordPastItsDeadline_LeavesItOut()
+    {
+        var live = EntryOf(FirstKey, LiveDeadline, RecordIndex);
+        var expired = EntryOf(SecondKey, PastDeadline, RecordIndex);
+        var stored = ConsulScriptedAnswer.Stored(live, expired);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var page = await service.ListAsync(
+            Key,
+            FirstPage,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var only = Assert.Single(page.Records);
+        Assert.Equal(FirstKey, only.Key);
     }
 
     #endregion
