@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
+using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Wire;
 
 namespace NCode.Coordination.Etcd.Tests.Servers;
 
@@ -32,13 +35,33 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// </summary>
     private const ushort PeerPort = 2380;
 
-    // As the PostgreSQL servers' is, each member's data directory is in memory, so each commit's fsync costs a memory
-    // write instead of a disk write and the set suites' fills of 10,000 members fit the test run; no test restarts a
-    // member.
+    // As the PostgreSQL servers' is, the data directory of each member of the shared servers is in memory, so each
+    // commit's fsync costs a memory write instead of a disk write and the set suites' fills of 10,000 members fit the
+    // test run; a cluster whose members a test restarts keeps it on disk, since a stop empties an in-memory mount.
     /// <summary>
-    /// The data directory of each member, which an in-memory mount holds.
+    /// The data directory of each member.
     /// </summary>
     private const string DataPath = "/var/lib/etcd";
+
+    /// <summary>
+    /// The index that names no member, for a wait that asks every member.
+    /// </summary>
+    public const int NoMember = -1;
+
+    /// <summary>
+    /// Gets how long a status read waits for a member's answer before the wait counts the member as not agreeing.
+    /// </summary>
+    private static TimeSpan StatusTimeout { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets how long a wait for the members to agree on a leader goes on before it fails.
+    /// </summary>
+    private static TimeSpan LeaderLimit { get; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Gets how long a wait for the members to agree on a leader pauses between its rounds of status reads.
+    /// </summary>
+    private static TimeSpan LeaderPause { get; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// Gets the password of <see cref="UserName"/>, drawn once per test run.
@@ -51,15 +74,44 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     private static string RootPassword { get; } = "root-" + Guid.NewGuid().ToString("N");
 
     /// <summary>
-    /// Starts the members of a cluster without authentication.
+    /// Starts the members of a cluster without authentication, each with its data directory in memory.
     /// </summary>
     /// <param name="image">The image of each member.</param>
     /// <param name="memberCount">The number of members.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started cluster.</returns>
-    public static async ValueTask<EtcdCluster> StartAsync(
+    public static ValueTask<EtcdCluster> StartAsync(
         string image,
         int memberCount,
+        CancellationToken cancellationToken
+    ) => StartMembersAsync(image, memberCount, MountInMemory, cancellationToken);
+
+    /// <summary>
+    /// Starts the members of a cluster without authentication, each with its data directory on its container's disk, so
+    /// that a stop and a start of a member keep its data.
+    /// </summary>
+    /// <param name="image">The image of each member.</param>
+    /// <param name="memberCount">The number of members.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>The started cluster.</returns>
+    public static ValueTask<EtcdCluster> StartOnDiskAsync(
+        string image,
+        int memberCount,
+        CancellationToken cancellationToken
+    ) => StartMembersAsync(image, memberCount, KeepOnDisk, cancellationToken);
+
+    /// <summary>
+    /// Starts the members of a cluster without authentication.
+    /// </summary>
+    /// <param name="image">The image of each member.</param>
+    /// <param name="memberCount">The number of members.</param>
+    /// <param name="mountData">The step that mounts each member's data directory.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>The started cluster.</returns>
+    private static async ValueTask<EtcdCluster> StartMembersAsync(
+        string image,
+        int memberCount,
+        Func<ContainerBuilder, ContainerBuilder> mountData,
         CancellationToken cancellationToken
     )
     {
@@ -72,7 +124,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
             .Select(name =>
             {
                 var flags = new EtcdMemberFlags(name, initial, token);
-                return CreateMember(image, network, flags);
+                return CreateMember(image, network, flags, mountData);
             })
             .ToImmutableArray();
 
@@ -124,16 +176,23 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     /// <param name="image">The image of the member.</param>
     /// <param name="network">The network that the members share.</param>
     /// <param name="flags">The member's name and the cluster that it starts with.</param>
+    /// <param name="mountData">The step that mounts the member's data directory.</param>
     /// <returns>The container of the member.</returns>
-    private static IContainer CreateMember(string image, INetwork network, EtcdMemberFlags flags)
+    private static IContainer CreateMember(
+        string image,
+        INetwork network,
+        EtcdMemberFlags flags,
+        Func<ContainerBuilder, ContainerBuilder> mountData
+    )
     {
         var waitStrategy = Wait.ForUnixContainer()
             .UntilHttpRequestIsSucceeded(request => request.ForPort(ClientPort).ForPath("/health"));
-
-        return new ContainerBuilder(image)
+        var builder = new ContainerBuilder(image)
             .WithNetwork(network)
-            .WithNetworkAliases(flags.Name)
-            .WithTmpfsMount(DataPath)
+            .WithNetworkAliases(flags.Name);
+        builder = mountData(builder);
+
+        return builder
             .WithPortBinding(ClientPort, assignRandomHostPort: true)
             .WithCommand(
                 "/usr/local/bin/etcd",
@@ -161,6 +220,34 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     }
 
     /// <summary>
+    /// Mounts a member's data directory in memory, so each commit's fsync costs a memory write.
+    /// </summary>
+    /// <param name="builder">The builder of the member's container.</param>
+    /// <returns>The builder, with the mount.</returns>
+    private static ContainerBuilder MountInMemory(ContainerBuilder builder) =>
+        builder.WithTmpfsMount(DataPath);
+
+    /// <summary>
+    /// Leaves a member's data directory on its container's disk, so a stop and a start of the member keep its data.
+    /// </summary>
+    /// <param name="builder">The builder of the member's container.</param>
+    /// <returns>The builder, unchanged.</returns>
+    private static ContainerBuilder KeepOnDisk(ContainerBuilder builder) => builder;
+
+    /// <summary>
+    /// Gets the client endpoint of a member's container on the host.
+    /// </summary>
+    /// <param name="member">The container of the member.</param>
+    /// <returns>The endpoint.</returns>
+    private static Uri MappedEndpoint(IContainer member)
+    {
+        var port = member.GetMappedPublicPort(ClientPort);
+        var endpoint = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/");
+
+        return new Uri(endpoint);
+    }
+
+    /// <summary>
     /// Gets the network that the members share.
     /// </summary>
     private INetwork Network { get; } = network;
@@ -171,17 +258,64 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     public ImmutableArray<IContainer> Members { get; } = members;
 
     /// <summary>
-    /// Gets the client endpoint of each member, on the host.
+    /// Gets the client endpoint of each member on the host now, which a start of a stopped member may have moved to
+    /// another host port.
     /// </summary>
-    public ImmutableArray<Uri> Endpoints { get; } =
-    [
-        .. members.Select(member =>
+    public ImmutableArray<Uri> Endpoints => [.. Members.Select(MappedEndpoint)];
+
+    /// <summary>
+    /// Gets the client endpoint of a member on the host now, which a start of a stopped member may have moved to
+    /// another host port.
+    /// </summary>
+    /// <param name="index">The index of the member.</param>
+    /// <returns>The endpoint of the member.</returns>
+    public Uri EndpointOf(int index) => MappedEndpoint(Members[index]);
+
+    /// <summary>
+    /// Stops a member, as a shutdown of its machine does.
+    /// </summary>
+    /// <param name="index">The index of the member.</param>
+    /// <param name="cancellationToken">The token that cancels the stop.</param>
+    /// <returns>A task that completes when the member is stopped.</returns>
+    public async ValueTask StopAsync(int index, CancellationToken cancellationToken) =>
+        await Members[index].StopAsync(cancellationToken);
+
+    /// <summary>
+    /// Starts a member that <see cref="StopAsync"/> stopped, with the data that its disk kept.
+    /// </summary>
+    /// <param name="index">The index of the member.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>A task that completes when the member answers its health check.</returns>
+    public async ValueTask StartAgainAsync(int index, CancellationToken cancellationToken) =>
+        await Members[index].StartAsync(cancellationToken);
+
+    /// <summary>
+    /// Waits until every member but one agrees on a leader among them, and returns that leader.
+    /// </summary>
+    /// <param name="excluded">The index of the member that the wait doesn't ask, or <see cref="NoMember"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>The index of the member that leads the cluster.</returns>
+    public async ValueTask<int> WaitForLeaderAsync(
+        int excluded,
+        CancellationToken cancellationToken
+    )
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (true)
         {
-            var port = member.GetMappedPublicPort(ClientPort);
-            var endpoint = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/");
-            return new Uri(endpoint);
-        }),
-    ];
+            var leader = await FindAgreedLeaderAsync(excluded, cancellationToken);
+            if (leader != NoMember)
+            {
+                return leader;
+            }
+
+            Assert.True(
+                elapsed.Elapsed < LeaderLimit,
+                $"The members did not agree on a leader within {LeaderLimit}."
+            );
+            await Task.Delay(LeaderPause, cancellationToken);
+        }
+    }
 
     /// <summary>
     /// Pauses a member, so that it answers nothing until <see cref="UnpauseAsync"/>.
@@ -206,6 +340,77 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     {
         IAsyncDisposable[] owned = [.. Members, Network];
         return EtcdDisposal.DisposeEachAsync(owned, null);
+    }
+
+    /// <summary>
+    /// Reads the status of every member but one, and returns the member that they all name as their leader, when each
+    /// answered and one of them is that leader.
+    /// </summary>
+    /// <param name="excluded">The index of the member that the read skips, or <see cref="NoMember"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the reads.</param>
+    /// <returns>The index of the agreed leader, or <see cref="NoMember"/> when the members don't agree yet.</returns>
+    private async ValueTask<int> FindAgreedLeaderAsync(
+        int excluded,
+        CancellationToken cancellationToken
+    )
+    {
+        ulong agreed = 0;
+        var leader = NoMember;
+        for (var index = 0; index < Members.Length; index++)
+        {
+            if (index == excluded)
+            {
+                continue;
+            }
+
+            var status = await ReadStatusAsync(index, cancellationToken);
+            if (status is null || status.Leader == 0)
+            {
+                return NoMember;
+            }
+
+            if (agreed != 0 && status.Leader != agreed)
+            {
+                return NoMember;
+            }
+
+            agreed = status.Leader;
+            if (status.Header?.MemberId == agreed)
+            {
+                leader = index;
+            }
+        }
+
+        return leader;
+    }
+
+    /// <summary>
+    /// Reads the status of one member through a seam of the read's own, as no user.
+    /// </summary>
+    /// <param name="index">The index of the member.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>The status, or null when the read failed as unavailable, as when the member didn't answer.</returns>
+    private async ValueTask<EtcdStatusResponse?> ReadStatusAsync(
+        int index,
+        CancellationToken cancellationToken
+    )
+    {
+        var endpoint = EndpointOf(index);
+        var settings = new EtcdSettings([endpoint], EtcdTestScope.KeyPrefix)
+        {
+            RequestTimeout = StatusTimeout,
+        };
+        using var transport = EtcdTransport.Create();
+        using var server = new EtcdServer(transport, settings, null);
+        try
+        {
+            return await server.StatusAsync(cancellationToken);
+        }
+        catch (CoordinationException exception)
+            when (exception.Code == CoordinationErrorCodes.Unavailable)
+        {
+            return null;
+        }
     }
 
     /// <summary>

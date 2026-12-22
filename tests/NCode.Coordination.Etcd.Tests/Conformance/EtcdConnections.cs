@@ -14,9 +14,34 @@ namespace NCode.Coordination.Etcd.Tests.Conformance;
 internal sealed class EtcdConnections
 {
     /// <summary>
+    /// Creates a source whose task each new connection waits for before it opens, which holds them until it completes.
+    /// </summary>
+    /// <returns>The source, not completed.</returns>
+    private static TaskCompletionSource CreateHeld() =>
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Creates a source whose task is complete, so each new connection opens at once.
+    /// </summary>
+    /// <returns>The source, completed.</returns>
+    private static TaskCompletionSource CreateOpen()
+    {
+        var opening = CreateHeld();
+        opening.SetResult();
+
+        return opening;
+    }
+
+    /// <summary>
     /// Gets the sockets of the connections that the handler opened and <see cref="Drop"/> hasn't closed.
     /// </summary>
     private ConcurrentDictionary<Socket, bool> Opened { get; } = new();
+
+    /// <summary>
+    /// Gets or sets the source whose task each new connection waits for before it opens, completed unless
+    /// <see cref="Hold"/> holds the connections.
+    /// </summary>
+    private TaskCompletionSource Opening { get; set; } = CreateOpen();
 
     /// <summary>
     /// Creates the handler of the provider under test: the transport's own handler, whose connections open through
@@ -66,6 +91,16 @@ internal sealed class EtcdConnections
     }
 
     /// <summary>
+    /// Makes each connection that the handler opens from now on wait until <see cref="Release"/>.
+    /// </summary>
+    public void Hold() => Opening = CreateHeld();
+
+    /// <summary>
+    /// Lets the connections that <see cref="Hold"/> holds open.
+    /// </summary>
+    public void Release() => Opening.TrySetResult();
+
+    /// <summary>
     /// Drops the tracked connections and fails the test when none was open.
     /// </summary>
     /// <param name="cancellationToken">The token that cancels the call.</param>
@@ -82,7 +117,8 @@ internal sealed class EtcdConnections
     }
 
     /// <summary>
-    /// Opens a connection to the endpoint the handler asks for, and tracks its socket.
+    /// Opens a connection to the endpoint the handler asks for, once <see cref="Hold"/> no longer holds it, and tracks
+    /// its socket.
     /// </summary>
     /// <param name="context">The context that names the endpoint.</param>
     /// <param name="cancellationToken">The token that cancels the connection.</param>
@@ -92,6 +128,9 @@ internal sealed class EtcdConnections
         CancellationToken cancellationToken
     )
     {
+        var opening = Opening.Task;
+        await opening.WaitAsync(cancellationToken);
+
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {

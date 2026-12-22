@@ -81,25 +81,18 @@ profiles, primitives and limits, and the [RESP](../benchmarks/resp.md) and
 
 ## Planned Providers
 
-Two providers are planned and not finished:
+One provider is planned and not finished:
 
-- etcd, tracked by [#35](https://github.com/NCodeGroup/Coordination/issues/35), whose foundation,
-  [#71](https://github.com/NCodeGroup/Coordination/issues/71), records and transactions,
-  [#73](https://github.com/NCodeGroup/Coordination/issues/73), occurrences, counters, sequences and sets,
-  [#72](https://github.com/NCodeGroup/Coordination/issues/72), sessions, membership, leases, semaphores, elections and
-  claims, [#74](https://github.com/NCodeGroup/Coordination/issues/74), and record watches and notifications,
-  [#75](https://github.com/NCodeGroup/Coordination/issues/75), are built, with story
-  [#76](https://github.com/NCodeGroup/Coordination/issues/76) for its fault runs.
 - Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), whose foundation,
   [#79](https://github.com/NCodeGroup/Coordination/issues/79), and occurrences, counters, sequences and sets,
   [#80](https://github.com/NCodeGroup/Coordination/issues/80), are built, with stories
   [#81](https://github.com/NCodeGroup/Coordination/issues/81) to
   [#84](https://github.com/NCodeGroup/Coordination/issues/84) for its other primitives.
 
-Both are for servers that keep sessions, leases and watches natively. Each may ship in a prerelease, and the first
-stable release does not wait for either (ADR-1038, ADR-1046). The Consul package serves occurrences, counters,
-sequences and sets and declares every other primitive unsupported until the story that builds it lands, and the etcd
-package serves every primitive.
+It is for a server that keeps sessions, leases and watches natively. It may ship in a prerelease, and the first stable
+release does not wait for it (ADR-1038), as ADR-1046 decided for the etcd provider. The Consul package serves
+occurrences, counters, sequences and sets and declares every other primitive unsupported until the story that builds it
+lands.
 
 ## Writing a Provider
 

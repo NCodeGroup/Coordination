@@ -26,7 +26,7 @@ provider's client, operations, tables and numbered notifications ([D31](#d31-pos
 [D34](#d34-postgresql-notifications)), the Consul provider's landing, client, operations, keys and expiry, ownership,
 and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)), the load harness each
 provider is benchmarked with ([D42](#d42-benchmarks)), and the etcd provider's landing, client, operations, keys and
-expiry, ownership, and notifications and watches ([D43](#d43-etcd-landing) to [D48](#d48-etcd-notifications)).
+expiry, ownership, notifications and watches, and proof ([D43](#d43-etcd-landing) to [D49](#d49-etcd-proof)).
 
 ## Goals and Non-Goals
 
@@ -517,6 +517,15 @@ creation revision is its fencing token.
 A topic numbers its messages by its key's version, and subscriptions and watches stream etcd's watches, resuming from
 the last revision delivered and resyncing when it was compacted.
 [ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)
+
+### D49. etcd proof
+
+The etcd provider's record, notification and record watch suites run again on clusters of three members that each test
+class owns, whose dropped-connection run also pauses or restarts the leader, so the history checker and the delivery
+checks hold across a change of leader; tests of the provider show sessions and grants outliving a failover, a member cut
+off from the others refusing reads and writes, and one member keeping its writes across a restart, and the profiles'
+declarations stand.
+[ADR-1055](../decisions/1055-the-etcd-providers-runs-pause-and-restart-the-leader-of-clusters-of-their-own-and-its-profiles-declarations-stand.md)
 
 ## Open Questions
 
