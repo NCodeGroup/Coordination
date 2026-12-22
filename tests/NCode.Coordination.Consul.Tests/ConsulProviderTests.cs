@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Tests.Servers;
 using static NCode.Coordination.Consul.Tests.Servers.ConsulTestScope;
@@ -90,6 +91,43 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         );
 
         Assert.Equal("host", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullJitter_Throws()
+    {
+        using var transport = ConsulTransport.Create();
+        var settings = new ConsulSettings(ClosedAddress, KeyPrefix);
+        var host = ConsulHostServices.Default;
+        var profile = ConsulProfiles.Cluster;
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulProvider(transport, profile, settings, host, null!)
+        );
+
+        Assert.Equal("jitter", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_Jitter_TimesTheFirstSweepWithTheDelayItDraws()
+    {
+        var delay = TimeSpan.FromMilliseconds(1_234);
+        var jitter = new FixedJitter(delay);
+        var time = new RecordingTimeProvider();
+        var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
+        var transport = ConsulTransport.Create();
+        var settings = new ConsulSettings(ClosedAddress, KeyPrefix);
+        var profile = ConsulProfiles.Cluster;
+        using var provider = new ConsulProvider(transport, profile, settings, host, jitter);
+        var sweeper = provider.Sweeper;
+        Assert.NotNull(sweeper);
+
+        sweeper.Start();
+
+        var dueTime = Assert.Single(time.DueTimes);
+        Assert.Equal(delay, dueTime);
+        var ceiling = Assert.Single(jitter.Ceilings);
+        Assert.Equal(ConsulSettings.DefaultSweepInterval, ceiling);
     }
 
     [Fact]
@@ -303,6 +341,33 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     }
 
     #endregion
+
+    private sealed class FixedJitter(TimeSpan delay) : IConsulJitter
+    {
+        public List<TimeSpan> Ceilings { get; } = [];
+
+        public TimeSpan Next(TimeSpan ceiling)
+        {
+            Ceilings.Add(ceiling);
+            return delay;
+        }
+    }
+
+    private sealed class RecordingTimeProvider : FakeTimeProvider
+    {
+        public List<TimeSpan> DueTimes { get; } = [];
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period
+        )
+        {
+            DueTimes.Add(dueTime);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
 
     private sealed class RefusingHandler : HttpMessageHandler
     {

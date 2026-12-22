@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
-using System.Security.Cryptography;
 using Microsoft.Extensions.Logging;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
@@ -29,7 +28,13 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
         "The Consul provider doesn't serve this primitive yet: its story under https://github.com/NCodeGroup/Coordination/issues/77 hasn't landed.";
 
     /// <summary>
-    /// Creates the provider and the services that share its seam to Consul.
+    /// Gets the jitter that draws the delay before the first sweep of a provider that the public constructor creates.
+    /// </summary>
+    private static IConsulJitter RandomJitter { get; } = new ConsulRandomJitter();
+
+    /// <summary>
+    /// Creates the provider and the services that share its seam to Consul, whose first sweep runs at a random point
+    /// of the sweep interval.
     /// </summary>
     /// <remarks>
     /// The constructor does no I/O: it sends nothing to Consul, and the first request goes out when the host's start
@@ -51,11 +56,40 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
         ConsulSettings settings,
         ConsulHostServices host
     )
+        : this(transport, profile, settings, host, RandomJitter) { }
+
+    /// <summary>
+    /// Creates the provider and the services that share its seam to Consul, whose first sweep runs after the delay
+    /// that a jitter draws.
+    /// </summary>
+    /// <remarks>
+    /// The constructor does no I/O: it sends nothing to Consul, and the first request goes out when the host's start
+    /// probes the provider.
+    /// </remarks>
+    /// <param name="transport">
+    /// The transport whose client sends the requests. The provider disposes it, which disposes the client only when the
+    /// transport owns it.
+    /// </param>
+    /// <param name="profile">The profile that the datacenter must match.</param>
+    /// <param name="settings">The settings of the provider.</param>
+    /// <param name="host">What the provider takes from its host: its logger factory and its clock.</param>
+    /// <param name="jitter">The jitter that draws the delay before the first sweep, up to the sweep interval.</param>
+    /// <exception cref="ArgumentNullException">
+    /// The transport, the profile, the settings, the host services or the jitter are null.
+    /// </exception>
+    internal ConsulProvider(
+        ConsulTransport transport,
+        ConsulProfile profile,
+        ConsulSettings settings,
+        ConsulHostServices host,
+        IConsulJitter jitter
+    )
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(jitter);
 
         Transport = transport;
         Profile = profile;
@@ -63,7 +97,7 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
         Keys = new ConsulKeys(settings.KeyPrefix);
         Expiry = new ConsulExpiryIndex(Keys);
         Tokens = new ConsulRandomTokens();
-        Sweeper = CreateSweeper(settings.SweepInterval, host);
+        Sweeper = CreateSweeper(settings.SweepInterval, host, jitter);
         var declared = Declare();
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
     }
@@ -163,12 +197,18 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     }
 
     /// <summary>
-    /// Creates the loop that sweeps the expired keys, whose first sweep runs at a random point of the interval.
+    /// Creates the loop that sweeps the expired keys, whose first sweep runs after a delay that the jitter draws from
+    /// 0 to the interval.
     /// </summary>
     /// <param name="interval">The time between the sweeps, or <see cref="Timeout.InfiniteTimeSpan"/> for none.</param>
     /// <param name="host">What the provider takes from its host.</param>
+    /// <param name="jitter">The jitter that draws the delay before the first sweep.</param>
     /// <returns>The sweeper, which isn't started, or null when the interval is infinite.</returns>
-    private ConsulSweeper? CreateSweeper(TimeSpan interval, ConsulHostServices host)
+    private ConsulSweeper? CreateSweeper(
+        TimeSpan interval,
+        ConsulHostServices host,
+        IConsulJitter jitter
+    )
     {
         if (interval == Timeout.InfiniteTimeSpan)
         {
@@ -179,8 +219,7 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
         var sweepLogger = loggerFactory.CreateLogger<ConsulSweep>();
         var sweeperLogger = loggerFactory.CreateLogger<ConsulSweeper>();
         var sweep = new ConsulSweep(Server, Keys, host.Time, sweepLogger);
-        var fraction = RandomNumberGenerator.GetInt32(1_000) / 1_000.0;
-        var firstDelay = interval * fraction;
+        var firstDelay = jitter.Next(interval);
 
         return new ConsulSweeper(sweep.SweepAsync, interval, firstDelay, host.Time, sweeperLogger);
     }
