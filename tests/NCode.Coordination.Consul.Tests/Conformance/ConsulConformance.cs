@@ -9,10 +9,11 @@ using NCode.Coordination.Testing;
 
 namespace NCode.Coordination.Consul.Tests.Conformance;
 
-// Consul keeps no expiry of its own: the provider measures each deadline on its host's clock, so a target's clock is
-// a fake one that the test moves without waiting (ADR-1042 rule 10). The targets turn the sweep off and write under a
-// prefix of their own, so that no sweep, a target's or another test's, deletes a key that a fake clock still holds
-// live.
+// Consul keeps no expiry of its own but a session's: the provider measures each deadline on its host's clock, so a
+// target's clock is a fake one that the test moves without waiting, while Consul ends a session on its own clock, at
+// least 10 seconds and up to twice its time to live after its last renewal, so the tests that let a session end wait
+// in real time (ADR-1042 rule 10). The targets turn the sweep off and write under a prefix of their own, so that no
+// sweep, a target's or another test's, deletes a key that a fake clock still holds live.
 internal static class ConsulConformance
 {
     /// <summary>
@@ -24,6 +25,27 @@ internal static class ConsulConformance
     /// Gets the instant at which each target's clock starts.
     /// </summary>
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// Gets the shortest time to live of a Consul session, 10 seconds.
+    /// </summary>
+    private static TimeSpan SessionDuration { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets the longest that Consul takes to end a session of 10 seconds after its last renewal: twice its time to
+    /// live, and 5 seconds for the leader's timer and the deletion of what the session holds.
+    /// </summary>
+    private static TimeSpan SessionLongestEnd { get; } = TimeSpan.FromSeconds(25);
+
+    /// <summary>
+    /// Gets the shortest time to live of a Consul session.
+    /// </summary>
+    private static TimeToLive SessionTimeToLive { get; } = new(SessionDuration);
+
+    /// <summary>
+    /// Gets how Consul times the sessions that it ends.
+    /// </summary>
+    private static SessionTiming SessionTiming { get; } = new(SessionTimeToLive, SessionLongestEnd);
 
     /// <summary>
     /// Creates the target of one conformance test on the server with ACLs of a release, under the single-server
@@ -82,7 +104,7 @@ internal static class ConsulConformance
 
     /// <summary>
     /// Creates a provider over a client of its own whose host's clock is a fake one, probes it as a host's start does,
-    /// and wraps it in a target that moves that clock.
+    /// and wraps it in a target that moves that clock and names how Consul times its sessions.
     /// </summary>
     /// <param name="settings">The settings of the provider under test.</param>
     /// <param name="profile">The profile of the provider under test.</param>
@@ -116,6 +138,7 @@ internal static class ConsulConformance
                 time.Advance(duration);
                 return ValueTask.CompletedTask;
             },
+            SessionTiming = SessionTiming,
         };
     }
 }
