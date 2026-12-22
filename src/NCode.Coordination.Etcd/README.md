@@ -130,6 +130,19 @@ transaction's values count toward `MaxRequestBytes`: raise it and etcd's `--max-
 transactions of many large values. Turn on etcd's auto-compaction: an uncompacted history fills etcd's space quota, and
 a watch further behind than the history etcd keeps resyncs.
 
+Each stream asks etcd for each change's previous value, from which a prefix watch reads a deletion's key, and etcd
+serves it at a cost to the writes the stream delivers, which is higher on etcd 3.5 than on etcd 3.7. In the [benchmark's
+run](https://github.com/NCodeGroup/Coordination/blob/main/docs/benchmarks/etcd.md), 32 writers of a single member, each
+in a keyspace of its own with a watch, write 8,349 changes a second on etcd 3.5, 41% of the 20,386 they write with no
+watch, and 13,266 on etcd 3.7, 67% of 19,823. The cost lies in etcd's watch, not in the provider's requests or etcd's
+JSON gateway: one stream that a plain client holds with previous values leaves 55% of the writes on etcd 3.5, on the
+gateway and on etcd's gRPC API alike, and 75% and 74% on etcd 3.7, and a stream without them leaves 90% on etcd 3.5 and
+92% on etcd 3.7. The cost follows the changes the streams deliver, not the number of streams open: four streams of every
+change leave 35% on etcd 3.5 and 56% on etcd 3.7, 32 streams of keys that no one writes slow none, and the watches that
+share a stream have etcd send each change once. On etcd 3.5, expect the writes that watches read to run at about 40% to
+55% of the rate of the writes that none reads; the benchmark doesn't show why etcd 3.5 serves previous values at a
+higher cost.
+
 ## Logging
 
 The provider logs, at `Warning`, each failure that its watches go on from, with an event id from its band of 5000 to

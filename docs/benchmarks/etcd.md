@@ -83,6 +83,40 @@ Concurrency 1, warm-up 2 s and 10 s measured per workload.
 | etcd-35 | notification | 3,026 | 0.34 | 0.39 | 0.50 | 1.78 | 0 | 36,231 of 36,231 | 0 |
 | etcd-35 | record-watch | 2,411 | 0.41 | 0.48 | 0.76 | 2.06 | 0 | 28,971 of 28,971 | 0 |
 
+### Watch streams beside the writes
+
+`record-swap` ran with 32 callers against members started as the benchmark starts them and given to it by `--etcd-37`
+and `--etcd-35`, while other clients held watch streams open and read each change as it arrived: `curl` 8.18.0 on etcd's
+JSON gateway, with or without `prev_kv`, each change's previous value, and `progress_notify`, which the provider's
+watches ask for, and `etcdctl watch --prefix --prev-kv` on etcd's gRPC API. Each stream watches every key under the
+provider's prefix, from `ncode-coordination/` up to `ncode-coordination0`, or a key of its own that no one writes.
+`record-watch`, which reads the changes with the provider's own watch of one prefix, ran on the same members, and each
+row's share is of the `record-swap` row beside no stream on its member. One stream on the gateway with `prev_kv`, beside
+the etcd 3.5 member at `http://127.0.0.1:23579/`:
+
+```shell
+curl -sN -X POST http://127.0.0.1:23579/v3/watch -d '{"create_request":{"key":"bmNvZGUtY29vcmRpbmF0aW9uLw==","range_end":"bmNvZGUtY29vcmRpbmF0aW9uMA==","prev_kv":true,"progress_notify":true}}' > /dev/null
+```
+
+Concurrency 32, warm-up 2 s and 10 s measured per workload.
+
+| Server | Workload | Watch streams beside it | Ops/s | % of none |
+| --- | --- | --- | ---: | ---: |
+| etcd-37 | record-swap | none | 20,045 | 100 |
+| etcd-37 | record-swap | one on the gateway | 18,528 | 92 |
+| etcd-37 | record-swap | one on the gateway with `prev_kv` | 15,105 | 75 |
+| etcd-37 | record-swap | one on gRPC with `--prev-kv` | 14,794 | 74 |
+| etcd-37 | record-swap | four on the gateway with `prev_kv` | 11,190 | 56 |
+| etcd-37 | record-swap | 32 of unwritten keys on the gateway with `prev_kv` | 21,846 | 109 |
+| etcd-37 | record-watch | the provider's own | 14,909 | 74 |
+| etcd-35 | record-swap | none | 21,908 | 100 |
+| etcd-35 | record-swap | one on the gateway | 19,771 | 90 |
+| etcd-35 | record-swap | one on the gateway with `prev_kv` | 12,082 | 55 |
+| etcd-35 | record-swap | one on gRPC with `--prev-kv` | 12,032 | 55 |
+| etcd-35 | record-swap | four on the gateway with `prev_kv` | 7,660 | 35 |
+| etcd-35 | record-swap | 32 of unwritten keys on the gateway with `prev_kv` | 22,635 | 103 |
+| etcd-35 | record-watch | the provider's own | 12,024 | 55 |
+
 ## Reading
 
 - **A counter's writers ([ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)).**
@@ -98,6 +132,15 @@ Concurrency 1, warm-up 2 s and 10 s measured per workload.
   of the changes written at 13,963 and 8,509 a second, with no resync on either member. With a keyspace and a watcher
   per caller, `record-watch-spread` writes 13,266 changes a second on etcd 3.7 and 8,349 on etcd 3.5 with 32 watch
   streams open, 67% and 41% of the 19,823 and 20,386 that `record-swap-spread` writes with none.
+- **Watch streams beside the writes ([ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md)).**
+  A watch stream that asks for each change's previous value costs the writes it delivers in etcd itself, not in the
+  provider's requests or etcd's JSON gateway: one such stream that a plain client holds leaves `record-swap` 12,082
+  writes a second on etcd 3.5 on the gateway and 12,032 on gRPC, 55% of the 21,908 it writes beside none, and 15,105 and
+  14,794 on etcd 3.7, 75% and 74% of 20,045, as the provider's own watch leaves `record-watch` 12,024 and 14,909, while
+  a stream without previous values leaves 19,771 and 18,528, 90% and 92%. The cost follows the changes the streams
+  deliver, not the number of streams open: four streams of every change leave 7,660 and 11,190, 35% and 56%, and 32
+  streams of keys that no one writes leave 22,635 and 21,846. The run doesn't show why etcd 3.5 serves a change's
+  previous value at a higher cost than etcd 3.7.
 - **etcd's history ([ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md) rule 11).**
   Each run holds one record or session per caller, at most 32, and the provider never compacts etcd's history, so
   these numbers don't speak to a history near etcd's space quota or to a watch further behind than the history etcd
