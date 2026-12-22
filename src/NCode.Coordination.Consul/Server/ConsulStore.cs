@@ -10,9 +10,10 @@ namespace NCode.Coordination.Consul.Server;
 
 /// <summary>
 /// What the services of the primitives share: the seam to Consul, the key encoding, the expiry index, the clock of the
-/// deadlines and the loop that repeats an attempt; and the sending of their transactions, whose checks come first.
+/// deadlines and the loop that repeats an attempt; the sending of their transactions, whose checks come first; their
+/// consistent reads of one key; and the creation of a key with a deadline that no live key holds.
 /// </summary>
-// ADR-1040 rules 2 to 4.
+// ADR-1040 rules 2 to 4, and ADR-1041 rules 6 and 7.
 internal sealed class ConsulStore
 {
     /// <summary>
@@ -228,6 +229,97 @@ internal sealed class ConsulStore
         }
 
         return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
+    }
+
+    /// <summary>
+    /// Creates a key with a deadline unless a key before its deadline holds its path: one transaction creates the key
+    /// only when it is absent; when the key exists, a consistent read decides, and a key past its deadline is replaced
+    /// in a transaction that deletes it by the index read. A key that another writer changed or deleted between the
+    /// two repeats the attempt.
+    /// </summary>
+    /// <param name="write">The write of the key, with its value and its time to live.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>True when the key was created, and false when a key before its deadline holds the path.</returns>
+    /// <exception cref="ArgumentNullException">The write is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// A request failed, Consul refused the write, or every attempt met a change by another writer.
+    /// </exception>
+    public async ValueTask<bool> CreateExpiringAsync(
+        ConsulExpiringWrite write,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(write);
+
+        return await Conflicts
+            .RunAsync(token => CreateExpiringOnceAsync(write, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Makes one attempt to create a key with a deadline.
+    /// </summary>
+    /// <param name="write">The write of the key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt decided, and whether it created the key.</returns>
+    /// <exception cref="CoordinationException">A request failed, or Consul refused the write.</exception>
+    private async ValueTask<(bool Done, bool Result)> CreateExpiringOnceAsync(
+        ConsulExpiringWrite write,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = ConsulDeadline.Now(Time);
+        var absent = ConsulOperations.CheckNotExists(write.Path);
+        var created = await WriteExpiringAsync(write, absent, now, cancellationToken)
+            .ConfigureAwait(false);
+        if (created == Applied)
+        {
+            return (true, true);
+        }
+
+        // The key exists: one before its deadline holds the path, and one past it is replaced.
+        var stored = await ReadKeyAsync(write.Path, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return (false, false);
+        }
+
+        if (!ConsulDeadline.IsPast(stored.Flags, now))
+        {
+            return (true, false);
+        }
+
+        var expired = ConsulOperations.DeleteCas(write.Path, stored.ModifyIndex);
+        var replaced = await WriteExpiringAsync(write, expired, now, cancellationToken)
+            .ConfigureAwait(false);
+
+        return (replaced == Applied, true);
+    }
+
+    /// <summary>
+    /// Writes a key with its deadline and its expiry entry, in a transaction that one check guards.
+    /// </summary>
+    /// <param name="write">The write of the key.</param>
+    /// <param name="check">The check that guards the write.</param>
+    /// <param name="now">The instant that the attempt read, as Unix milliseconds.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>-1 when the write was applied, or else 0, the position of the check.</returns>
+    /// <exception cref="CoordinationException">The request failed, or Consul refused the write.</exception>
+    private async ValueTask<int> WriteExpiringAsync(
+        ConsulExpiringWrite write,
+        ConsulTxnKv check,
+        long now,
+        CancellationToken cancellationToken
+    )
+    {
+        var deadline = ConsulDeadline.From(now, write.TimeToLive);
+        var set = ConsulOperations.Set(write.Path, write.Value, deadline);
+        List<ConsulTxnKv> operations = [check, set];
+        var expiring = write.At(deadline);
+        Expiry.AddEntries(operations, expiring);
+
+        return await TransactExpiringAsync(operations, write.KeyspacePath, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

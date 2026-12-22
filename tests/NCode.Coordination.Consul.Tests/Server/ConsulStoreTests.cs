@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Time.Testing;
+using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Wire;
 
@@ -13,6 +15,10 @@ public sealed class ConsulStoreTests : IDisposable
     private const string WrittenPath = "ncode-coordination/written/";
 
     private const string KeyspacePath = "ncode-coordination/prod/";
+
+    private const string ExpiringPath = "ncode-coordination/prod/_o/tocc/";
+
+    private const string ExpiringRoute = "/v1/kv/ncode-coordination/prod/_o/tocc/?consistent";
 
     private const string WrittenRoute = "/v1/kv/ncode-coordination/written/";
 
@@ -32,6 +38,23 @@ public sealed class ConsulStoreTests : IDisposable
     private const ulong PastDeadline = 1_767_225_599_000;
 
     private const ulong LiveDeadline = 1_767_225_601_000;
+
+    private const ulong WrittenDeadline = 1_767_225_660_000;
+
+    private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
+
+    private static TimeToLive TimeToLive { get; } = new(Minute);
+
+    private static ConsulExpiringWrite ExpiringWrite { get; } =
+        new()
+        {
+            KeyspacePath = KeyspacePath,
+            Path = ExpiringPath,
+            Value = [1],
+            TimeToLive = TimeToLive,
+        };
 
     private ConsulTestScope Scope { get; } = new();
 
@@ -85,6 +108,13 @@ public sealed class ConsulStoreTests : IDisposable
         };
 
         return ConsulScriptedAnswer.Stored(entry);
+    }
+
+    private ConsulStore CreateStoreAtStart(ConsulScriptedHandler handler)
+    {
+        var time = new FakeTimeProvider(Start);
+
+        return ConsulScriptedServers.CreateStore(Scope, handler, time);
     }
 
     private ConsulStore CreateStore(ConsulScriptedHandler handler) =>
@@ -828,6 +858,179 @@ public sealed class ConsulStoreTests : IDisposable
 
         Assert.NotNull(stored);
         Assert.Equal(WrittenIndex, stored.ModifyIndex);
+    }
+
+    #endregion
+
+    #region CreateExpiringAsync Tests
+
+    [Fact]
+    public async Task CreateExpiringAsync_NullWrite_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStoreAtStart(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store.CreateExpiringAsync(null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("write", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_AbsentKey_ReturnsTrue()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStoreAtStart(handler);
+
+        var created = await store.CreateExpiringAsync(
+            ExpiringWrite,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(created);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_AbsentKey_ChecksThatTheKeyIsAbsentFirst()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStoreAtStart(handler);
+
+        await store.CreateExpiringAsync(ExpiringWrite, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        var operations = request.KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.CheckNotExists, operations[0].Verb);
+        Assert.Equal(ExpiringPath, operations[0].Key);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_AbsentKey_WritesTheDeadlineInTheFlags()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStoreAtStart(handler);
+
+        await store.CreateExpiringAsync(ExpiringWrite, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        var operations = request.KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.Set, operations[1].Verb);
+        Assert.Equal(WrittenDeadline, operations[1].Flags);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_AbsentKey_WritesTheExpiryEntryAndTheKeyspacesRegistration()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStoreAtStart(handler);
+
+        await store.CreateExpiringAsync(ExpiringWrite, TestContext.Current.CancellationToken);
+
+        var request = Assert.Single(handler.Requests);
+        var operations = request.KvOperations();
+        Assert.Equal(4, operations.Length);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_LiveKeyPresent_ReturnsFalse()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var live = StoredWith(WrittenDeadline);
+        var handler = new ConsulScriptedHandler(rolledBack, live);
+        var store = CreateStoreAtStart(handler);
+
+        var created = await store.CreateExpiringAsync(
+            ExpiringWrite,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(created);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_LiveKeyPresent_ReadsItConsistently()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var live = StoredWith(WrittenDeadline);
+        var handler = new ConsulScriptedHandler(rolledBack, live);
+        var store = CreateStoreAtStart(handler);
+
+        await store.CreateExpiringAsync(ExpiringWrite, TestContext.Current.CancellationToken);
+
+        var requests = handler.Requests;
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(ExpiringRoute, requests[1].Target);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_KeyPastItsDeadline_ReturnsTrue()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var past = StoredWith(PastDeadline);
+        var handler = new ConsulScriptedHandler(rolledBack, past, ConsulScriptedAnswer.Applied);
+        var store = CreateStoreAtStart(handler);
+
+        var created = await store.CreateExpiringAsync(
+            ExpiringWrite,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(created);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_KeyPastItsDeadline_ReplacesItWithADeleteCasOfItsIndex()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var past = StoredWith(PastDeadline);
+        var handler = new ConsulScriptedHandler(rolledBack, past, ConsulScriptedAnswer.Applied);
+        var store = CreateStoreAtStart(handler);
+
+        await store.CreateExpiringAsync(ExpiringWrite, TestContext.Current.CancellationToken);
+
+        var requests = handler.Requests;
+        Assert.Equal(3, requests.Count);
+        var operations = requests[2].KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, operations[0].Verb);
+        Assert.Equal(WrittenIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_KeyGoneBeforeTheRead_CreatesItOnTheNextAttempt()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(
+            rolledBack,
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var store = CreateStoreAtStart(handler);
+
+        var created = await store.CreateExpiringAsync(
+            ExpiringWrite,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(created);
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task CreateExpiringAsync_KeyRewrittenBeforeTheReplace_ReturnsFalse()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var past = StoredWith(PastDeadline);
+        var live = StoredWith(WrittenDeadline);
+        var handler = new ConsulScriptedHandler(rolledBack, past, rolledBack, rolledBack, live);
+        var store = CreateStoreAtStart(handler);
+
+        var created = await store.CreateExpiringAsync(
+            ExpiringWrite,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.False(created);
     }
 
     #endregion
