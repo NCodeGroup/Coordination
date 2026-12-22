@@ -79,10 +79,11 @@ A time to live is a deadline on the host's clock, and a sweep deletes what is pa
 by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster sets on most nodes. Each sweep reads which
 keyspaces have held a key with a time to live and lists the expiry index of each, a request for each keyspace even when
 no key has expired; each key past its deadline then costs a read of its own, eight at once, and its delete shares a
-transaction with up to 31 others. A set's member costs a read of its set's key as well, and its delete lowers the set's
-count in the same transaction.
+transaction with up to 31 others. The expired members of a set share a read of the set's key, made again after each
+transaction of their bucket, and their deletes lower the set's count in the same transaction.
 
 ## Logging
 
 Event ids 6000 to 6999: 6001 and 6003, Warning, when the expiry sweep or its pass of a keyspace fails, and 6002 and
-6004, Error, when they fail unexpectedly.
+6004, Error, when they fail unexpectedly; 6005, Warning, when the sweep finds a set's key holding a value the provider
+didn't write, and deletes the set's expired members without lowering its count.

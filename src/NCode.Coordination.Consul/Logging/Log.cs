@@ -58,4 +58,17 @@ internal static partial class Log
         Message = "The expiry sweep's pass of a keyspace failed unexpectedly; the next sweep runs it again."
     )]
     public static partial void SweepPassFaulted(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that the sweep found a set's key holding a value the provider didn't write, and deletes the set's expired
+    /// members without lowering its count.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure of the value's read.</param>
+    [LoggerMessage(
+        EventId = EventIds.SweepCountUnreadable,
+        Level = LogLevel.Warning,
+        Message = "The expiry sweep found a set's key holding a value the provider didn't write; it deletes the set's expired members without lowering its count."
+    )]
+    public static partial void SweepCountUnreadable(this ILogger logger, Exception exception);
 }

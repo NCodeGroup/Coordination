@@ -43,6 +43,11 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
     private const string SecondMemberRoute = "/v1/kv/p/prod/_s/tset/_/tm2/?consistent";
 
+    // A record p/prod/_r/ta/ of the scripted keyspace, which isn't a set's member.
+    private const string RecordPath = "p/prod/_r/ta/";
+
+    private const string RecordRoute = "/v1/kv/p/prod/_r/ta/?consistent";
+
     // A deadline in the scripted bucket 10, long past at the scripted clock's start.
     private const ulong PastFlags = 5_000;
 
@@ -330,6 +335,13 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             Value = value,
             ModifyIndex = modifyIndex,
         };
+
+        return EntriesBody([stored]);
+    }
+
+    private static byte[] UnreadableCountBody()
+    {
+        var stored = Entry(SetPath, "not json", 9);
 
         return EntriesBody([stored]);
     }
@@ -838,6 +850,88 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var operations = ReadOperations(sent.Body);
         Assert.Equal(2, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, operations[0].Kv?.Verb);
+    }
+
+    [Fact]
+    public async Task SweepAsync_TwoExpiredMembersOfOneSet_ReadsTheSetsKeyOnce()
+    {
+        var entries = MemberEntries(FirstMemberPath, SecondMemberPath);
+        var firstBody = MemberBody(FirstMemberPath, 7);
+        var secondBody = MemberBody(SecondMemberPath, 8);
+        var countBody = CountBody(5, 9);
+        var handler = BucketHandler(entries, target =>
+        {
+            return target switch
+            {
+                FirstMemberRoute => Answer(firstBody),
+                SecondMemberRoute => Answer(secondBody),
+                SetRoute => Answer(countBody),
+                TransactionRoute => Answer(AppliedBody),
+                _ => null,
+            };
+        });
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        Assert.Single(handler.Requests, seen => seen.PathAndQuery == SetRoute);
+    }
+
+    [Fact]
+    public async Task SweepAsync_SetKeyTheProviderDidNotWrite_SendsEveryExpiredEntryWithoutACountWrite()
+    {
+        var entries = MemberEntries(FirstMemberPath);
+        var recordEntryPath = ConsulKeys.ForExpiryEntry("p/prod/", 10, RecordPath);
+        var recordEntry = Entry(recordEntryPath, RecordPath, 6);
+        entries.Add(recordEntry);
+        var firstBody = MemberBody(FirstMemberPath, 7);
+        var countBody = UnreadableCountBody();
+        var handler = BucketHandler(entries, target =>
+        {
+            return target switch
+            {
+                FirstMemberRoute => Answer(firstBody),
+                SetRoute => Answer(countBody),
+                RecordRoute => Answer([], HttpStatusCode.NotFound),
+                TransactionRoute => Answer(AppliedBody),
+                _ => null,
+            };
+        });
+        var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
+        var operations = ReadOperations(sent.Body);
+        Assert.Equal(4, operations.Length);
+    }
+
+    [Fact]
+    public async Task SweepAsync_SetKeyTheProviderDidNotWrite_LogsSweepCountUnreadable()
+    {
+        var entries = MemberEntries(FirstMemberPath);
+        var firstBody = MemberBody(FirstMemberPath, 7);
+        var countBody = UnreadableCountBody();
+        var handler = BucketHandler(entries, target =>
+        {
+            return target switch
+            {
+                FirstMemberRoute => Answer(firstBody),
+                SetRoute => Answer(countBody),
+                TransactionRoute => Answer(AppliedBody),
+                _ => null,
+            };
+        });
+        var logger = new FakeLogger<ConsulSweep>();
+        var sweep = CreateScriptedSweep(handler, logger);
+
+        await sweep.SweepAsync(TestContext.Current.CancellationToken);
+
+        var records = logger.Collector.GetSnapshot();
+        var record = Assert.Single(records);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        Assert.Equal(EventIds.SweepCountUnreadable, record.Id.Id);
+        Assert.IsType<CoordinationException>(record.Exception);
     }
 
     [Fact]

@@ -30,14 +30,16 @@ internal sealed class ConsulSweep(
 )
 {
     /// <summary>
-    /// The most operations that the sweep of one entry takes in a transaction: one on the entry's key, a check or a
-    /// delete, and the delete of the entry itself. An entry that deletes a set's member also brings the write of the
-    /// set's count, which a transaction holds once for each set.
+    /// The operations that the sweep of one entry takes in a transaction, but for a set's count: one on the entry's
+    /// key, a check or a delete, and the delete of the entry itself. An entry that deletes a set's member adds a third,
+    /// the write of the set's count, unless an earlier entry of the transaction lowers the same set's count. A
+    /// transaction takes entries in order while their operations fit in Consul's 64.
     /// </summary>
     public const int OperationsPerEntry = 2;
 
     /// <summary>
-    /// The most entries whose operations fit in one transaction, at <see cref="OperationsPerEntry"/> operations each.
+    /// The entries that a transaction holds when none of them lowers a set's count, which is only the room a batch
+    /// starts with: an entry that lowers a set's count leaves room for fewer.
     /// </summary>
     public const int EntriesPerTransaction = ConsulServer.MaxOperations / OperationsPerEntry;
 
@@ -72,6 +74,19 @@ internal sealed class ConsulSweep(
     /// </summary>
     private ILogger<ConsulSweep> Logger { get; } =
         logger ?? throw new ArgumentNullException(nameof(logger));
+
+    /// <summary>
+    /// Gets the lock that guards <see cref="CountReads"/>, which the plans of a group of entries share.
+    /// </summary>
+    private Lock Gate { get; } = new();
+
+    /// <summary>
+    /// Gets the read of each set's key that the bucket being swept started, by the key's path, so the expired members
+    /// of one set share one read until a transaction is sent. The sweeper runs one sweep at a time, so one bucket uses
+    /// it at a time.
+    /// </summary>
+    private Dictionary<string, Task<ConsulSetCount?>> CountReads { get; } =
+        new(StringComparer.Ordinal);
 
     /// <summary>
     /// Sweeps every keyspace in the registry, and goes on to the next when the pass of one fails.
@@ -247,6 +262,7 @@ internal sealed class ConsulSweep(
         var read = new ConsulRead { Recurse = true, Consistent = true };
         var entries = await Server.ReadAsync(start, read, cancellationToken).ConfigureAwait(false);
 
+        ForgetCountReads();
         var batch = new List<ConsulSweepEntry>(EntriesPerTransaction);
         var operations = 0;
         var all = entries.Entries;
@@ -278,6 +294,10 @@ internal sealed class ConsulSweep(
                     await ApplyAsync(batch, cancellationToken).ConfigureAwait(false);
                     batch.Clear();
                     operations = 0;
+
+                    // The transaction may have written the counts of the sets it lowered, so the next group of entries
+                    // reads them again.
+                    ForgetCountReads();
                     cost = CostIn(batch, plan);
                 }
 
@@ -350,20 +370,52 @@ internal sealed class ConsulSweep(
         var setPath = ConsulKeys.SetOfMember(keyspacePath, keyPath);
         var count = setPath is null
             ? null
-            : await ReadCountAsync(setPath, cancellationToken).ConfigureAwait(false);
+            : await ReadCountOnceAsync(setPath, cancellationToken).ConfigureAwait(false);
 
         return new ConsulSweepEntry([deleteKey, deleteEntry], count);
     }
 
     /// <summary>
-    /// Reads the count of the set whose member the sweep deletes.
+    /// Forgets every read of a set's key, so the next entry that lowers a set's count reads the key again.
+    /// </summary>
+    private void ForgetCountReads()
+    {
+        using var scope = Gate.EnterScope();
+        CountReads.Clear();
+    }
+
+    /// <summary>
+    /// Reads the count of the set whose member the sweep deletes, or shares the read that an earlier entry of the
+    /// bucket started.
     /// </summary>
     /// <param name="setPath">The path of the set's key.</param>
     /// <param name="cancellationToken">The token that cancels the sweep.</param>
-    /// <returns>The set's key as the read found it, or null when the set has no key.</returns>
-    /// <exception cref="CoordinationException">
-    /// The read failed, or the key holds a value the provider didn't write.
-    /// </exception>
+    /// <returns>The read of the set's key, which every entry of the set awaits, so it is a task.</returns>
+    private Task<ConsulSetCount?> ReadCountOnceAsync(
+        string setPath,
+        CancellationToken cancellationToken
+    )
+    {
+        using var scope = Gate.EnterScope();
+        if (!CountReads.TryGetValue(setPath, out var read))
+        {
+            read = ReadCountAsync(setPath, cancellationToken).AsTask();
+            CountReads.Add(setPath, read);
+        }
+
+        return read;
+    }
+
+    /// <summary>
+    /// Reads the count of the set whose member the sweep deletes, and logs a value the provider didn't write.
+    /// </summary>
+    /// <param name="setPath">The path of the set's key.</param>
+    /// <param name="cancellationToken">The token that cancels the sweep.</param>
+    /// <returns>
+    /// The set's key as the read found it, or null when the set has no key or its key holds a value the provider
+    /// didn't write.
+    /// </returns>
+    /// <exception cref="CoordinationException">The read failed.</exception>
     private async ValueTask<ConsulSetCount?> ReadCountAsync(
         string setPath,
         CancellationToken cancellationToken
@@ -377,7 +429,18 @@ internal sealed class ConsulSweep(
         }
 
         var stored = found.Entries[0];
-        var state = ConsulStates.Read(stored.Value);
+        ConsulState state;
+        try
+        {
+            state = ConsulStates.Read(stored.Value);
+        }
+        catch (CoordinationException exception)
+        {
+            // Only the read of the value is tried, and it throws only for a value the provider didn't write: the
+            // set's members are deleted all the same, without a write of its count, and the pass goes on.
+            Logger.SweepCountUnreadable(exception);
+            return null;
+        }
 
         return new ConsulSetCount(setPath, stored.ModifyIndex, state);
     }
