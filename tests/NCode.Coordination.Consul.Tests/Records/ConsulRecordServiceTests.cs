@@ -19,6 +19,7 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     private const ulong RecordIndex = 7;
 
+    private const ulong ChangedIndex = 8;
     private const ulong WrittenIndex = 9;
 
     private const ulong NoDeadline = 0;
@@ -33,6 +34,7 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
     private static CoordinationKey Key { get; } = Keyspace.CreateKey("cfg");
 
+    private static Revision Expected { get; } = new((long)RecordIndex);
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
@@ -541,6 +543,241 @@ public sealed class ConsulRecordServiceTests : IDisposable
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal(ReadRoute, request.Target);
+    }
+
+    #endregion
+
+    #region CompareAndSwapAsync Tests
+
+    [Fact]
+    public async Task CompareAndSwapAsync_NullKey_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .CompareAndSwapAsync(
+                    null!,
+                    Expected,
+                    Value,
+                    Expiring,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal("key", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_NullExpected_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .CompareAndSwapAsync(
+                    Key,
+                    null!,
+                    Value,
+                    Expiring,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal("expected", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_NullLifetime_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service
+                .CompareAndSwapAsync(
+                    Key,
+                    Expected,
+                    Value,
+                    null!,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal("lifetime", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_ValueTooLong_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service
+                .CompareAndSwapAsync(
+                    Key,
+                    Expected,
+                    TooLong,
+                    Expiring,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal("value", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_LifetimeOfASession_ThrowsUnsupported()
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            service
+                .CompareAndSwapAsync(
+                    Key,
+                    Expected,
+                    Value,
+                    Bound,
+                    null,
+                    TestContext.Current.CancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_AbsentKey_ReturnsNotFound()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound);
+        var service = CreateService(handler);
+
+        var result = await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(RecordWriteResult.NotFound, result);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_KeyPastItsDeadline_ReturnsNotFound()
+    {
+        var stored = Stored(PastDeadline, RecordIndex);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var result = await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(RecordWriteResult.NotFound, result);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_KeyAtAnotherRevision_ReturnsConflict()
+    {
+        var stored = Stored(LiveDeadline, ChangedIndex);
+        var handler = new ConsulScriptedHandler(stored);
+        var service = CreateService(handler);
+
+        var result = await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(RecordWriteResult.Conflict, result);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_KeyAtTheExpectedRevision_ReturnsTheIndexOfTheWriteAsItsRevision()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var written = Written();
+        var handler = new ConsulScriptedHandler(stored, written);
+        var service = CreateService(handler);
+        var expected = new Revision(9);
+
+        var result = await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(result.IsWritten);
+        Assert.Equal(expected, result.Revision);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_KeyAtTheExpectedRevision_ChecksItsIndexBeforeTheWrite()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var written = Written();
+        var handler = new ConsulScriptedHandler(stored, written);
+        var service = CreateService(handler);
+
+        await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        var operations = OperationsOf(handler.Requests[1]);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
+        Assert.Equal(RecordIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task CompareAndSwapAsync_KeyChangedBeforeTheWrite_ReturnsConflict()
+    {
+        var stored = Stored(LiveDeadline, RecordIndex);
+        var changed = ConsulScriptedAnswer.RolledBack(0);
+        var storedAgain = Stored(LiveDeadline, ChangedIndex);
+        var handler = new ConsulScriptedHandler(stored, changed, storedAgain);
+        var service = CreateService(handler);
+
+        var result = await service.CompareAndSwapAsync(
+            Key,
+            Expected,
+            Value,
+            Expiring,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(RecordWriteResult.Conflict, result);
     }
 
     #endregion

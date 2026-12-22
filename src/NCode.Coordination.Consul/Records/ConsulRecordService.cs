@@ -115,14 +115,34 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
     }
 
     /// <inheritdoc />
-    public ValueTask<RecordWriteResult> CompareAndSwapAsync(
+    /// <remarks>
+    /// The operation reads the record's key consistently, which is not found when the key is absent or past its
+    /// deadline, and compares its modify index with the expected revision. When they match, one transaction checks the
+    /// index and writes the new value, with its expiry entry and the keyspace's registration for a time to live; a
+    /// failed check repeats the attempt. A record bound to a session fails as <c>unsupported</c>.
+    /// </remarks>
+    public async ValueTask<RecordWriteResult> CompareAndSwapAsync(
         CoordinationKey key,
         Revision expected,
         ReadOnlyMemory<byte> value,
         RecordLifetime lifetime,
         OperationOptions? options,
         CancellationToken cancellationToken
-    ) => throw new NotSupportedException();
+    )
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(lifetime);
+        ConsulCall.CheckValue(value, nameof(value));
+        ConsulCall.Check(options, cancellationToken);
+        RefuseSession(lifetime);
+
+        var write = CreateWrite(key, value, lifetime);
+
+        return await Conflicts
+            .RunAsync(token => SwapOnceAsync(write, expected, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public ValueTask<RecordDeleteStatus> CompareAndDeleteAsync(
@@ -233,6 +253,48 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
 
         return (replaced is not null, replaced ?? RecordWriteResult.Conflict);
     }
+
+    /// <summary>
+    /// Makes one attempt to replace a record that has the expected revision.
+    /// </summary>
+    /// <param name="write">The write of the record's key.</param>
+    /// <param name="expected">The revision the record must have.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt decided, and the result.</returns>
+    /// <exception cref="CoordinationException">A request failed.</exception>
+    private async ValueTask<(bool Done, RecordWriteResult Result)> SwapOnceAsync(
+        ConsulRecordWrite write,
+        Revision expected,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = ConsulDeadline.Now(Time);
+        var stored = await ReadLiveAsync(write.Path, now, cancellationToken).ConfigureAwait(false);
+        if (stored is null)
+        {
+            return (true, RecordWriteResult.NotFound);
+        }
+
+        if (!IsAt(stored, expected))
+        {
+            return (true, RecordWriteResult.Conflict);
+        }
+
+        var unchanged = ConsulOperations.CheckIndex(write.Path, stored.ModifyIndex);
+        var written = await WriteAsync(write, unchanged, now, cancellationToken)
+            .ConfigureAwait(false);
+
+        return (written is not null, written ?? RecordWriteResult.Conflict);
+    }
+
+    /// <summary>
+    /// Returns whether a record's key is at the expected revision.
+    /// </summary>
+    /// <param name="stored">The key as a read found it.</param>
+    /// <param name="expected">The revision the record must have.</param>
+    /// <returns>True when the key's modify index is the revision.</returns>
+    private static bool IsAt(ConsulKvEntry stored, Revision expected) =>
+        stored.ModifyIndex == (ulong)expected.Value;
 
     /// <summary>
     /// Reads a record's key consistently.
