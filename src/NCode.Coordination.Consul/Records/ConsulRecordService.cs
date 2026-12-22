@@ -193,9 +193,9 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
     /// <inheritdoc />
     /// <remarks>
     /// The operation is one consistent recursive read of the prefix's path, which leaves out each record past its
-    /// deadline. Each page reads every record under the prefix, which the largest response the provider reads,
-    /// <c>MaxResponseBytes</c>, must hold. The records sort by the digest of their path, and a page's token is the last
-    /// digest it lists when more follow.
+    /// deadline. Each page reads every record under the prefix, so <c>MaxResponseBytes</c>, the largest response the
+    /// provider reads, must hold them all. The records sort by the digest of their path, and a page's token is the
+    /// last digest it lists when more follow.
     /// </remarks>
     /// <exception cref="ArgumentException">The page's continuation token is not one the provider issued.</exception>
     public async ValueTask<RecordPage> ListAsync(
