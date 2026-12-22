@@ -84,11 +84,14 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    - *No lock delay by default.* Within one, locking a key the ended session held fails though the key is absent, so a
      lease would answer held with no holder and a member could not rejoin. The fencing token and the holder's deadline
      guard against a lost holder (ADR-1004, ADR-1018), and a host that wants the delay sets the extension.
-2. **Renewing, closing and waiting.** Keep-alive renews, with the time to live Consul returns and never below the
-   granted one, and answers ended on a 404. Close destroys, and is idempotent. A wait reads the session's info in
-   blocking reads until it is gone. Consul may end a session up to twice its time to live late and restarts the time on
-   a leader failover, so the time to live is a lower bound and the holder's own deadline decides when it stops
-   (ADR-1018).
+2. **Renewing, closing and waiting.** Keep-alive renews and answers the time to live Consul names, which may be longer
+   than the granted one under load; it answers ended on a 404, and for a session id that the provider never issued in
+   the keyspace, or that isn't a GUID as Consul writes one, without a request. A renewal whose answer names no time to
+   live the provider reads fails as `unavailable` with the outcome unknown, since Consul applied it. Close destroys,
+   and is idempotent, and sends nothing for such an id. A wait reads the session's info in blocking reads until it is
+   gone, and returns at once for such an id. Consul may end a session up to twice its time to live late and restarts
+   the time on a leader failover, so the time to live is a lower bound and the holder's own deadline decides when it
+   stops (ADR-1018).
 3. **Binding.** Members, session-bound grants and session-bound records are keys the session locks, in a transaction
    that starts with `check-session` on its marker, whose failure is session ended (ADR-1040 rule 2). When the session
    ends, Consul deletes every key it holds, the marker included. A write that moves a key to another session, or to
