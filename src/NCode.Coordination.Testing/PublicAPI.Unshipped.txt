@@ -18,6 +18,8 @@ NCode.Coordination.Testing.ConformanceTarget.ConformanceTarget(NCode.Coordinatio
 NCode.Coordination.Testing.ConformanceTarget.DropConnections.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>?
 NCode.Coordination.Testing.ConformanceTarget.DropConnections.init -> void
 NCode.Coordination.Testing.ConformanceTarget.Provider.get -> NCode.Coordination.ICoordinationProvider!
+NCode.Coordination.Testing.ConformanceTarget.SessionTiming.get -> NCode.Coordination.Testing.SessionTiming?
+NCode.Coordination.Testing.ConformanceTarget.SessionTiming.init -> void
 NCode.Coordination.Testing.CounterContractTests
 NCode.Coordination.Testing.CounterContractTests.ConcurrentRun_WhenBatchesSpanKeys_KeepsALinearizableHistory() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.CounterContractTests.ConcurrentRun_WhenClientsRace_KeepsALinearizableHistory() -> System.Threading.Tasks.Task!
@@ -249,6 +251,10 @@ NCode.Coordination.Testing.SessionContractTests.WaitForEndAsync_WhenSessionHasEn
 NCode.Coordination.Testing.SessionContractTests.WaitForEndAsync_WhenTheSessionIsClosed_Completes() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SessionContractTests.WaitForEndAsync_WhenTimeToLivePasses_Completes() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SessionContractTests.WaitForEndAsync_WhenTokenIsCanceled_ThrowsOperationCanceledException() -> System.Threading.Tasks.Task!
+NCode.Coordination.Testing.SessionTiming
+NCode.Coordination.Testing.SessionTiming.LongestEnd.get -> System.TimeSpan
+NCode.Coordination.Testing.SessionTiming.SessionTiming(NCode.Coordination.TimeToLive! timeToLive, System.TimeSpan longestEnd) -> void
+NCode.Coordination.Testing.SessionTiming.TimeToLive.get -> NCode.Coordination.TimeToLive!
 NCode.Coordination.Testing.SetContractTests
 NCode.Coordination.Testing.SetContractTests.AddAsync_WhenEveryMemberOfAFullSetExpired_AddsTheMember() -> System.Threading.Tasks.Task!
 NCode.Coordination.Testing.SetContractTests.AddAsync_WhenMemberIsAbsent_ReturnsTrueAndListsIt() -> System.Threading.Tasks.Task!

@@ -28,4 +28,10 @@ public sealed class ConformanceTarget(ICoordinationProvider provider)
     /// null when the provider has no connection to drop.
     /// </summary>
     public Func<CancellationToken, ValueTask>? DropConnections { get; init; }
+
+    /// <summary>
+    /// Gets how the provider's server times the sessions that it ends itself, or null when advancing the clock ends a
+    /// session of two seconds.
+    /// </summary>
+    public SessionTiming? SessionTiming { get; init; }
 }
