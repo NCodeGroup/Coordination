@@ -118,7 +118,8 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         var key = NewKey("seam");
         byte[] value = [1, 2];
         var read = new ConsulRead { Consistent = true };
-        await server.PutAsync(key, value, TestContext.Current.CancellationToken);
+        var put = await server.PutAsync(key, value, TestContext.Current.CancellationToken);
+        Assert.True(put);
 
         var deleted = await server.DeleteAsync(key, TestContext.Current.CancellationToken);
         var after = await server.ReadAsync(key, read, TestContext.Current.CancellationToken);
@@ -184,7 +185,7 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         var pending = server.ReadAsync(key, blocking, TestContext.Current.CancellationToken);
         // The put may reach Consul before or after the blocking read does,
         // and the read ends with the new index either way.
-        await server.PutAsync(key, value, TestContext.Current.CancellationToken);
+        var put = await server.PutAsync(key, value, TestContext.Current.CancellationToken);
         var answer = await pending.AsTask().WaitAsync(limit, TestContext.Current.CancellationToken);
         // A write to another key may end the read first, with a greater index and no entry: read again from that index.
         while (answer.Entries.IsEmpty)
@@ -197,6 +198,7 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         }
 
         Assert.Empty(absent.Entries);
+        Assert.True(put);
         Assert.True(answer.Index > absent.Index);
         var entry = Assert.Single(answer.Entries);
         Assert.Equal(value, entry.Value);
@@ -234,7 +236,8 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         var key = NewKey("seam");
         var operations = CheckNotExistsAndSet(key);
         byte[] stored = [2];
-        await server.PutAsync(key, stored, TestContext.Current.CancellationToken);
+        var put = await server.PutAsync(key, stored, TestContext.Current.CancellationToken);
+        Assert.True(put);
 
         var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
 
@@ -254,7 +257,8 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         byte[] value = [1, 2];
         var get = new ConsulTxnKv { Verb = ConsulTxnKv.Verbs.GetOrEmpty, Key = key };
         ConsulTxnKv[] operations = [get];
-        await server.PutAsync(key, value, TestContext.Current.CancellationToken);
+        var put = await server.PutAsync(key, value, TestContext.Current.CancellationToken);
+        Assert.True(put);
 
         var outcome = await server.TransactAsync(operations, TestContext.Current.CancellationToken);
 
@@ -335,7 +339,8 @@ public sealed class ConsulServerRequestTests(ConsulServers servers) : IDisposabl
         var single = servers.Single(release);
         var server = CreateServer(single.Address, ConsulCluster.Token);
         var id = await CreateLiveSessionAsync(server, TestContext.Current.CancellationToken);
-        await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
+        var destroyed = await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
+        Assert.True(destroyed);
 
         var renewed = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
 

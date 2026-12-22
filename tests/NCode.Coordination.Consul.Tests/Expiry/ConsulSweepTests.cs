@@ -20,6 +20,15 @@ namespace NCode.Coordination.Consul.Expiry.Tests;
 
 public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 {
+    // The routes that the scripted handlers answer, under the prefix p/ and its keyspaces p/prod/ and p/test/.
+    private const string RegistryRoute = "/v1/kv/p/_x/?recurse&consistent";
+
+    private const string ProdBucketsRoute = "/v1/kv/p/prod/_x/?keys&separator=/";
+
+    private const string TestBucketsRoute = "/v1/kv/p/test/_x/?keys&separator=/";
+
+    private const string TransactionRoute = "/v1/txn";
+
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static TimeSpan Short { get; } = TimeSpan.FromSeconds(2);
@@ -171,10 +180,10 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         );
     }
 
-    private static byte[] RegistryBody(params string[] keyspacePaths)
+    private static byte[] RegistryBody(params IEnumerable<string> keyspacePaths)
     {
         var keys = new ConsulKeys("p/");
-        var entries = new List<ConsulKvEntry>(keyspacePaths.Length);
+        List<ConsulKvEntry> entries = [];
         foreach (var keyspacePath in keyspacePaths)
         {
             var registration = keys.ForRegistration(keyspacePath);
@@ -217,12 +226,12 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             request =>
             {
                 var target = request.RequestUri?.PathAndQuery ?? string.Empty;
-                if (target == "/v1/kv/p/_x/?recurse&consistent")
+                if (target == RegistryRoute)
                 {
                     return Answer(registryBody);
                 }
 
-                if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+                if (target == ProdBucketsRoute)
                 {
                     return Answer(namesBody);
                 }
@@ -264,7 +273,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                 return Answer([], HttpStatusCode.NotFound);
             }
 
-            if (target == "/v1/txn")
+            if (target == TransactionRoute)
             {
                 return Answer(appliedBody);
             }
@@ -275,7 +284,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
         await sweep.SweepAsync(cancellationToken);
 
-        return handler.Requests.Where(seen => seen.PathAndQuery == "/v1/txn").ToList();
+        return handler.Requests.Where(seen => seen.PathAndQuery == TransactionRoute).ToList();
     }
 
     private static ScriptedHandler CancellingHandler(
@@ -288,12 +297,12 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         return new ScriptedHandler(request =>
         {
             var target = request.RequestUri?.PathAndQuery;
-            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            if (target == RegistryRoute)
             {
                 return Answer(registryBody);
             }
 
-            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            if (target == ProdBucketsRoute)
             {
                 // The sweep is cancelled while the keyspace's pass runs, and the pass then fails.
                 source.Cancel();
@@ -377,8 +386,17 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         var neighbor = setup.KeyPath + "neighbor/";
         byte[] value = [2];
-        await setup.Server.PutAsync(neighbor, value, TestContext.Current.CancellationToken);
-        await setup.Server.DeleteAsync(setup.KeyPath, TestContext.Current.CancellationToken);
+        var neighborPut = await setup.Server.PutAsync(
+            neighbor,
+            value,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(neighborPut);
+        var keyDeleted = await setup.Server.DeleteAsync(
+            setup.KeyPath,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(keyDeleted);
         setup.Time.Advance(AfterBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
@@ -411,7 +429,12 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var deadline = DeadlineAfter(setup, Short);
         await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         byte[] value = [3];
-        await setup.Server.PutAsync(setup.KeyPath, value, TestContext.Current.CancellationToken);
+        var putAgain = await setup.Server.PutAsync(
+            setup.KeyPath,
+            value,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(putAgain);
         setup.Time.Advance(AfterBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
@@ -525,23 +548,30 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         var liveKey = setup.KeyPath + "live/";
         byte[] liveValue = [2];
-        await setup.Server.PutAsync(liveKey, liveValue, TestContext.Current.CancellationToken);
+        var livePut = await setup.Server.PutAsync(
+            liveKey,
+            liveValue,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(livePut);
         var bucket = ConsulDeadline.BucketOf(deadline);
         var elsewherePath = ConsulKeys.ForExpiryEntry(setup.KeyspacePath, bucket, "elsewhere/");
         var elsewhereValue = "elsewhere/"u8.ToArray();
-        await setup.Server.PutAsync(
+        var elsewherePut = await setup.Server.PutAsync(
             elsewherePath,
             elsewhereValue,
             TestContext.Current.CancellationToken
         );
+        Assert.True(elsewherePut);
         var bucketPath = ConsulKeys.ForExpiryBucket(setup.KeyspacePath, bucket);
         var mismatchPath = bucketPath + "mismatch/";
         var mismatchValue = Encoding.UTF8.GetBytes(liveKey);
-        await setup.Server.PutAsync(
+        var mismatchPut = await setup.Server.PutAsync(
             mismatchPath,
             mismatchValue,
             TestContext.Current.CancellationToken
         );
+        Assert.True(mismatchPut);
         setup.Time.Advance(AfterBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
@@ -574,14 +604,20 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await WriteAsync(setup, deadline, TestContext.Current.CancellationToken);
         var bogusPath = setup.Keys.ExpiryRegistry + "bogus/";
         var bogusValue = "outside/"u8.ToArray();
-        await setup.Server.PutAsync(bogusPath, bogusValue, TestContext.Current.CancellationToken);
+        var bogusPut = await setup.Server.PutAsync(
+            bogusPath,
+            bogusValue,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(bogusPut);
         var mismatchPath = setup.Keys.ExpiryRegistry + "mismatch/";
         var mismatchValue = Encoding.UTF8.GetBytes(setup.KeyspacePath);
-        await setup.Server.PutAsync(
+        var mismatchPut = await setup.Server.PutAsync(
             mismatchPath,
             mismatchValue,
             TestContext.Current.CancellationToken
         );
+        Assert.True(mismatchPut);
         setup.Time.Advance(AfterBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
@@ -620,7 +656,12 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var buckets = ConsulKeys.ForExpiryBuckets(setup.KeyspacePath);
         var strayPath = buckets + "abc/x/";
         byte[] strayValue = [3];
-        await setup.Server.PutAsync(strayPath, strayValue, TestContext.Current.CancellationToken);
+        var strayPut = await setup.Server.PutAsync(
+            strayPath,
+            strayValue,
+            TestContext.Current.CancellationToken
+        );
+        Assert.True(strayPut);
         setup.Time.Advance(AfterBucket);
 
         await setup.Sweep.SweepAsync(TestContext.Current.CancellationToken);
@@ -665,7 +706,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                 return Answer([], HttpStatusCode.NotFound);
             }
 
-            if (target == "/v1/txn")
+            if (target == TransactionRoute)
             {
                 transactions++;
                 return transactions == 1
@@ -679,7 +720,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
         await sweep.SweepAsync(TestContext.Current.CancellationToken);
 
-        var sent = handler.Requests.Where(seen => seen.PathAndQuery == "/v1/txn").ToList();
+        var sent = handler.Requests.Where(seen => seen.PathAndQuery == TransactionRoute).ToList();
         Assert.Equal(3, sent.Count);
         Assert.All(sent, seen => Assert.Equal(HttpMethod.Put, seen.Method));
         var batch = ReadOperations(sent[0].Body);
@@ -745,7 +786,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                     return Answer([], HttpStatusCode.NotFound);
                 }
 
-                if (target == "/v1/txn")
+                if (target == TransactionRoute)
                 {
                     return Answer(appliedBody);
                 }
@@ -813,7 +854,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         Assert.Equal(EventIds.SweepPassFailed, record.Id.Id);
         Assert.IsType<CoordinationException>(record.Exception);
         Assert.Contains(handler.Requests, seen => seen.PathAndQuery == secondRead);
-        Assert.DoesNotContain(handler.Requests, seen => seen.PathAndQuery == "/v1/txn");
+        Assert.DoesNotContain(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
     }
 
     [Fact]
@@ -824,17 +865,17 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var handler = new ScriptedHandler(request =>
         {
             var target = request.RequestUri?.PathAndQuery;
-            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            if (target == RegistryRoute)
             {
                 return Answer(registryBody);
             }
 
-            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            if (target == ProdBucketsRoute)
             {
                 return Answer(boomBody, HttpStatusCode.InternalServerError);
             }
 
-            if (target == "/v1/kv/p/test/_x/?keys&separator=/")
+            if (target == TestBucketsRoute)
             {
                 return Answer([], HttpStatusCode.NotFound);
             }
@@ -851,9 +892,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         Assert.Equal(LogLevel.Warning, record.Level);
         Assert.Equal(EventIds.SweepPassFailed, record.Id.Id);
         Assert.IsType<CoordinationException>(record.Exception);
-        Assert.Contains(handler.Requests, seen =>
-            seen.PathAndQuery == "/v1/kv/p/test/_x/?keys&separator=/"
-        );
+        Assert.Contains(handler.Requests, seen => seen.PathAndQuery == TestBucketsRoute);
     }
 
     [Fact]
@@ -863,17 +902,17 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var handler = new ScriptedHandler(request =>
         {
             var target = request.RequestUri?.PathAndQuery;
-            if (target == "/v1/kv/p/_x/?recurse&consistent")
+            if (target == RegistryRoute)
             {
                 return Answer(registryBody);
             }
 
-            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+            if (target == ProdBucketsRoute)
             {
                 throw new InvalidOperationException("boom");
             }
 
-            if (target == "/v1/kv/p/test/_x/?keys&separator=/")
+            if (target == TestBucketsRoute)
             {
                 return Answer([], HttpStatusCode.NotFound);
             }
@@ -890,9 +929,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         Assert.Equal(LogLevel.Error, record.Level);
         Assert.Equal(EventIds.SweepPassFaulted, record.Id.Id);
         Assert.IsType<InvalidOperationException>(record.Exception);
-        Assert.Contains(handler.Requests, seen =>
-            seen.PathAndQuery == "/v1/kv/p/test/_x/?keys&separator=/"
-        );
+        Assert.Contains(handler.Requests, seen => seen.PathAndQuery == TestBucketsRoute);
     }
 
     [Fact]

@@ -17,6 +17,8 @@ public sealed class ConsulServerTests : IDisposable
 
     private const string TokenHeader = "X-Consul-Token";
 
+    private const string SessionId = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
+
     private static Uri Address { get; } = new("http://127.0.0.1:8500/");
 
     private static UTF8Encoding StrictUtf8 { get; } = new(false, true);
@@ -1221,8 +1223,7 @@ public sealed class ConsulServerTests : IDisposable
     public async Task CreateSessionAsync_Session_SendsItAndReadsTheId()
     {
         var server = CreateServer();
-        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
-        var ok = Respond(HttpStatusCode.OK, "{\"ID\":\"" + id + "\"}");
+        var ok = Respond(HttpStatusCode.OK, "{\"ID\":\"" + SessionId + "\"}");
         Handler.Answers.Enqueue(ok);
         var create = new ConsulSessionCreateRequest
         {
@@ -1236,7 +1237,7 @@ public sealed class ConsulServerTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-        Assert.Equal(id, created);
+        Assert.Equal(SessionId, created);
         var uri = Assert.Single(Handler.Uris);
         Assert.Equal("http://127.0.0.1:8500/v1/session/create?dc=dc2", uri.OriginalString);
         var method = Assert.Single(Handler.Methods);
@@ -1283,18 +1284,20 @@ public sealed class ConsulServerTests : IDisposable
     public async Task RenewSessionAsync_Session_SendsAPutAndReadsTheFirstSession()
     {
         var server = CreateServer();
-        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
-        var ok = Respond(HttpStatusCode.OK, "[{\"ID\":\"" + id + "\",\"TTL\":\"30s\"}]");
+        var ok = Respond(HttpStatusCode.OK, "[{\"ID\":\"" + SessionId + "\",\"TTL\":\"30s\"}]");
         Handler.Answers.Enqueue(ok);
 
-        var session = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
+        var session = await server.RenewSessionAsync(
+            SessionId,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.NotNull(session);
-        Assert.Equal(id, session.Id);
+        Assert.Equal(SessionId, session.Id);
         Assert.Equal("30s", session.Ttl);
         var uri = Assert.Single(Handler.Uris);
         Assert.Equal(
-            "http://127.0.0.1:8500/v1/session/renew/" + id + "?dc=dc2",
+            "http://127.0.0.1:8500/v1/session/renew/" + SessionId + "?dc=dc2",
             uri.OriginalString
         );
         var method = Assert.Single(Handler.Methods);
@@ -1307,9 +1310,11 @@ public sealed class ConsulServerTests : IDisposable
         var server = CreateServer();
         var notFound = Respond(HttpStatusCode.NotFound, "Session id not found");
         Handler.Answers.Enqueue(notFound);
-        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
 
-        var session = await server.RenewSessionAsync(id, TestContext.Current.CancellationToken);
+        var session = await server.RenewSessionAsync(
+            SessionId,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.Null(session);
     }
@@ -1350,14 +1355,16 @@ public sealed class ConsulServerTests : IDisposable
         var server = CreateServer();
         var ok = Respond(HttpStatusCode.OK, "true");
         Handler.Answers.Enqueue(ok);
-        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
 
-        var destroyed = await server.DestroySessionAsync(id, TestContext.Current.CancellationToken);
+        var destroyed = await server.DestroySessionAsync(
+            SessionId,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.True(destroyed);
         var uri = Assert.Single(Handler.Uris);
         Assert.Equal(
-            "http://127.0.0.1:8500/v1/session/destroy/" + id + "?dc=dc2",
+            "http://127.0.0.1:8500/v1/session/destroy/" + SessionId + "?dc=dc2",
             uri.OriginalString
         );
         var method = Assert.Single(Handler.Methods);
@@ -1400,14 +1407,20 @@ public sealed class ConsulServerTests : IDisposable
         var server = CreateServer();
         var ok = Respond(HttpStatusCode.OK, "[]", "12");
         Handler.Answers.Enqueue(ok);
-        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
 
-        var read = await server.ReadSessionAsync(id, null, TestContext.Current.CancellationToken);
+        var read = await server.ReadSessionAsync(
+            SessionId,
+            null,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.Null(read.Session);
         Assert.Equal(12UL, read.Index);
         var uri = Assert.Single(Handler.Uris);
-        Assert.Equal("http://127.0.0.1:8500/v1/session/info/" + id + "?dc=dc2", uri.OriginalString);
+        Assert.Equal(
+            "http://127.0.0.1:8500/v1/session/info/" + SessionId + "?dc=dc2",
+            uri.OriginalString
+        );
         var method = Assert.Single(Handler.Methods);
         Assert.Equal(HttpMethod.Get, method);
     }
@@ -1416,18 +1429,21 @@ public sealed class ConsulServerTests : IDisposable
     public async Task ReadSessionAsync_WaitIndex_SendsABlockingQueryAndReadsTheSession()
     {
         var server = CreateServer();
-        const string id = "6f1f7ba0-2b1e-4d57-9a8c-0c2b1d9e4a11";
-        var ok = Respond(HttpStatusCode.OK, "[{\"ID\":\"" + id + "\"}]", "13");
+        var ok = Respond(HttpStatusCode.OK, "[{\"ID\":\"" + SessionId + "\"}]", "13");
         Handler.Answers.Enqueue(ok);
 
-        var read = await server.ReadSessionAsync(id, 0, TestContext.Current.CancellationToken);
+        var read = await server.ReadSessionAsync(
+            SessionId,
+            0,
+            TestContext.Current.CancellationToken
+        );
 
         Assert.NotNull(read.Session);
-        Assert.Equal(id, read.Session.Id);
+        Assert.Equal(SessionId, read.Session.Id);
         Assert.Equal(13UL, read.Index);
         var uri = Assert.Single(Handler.Uris);
         Assert.Equal(
-            "http://127.0.0.1:8500/v1/session/info/" + id + "?index=1&wait=50000ms&dc=dc2",
+            "http://127.0.0.1:8500/v1/session/info/" + SessionId + "?index=1&wait=50000ms&dc=dc2",
             uri.OriginalString
         );
     }
