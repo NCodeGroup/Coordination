@@ -222,8 +222,7 @@ internal sealed class EtcdGrants(
     {
         ArgumentNullException.ThrowIfNull(resource);
 
-        var start = Keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
-        var end = EtcdKeys.RangeEnd(start);
+        var (start, end) = SlotRange(resource);
         var request = new EtcdRangeRequest
         {
             Key = start,
@@ -245,6 +244,23 @@ internal sealed class EtcdGrants(
 
         var revision = EtcdRecordRequests.RevisionOf(response.Header, false);
         return revision.Value;
+    }
+
+    /// <summary>
+    /// Names the range of a semaphore's slots: every key under the semaphore's name, which the read of its slots, the
+    /// acquire of a slot and the wait for a free slot each cover.
+    /// </summary>
+    /// <param name="resource">The semaphore.</param>
+    /// <returns>The first key of the range, and its end, exclusive.</returns>
+    /// <exception cref="ArgumentNullException">The semaphore is null.</exception>
+    public (byte[] Start, byte[] End) SlotRange(CoordinationKey resource)
+    {
+        ArgumentNullException.ThrowIfNull(resource);
+
+        var start = Keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
+        var end = EtcdKeys.RangeEnd(start);
+
+        return (start, end);
     }
 
     /// <summary>
@@ -375,8 +391,7 @@ internal sealed class EtcdGrants(
             return (true, SemaphoreAcquireResult.SessionEnded);
         }
 
-        var start = Keys.ForOwnKeys(request.Resource, EtcdKeys.Semaphores);
-        var end = EtcdKeys.RangeEnd(start);
+        var (start, end) = SlotRange(request.Resource);
         var read = new EtcdRangeRequest { Key = start, RangeEnd = end };
         var slots = await Server.RangeAsync(read, cancellationToken).ConfigureAwait(false);
         var revision = EtcdRecordRequests.RevisionOf(slots.Header, false);

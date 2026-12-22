@@ -128,8 +128,7 @@ internal sealed class EtcdSemaphoreService(
         ArgumentNullException.ThrowIfNull(resource);
         EtcdCall.Check(options, cancellationToken);
 
-        var start = Keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
-        var end = EtcdKeys.RangeEnd(start);
+        var (start, end) = Grants.SlotRange(resource);
         var range = new EtcdWatchRange(start, end);
         await Watches
             .WaitForDeletionAsync(

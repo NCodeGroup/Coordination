@@ -273,6 +273,35 @@ public sealed class EtcdGrantsTests : IDisposable
 
     #endregion
 
+    #region SlotRange Tests
+
+    [Fact]
+    public void SlotRange_NullResource_Throws()
+    {
+        var grants = CreateGrants();
+
+        var exception = Assert.Throws<ArgumentNullException>(() => grants.SlotRange(null!));
+
+        Assert.Equal("resource", exception.ParamName);
+    }
+
+    [Fact]
+    public void SlotRange_ASemaphore_CoversEveryKeyUnderItsName()
+    {
+        var grants = CreateGrants();
+        var keys = EtcdTestScope.CreateKeys();
+        var resource = Keyspace.CreateKey("resource");
+        var start = keys.ForOwnKeys(resource, EtcdKeys.Semaphores);
+        var end = EtcdKeys.RangeEnd(start);
+
+        var range = grants.SlotRange(resource);
+
+        Assert.Equal(start, range.Start);
+        Assert.Equal(end, range.End);
+    }
+
+    #endregion
+
     #region ReadAsync Tests
 
     [Fact]
