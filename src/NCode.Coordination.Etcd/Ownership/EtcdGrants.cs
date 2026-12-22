@@ -269,17 +269,6 @@ internal sealed class EtcdGrants(
     }
 
     /// <summary>
-    /// Reads whether a key is absent.
-    /// </summary>
-    /// <param name="name">The etcd key.</param>
-    /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>True when etcd holds no key of the name.</returns>
-    /// <exception cref="ArgumentNullException">The name is null.</exception>
-    /// <exception cref="CoordinationException">The request failed.</exception>
-    public ValueTask<bool> IsAbsentAsync(byte[] name, CancellationToken cancellationToken) =>
-        Server.IsAbsentAsync(name, cancellationToken);
-
-    /// <summary>
     /// Creates a grant's key with a session's lease, only while the session's marker key is present.
     /// </summary>
     /// <param name="grant">The grant to create.</param>

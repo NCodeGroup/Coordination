@@ -288,20 +288,4 @@ public sealed class EtcdGrantsTests : IDisposable
     }
 
     #endregion
-
-    #region IsAbsentAsync Tests
-
-    [Fact]
-    public async Task IsAbsentAsync_NullName_Throws()
-    {
-        var grants = CreateGrants();
-
-        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            grants.IsAbsentAsync(null!, TestContext.Current.CancellationToken).AsTask()
-        );
-
-        Assert.Equal("name", exception.ParamName);
-    }
-
-    #endregion
 }
