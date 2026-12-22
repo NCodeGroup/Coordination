@@ -69,7 +69,7 @@ public sealed class ConsulSequenceServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task NextAsync_AtTheLargestNumber_ThrowsLimitExceededNotApplied()
+    public async Task NextAsync_AtTheLargestNumber_ThrowsLimitExceededNotAppliedWithTheExhaustedMessage()
     {
         var largest = StoredAt(long.MaxValue, 3);
         var handler = new ConsulScriptedHandler(largest);

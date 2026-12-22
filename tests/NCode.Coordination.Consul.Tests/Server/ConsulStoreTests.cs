@@ -69,7 +69,7 @@ public sealed class ConsulStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task TransactAsync_WriteRefusedWhileItsKeyIsReadable_ThrowsTheRefusalNotApplied()
+    public async Task TransactAsync_WriteRefusedWhileItsKeyIsReadable_ThrowsUnavailableNotAppliedWithTheRefusedMessage()
     {
         var rolledBack = ConsulScriptedAnswer.RolledBack(1);
         var stored = ConsulScriptedAnswer.Ok(StoredBody);
@@ -124,7 +124,7 @@ public sealed class ConsulStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task TransactAsync_FailureOfNoOperationItSent_ThrowsWithoutReadingAKey()
+    public async Task TransactAsync_FailureOfNoOperationItSent_ThrowsUnavailableWithoutReadingAKey()
     {
         var rolledBack = ConsulScriptedAnswer.RolledBack(9);
         var handler = new ConsulScriptedHandler(rolledBack);

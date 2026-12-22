@@ -782,7 +782,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
     }
 
     [Fact]
-    public async Task SweepAsync_TwoExpiredMembersOfOneSet_WritesTheSetsCountOnceLoweredByTwo()
+    public async Task SweepAsync_TwoExpiredMembersOfOneSet_WritesTheSetsCountOnceAtTheLatestReadIndexLoweredByTwo()
     {
         var entries = MemberEntries(FirstMemberPath, SecondMemberPath);
         var firstBody = MemberBody(FirstMemberPath, 7);

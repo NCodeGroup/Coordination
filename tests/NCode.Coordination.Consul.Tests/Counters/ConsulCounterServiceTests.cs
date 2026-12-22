@@ -93,7 +93,7 @@ public sealed class ConsulCounterServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task IncrementAsync_PastTheLargestCount_ThrowsLimitExceededNotApplied()
+    public async Task IncrementAsync_PastTheLargestCount_ThrowsLimitExceededNotAppliedWithTheOverflowMessage()
     {
         var value = ConsulStates.WriteCount(Key, long.MaxValue);
         var deadline = (ulong)Start.AddHours(1).ToUnixTimeMilliseconds();
@@ -172,7 +172,7 @@ public sealed class ConsulCounterServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task IncrementBatchAsync_BatchWithANullIncrement_Throws()
+    public async Task IncrementBatchAsync_BatchWithANullIncrement_ThrowsWithTheNullIncrementMessage()
     {
         var handler = new ConsulScriptedHandler();
         var service = CreateService(handler);

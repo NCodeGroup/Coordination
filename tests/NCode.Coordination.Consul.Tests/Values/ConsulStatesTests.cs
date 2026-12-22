@@ -161,7 +161,9 @@ public sealed class ConsulStatesTests
     [InlineData("not json")]
     [InlineData("""{"v":2,"count":1}""")]
     [InlineData("null")]
-    public void Read_ValueTheProviderDidNotWrite_ThrowsUnavailableNotApplied(string? text)
+    public void Read_ValueTheProviderDidNotWrite_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(
+        string? text
+    )
     {
         var value = BytesOf(text);
 
@@ -190,7 +192,9 @@ public sealed class ConsulStatesTests
     [InlineData("""{"v":1,"member":{}}""")]
     [InlineData("""{"v":1,"member":{"t":"a","n":1}}""")]
     [InlineData("""{"v":1,"member":{"t":""}}""")]
-    public void ReadMember_ValueWithoutOneValidMember_ThrowsUnavailableNotApplied(string text)
+    public void ReadMember_ValueWithoutOneValidMember_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(
+        string text
+    )
     {
         var value = BytesOf(text);
 
