@@ -223,6 +223,19 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     }
 
     /// <summary>
+    /// Gets the client endpoint of a member's container on the host.
+    /// </summary>
+    /// <param name="member">The container of the member.</param>
+    /// <returns>The endpoint.</returns>
+    private static Uri MappedEndpoint(IContainer member)
+    {
+        var port = member.GetMappedPublicPort(ClientPort);
+        var endpoint = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/");
+
+        return new Uri(endpoint);
+    }
+
+    /// <summary>
     /// Gets the network that the members share.
     /// </summary>
     private INetwork Network { get; } = network;
@@ -315,19 +328,6 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     {
         IAsyncDisposable[] owned = [.. Members, Network];
         return EtcdDisposal.DisposeEachAsync(owned, null);
-    }
-
-    /// <summary>
-    /// Gets the client endpoint of a member's container on the host.
-    /// </summary>
-    /// <param name="member">The container of the member.</param>
-    /// <returns>The endpoint.</returns>
-    private static Uri MappedEndpoint(IContainer member)
-    {
-        var port = member.GetMappedPublicPort(ClientPort);
-        var endpoint = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/");
-
-        return new Uri(endpoint);
     }
 
     /// <summary>
