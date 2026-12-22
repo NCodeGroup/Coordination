@@ -497,7 +497,13 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
 
         var guard = GuardOf(write.Path, stored, now);
         operations.Add(guard);
-        AddWrites(operations, write, stored?.Session, deadline);
+        var set = ConsulOperations.Set(write.Path, write.Value, deadline);
+        var writes = WritesOf(set, write.Session, stored?.Session);
+        foreach (var item in writes)
+        {
+            operations.Add(item);
+        }
+
         if (keyspacePath is not null)
         {
             var expiring = new ConsulExpiringKey(keyspacePath, write.Path, deadline);
@@ -518,39 +524,37 @@ internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
     }
 
     /// <summary>
-    /// Adds the writes of a record's key: a lock by the record's session, or a <c>set</c> for a record bound to no
+    /// Makes the writes of a record's key: a lock by the record's session, or the <c>set</c> for a record bound to no
     /// session, after the release of the lock of another session that holds the key, which a write without it would
     /// keep. A release alone writes the value of a record that leaves its session for none.
     /// </summary>
-    /// <param name="operations">The operations of the transaction, which the writes follow.</param>
-    /// <param name="write">The write of the record's key.</param>
+    /// <param name="set">The <c>set</c> of the record's key, value and flags.</param>
+    /// <param name="session">The ID in Consul of the session that the record is bound to, or null for none.</param>
     /// <param name="heldBy">The ID in Consul of the session that holds the key, or null when none does.</param>
-    /// <param name="deadline">The deadline of the record, or 0 when it has none.</param>
-    private static void AddWrites(
-        List<ConsulTxnKv> operations,
-        ConsulRecordWrite write,
-        string? heldBy,
-        ulong deadline
-    )
+    /// <returns>The writes, in the order the transaction sends them: one or two.</returns>
+    private static ConsulTxnKv[] WritesOf(ConsulTxnKv set, string? session, string? heldBy)
     {
-        var set = ConsulOperations.Set(write.Path, write.Value, deadline);
-        var released = false;
-        if (heldBy is { } holder && !string.Equals(holder, write.Session, StringComparison.Ordinal))
+        if (heldBy is { } holder && !string.Equals(holder, session, StringComparison.Ordinal))
         {
             var unlock = ConsulOperations.Unlock(set, holder);
-            operations.Add(unlock);
-            released = true;
+            if (session is null)
+            {
+                return [unlock];
+            }
+
+            var relock = ConsulOperations.Lock(set, session);
+
+            return [unlock, relock];
         }
 
-        if (write.Session is { } session)
+        if (session is null)
         {
-            var locked = ConsulOperations.Lock(set, session);
-            operations.Add(locked);
+            return [set];
         }
-        else if (!released)
-        {
-            operations.Add(set);
-        }
+
+        var locked = ConsulOperations.Lock(set, session);
+
+        return [locked];
     }
 
     /// <summary>
