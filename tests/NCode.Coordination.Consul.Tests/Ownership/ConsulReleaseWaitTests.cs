@@ -199,9 +199,81 @@ public sealed class ConsulReleaseWaitTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
     }
 
+    [Fact]
+    public async Task WaitForKeyAsync_ClockPassesTheDeadlineAsTheTimerStarts_ReadsTheKeyConsistentlyAgain()
+    {
+        var held = Held(Deadline);
+        var handler = new ConsulScriptedHandler(held, ConsulScriptedAnswer.NotFound);
+        var time = new AdvancingTimeProvider(Start) { AdvanceAtNextTimer = PastTheDeadline };
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, time);
+        var wait = new ConsulReleaseWait(store);
+
+        await wait.WaitForKeyAsync(Path, HeldUntilItsFlags, TestContext.Current.CancellationToken);
+
+        var requests = handler.Requests;
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(ReadRoute, requests[1].Target);
+    }
+
+    [Fact]
+    public async Task WaitForKeyAsync_FirstReadForbidden_ThrowsAccessDenied()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Forbidden);
+        var wait = CreateWait(handler);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            wait.WaitForKeyAsync(Path, HeldUntilItsFlags, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+    }
+
+    [Fact]
+    public async Task WaitForKeyAsync_BlockingReadForbidden_ThrowsAccessDenied()
+    {
+        var held = Held(Deadline);
+        var handler = new ConsulScriptedHandler(held, ConsulScriptedAnswer.Forbidden);
+        var wait = CreateWait(handler);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            wait.WaitForKeyAsync(Path, HeldUntilItsFlags, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+    }
+
     #endregion
 
     #region WaitForKeysAsync Tests
+
+    [Fact]
+    public async Task WaitForKeysAsync_NullPrefix_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var wait = CreateWait(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            wait.WaitForKeysAsync(null!, HeldUntilItsFlags, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("prefix", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task WaitForKeysAsync_NullHeld_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var wait = CreateWait(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            wait.WaitForKeysAsync(Path, null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("held", exception.ParamName);
+    }
 
     [Fact]
     public async Task WaitForKeysAsync_ReleasedAtTheFirstRead_CompletesAfterOneConsistentRecursiveRead()
@@ -230,4 +302,25 @@ public sealed class ConsulReleaseWaitTests : IDisposable
     }
 
     #endregion
+
+    private sealed class AdvancingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
+    {
+        public TimeSpan? AdvanceAtNextTimer { get; set; }
+
+        public override ITimer CreateTimer(
+            TimerCallback callback,
+            object? state,
+            TimeSpan dueTime,
+            TimeSpan period
+        )
+        {
+            if (AdvanceAtNextTimer is { } by)
+            {
+                AdvanceAtNextTimer = null;
+                Advance(by);
+            }
+
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
 }

@@ -40,6 +40,9 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
         CancellationToken cancellationToken
     )
     {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(held);
+
         var read = new ConsulRead { Consistent = true };
 
         return WaitAsync(path, read, held, cancellationToken);
@@ -64,6 +67,9 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
         CancellationToken cancellationToken
     )
     {
+        ArgumentNullException.ThrowIfNull(prefix);
+        ArgumentNullException.ThrowIfNull(held);
+
         var read = new ConsulRead { Recurse = true, Consistent = true };
 
         return WaitAsync(prefix, read, held, cancellationToken);
@@ -78,7 +84,6 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
     /// <param name="held">Reads whether, and until when, what a read found holds the resource.</param>
     /// <param name="cancellationToken">The token that cancels the wait.</param>
     /// <returns>A task that completes when a read finds the resource released.</returns>
-    /// <exception cref="ArgumentNullException">The path or the reading of a read is null.</exception>
     /// <exception cref="CoordinationException">A read failed.</exception>
     private async ValueTask WaitAsync(
         string path,
@@ -87,8 +92,6 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
         CancellationToken cancellationToken
     )
     {
-        ArgumentNullException.ThrowIfNull(held);
-
         var found = await Store
             .Server.ReadAsync(path, consistent, cancellationToken)
             .ConfigureAwait(false);
@@ -109,8 +112,7 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
                 continue;
             }
 
-            var remaining = TimeSpan.FromMilliseconds((long)deadline - now);
-            var changed = await ReadBeforeAsync(path, blocking, remaining, cancellationToken)
+            var changed = await ReadBeforeAsync(path, blocking, deadline, cancellationToken)
                 .ConfigureAwait(false);
 
             // The deadline passed before the keys changed: a consistent read finds them as they are now.
@@ -122,25 +124,38 @@ internal sealed class ConsulReleaseWait(ConsulStore store)
     }
 
     /// <summary>
-    /// Reads a path in a blocking read, and gives the read up when a duration passes first on the caller's clock.
+    /// Reads a path in a blocking read, and gives the read up when a deadline passes first on the caller's clock.
     /// </summary>
     /// <param name="path">The path that the read reads.</param>
     /// <param name="blocking">The blocking read of the path.</param>
-    /// <param name="remaining">The duration until the earliest deadline that the last read found.</param>
+    /// <param name="deadline">The earliest deadline that the last read found, as Unix milliseconds.</param>
     /// <param name="cancellationToken">The token that cancels the wait.</param>
-    /// <returns>What the blocking read found, or null when the duration passed first.</returns>
+    /// <returns>What the blocking read found, or null when the deadline passed first.</returns>
     /// <exception cref="OperationCanceledException">The token is canceled.</exception>
     /// <exception cref="CoordinationException">The read failed.</exception>
     private async ValueTask<ConsulKvRead?> ReadBeforeAsync(
         string path,
         ConsulRead blocking,
-        TimeSpan remaining,
+        ulong deadline,
         CancellationToken cancellationToken
     )
     {
         // The timer starts before the read, so a clock that moves while the read waits always ends it.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var now = ConsulDeadline.Now(Store.Time);
+        var left = Math.Max((long)deadline - now, 0L);
+        var remaining = TimeSpan.FromMilliseconds(left);
         var timer = Task.Delay(remaining, Store.Time, stop.Token);
+
+        // A clock that moved past the deadline as the timer started leaves the timer behind it, so it never ends.
+        var started = ConsulDeadline.Now(Store.Time);
+        if (ConsulDeadline.IsPast(deadline, started))
+        {
+            await stop.CancelAsync().ConfigureAwait(false);
+
+            return null;
+        }
+
         var change = Store.Server.ReadAsync(path, blocking, stop.Token).AsTask();
         var first = await Task.WhenAny(timer, change).ConfigureAwait(false);
         await stop.CancelAsync().ConfigureAwait(false);
