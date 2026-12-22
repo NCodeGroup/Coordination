@@ -145,12 +145,8 @@ internal sealed class ConsulOccurrenceService(ConsulStore store) : IOccurrenceSe
         var expiring = write.At(deadline);
         Expiry.AddEntries(operations, expiring);
 
-        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
-        if (failed == ConsulStore.Applied)
-        {
-            Expiry.MarkRegistered(write.KeyspacePath);
-        }
-
-        return failed;
+        return await Store
+            .TransactExpiringAsync(operations, write.KeyspacePath, cancellationToken)
+            .ConfigureAwait(false);
     }
 }

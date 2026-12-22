@@ -429,12 +429,8 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
     {
         Expiry.AddEntries(operations, expiring);
 
-        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
-        if (failed == ConsulStore.Applied)
-        {
-            Expiry.MarkRegistered(expiring.KeyspacePath);
-        }
-
-        return failed;
+        return await Store
+            .TransactExpiringAsync(operations, expiring.KeyspacePath, cancellationToken)
+            .ConfigureAwait(false);
     }
 }

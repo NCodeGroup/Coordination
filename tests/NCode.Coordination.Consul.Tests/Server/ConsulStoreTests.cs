@@ -12,6 +12,8 @@ public sealed class ConsulStoreTests : IDisposable
 
     private const string WrittenPath = "ncode-coordination/written/";
 
+    private const string KeyspacePath = "ncode-coordination/prod/";
+
     private const string WrittenRoute = "/v1/kv/ncode-coordination/written/";
 
     private const string StoredBody =
@@ -176,6 +178,94 @@ public sealed class ConsulStoreTests : IDisposable
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+    }
+
+    #endregion
+
+    #region TransactExpiringAsync Tests
+
+    [Fact]
+    public async Task TransactExpiringAsync_NullOperations_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store
+                .TransactExpiringAsync(null!, KeyspacePath, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("operations", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TransactExpiringAsync_NullKeyspacePath_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = CreateStore(handler);
+        List<ConsulTxnKv> operations = [.. CheckThenWrite()];
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            store
+                .TransactExpiringAsync(operations, null!, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal("keyspacePath", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task TransactExpiringAsync_Applied_ReturnsApplied()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStore(handler);
+        List<ConsulTxnKv> operations = [.. CheckThenWrite()];
+
+        var failed = await store.TransactExpiringAsync(
+            operations,
+            KeyspacePath,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(ConsulStore.Applied, failed);
+    }
+
+    [Fact]
+    public async Task TransactExpiringAsync_Applied_MarksTheKeyspaceRegistered()
+    {
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Applied);
+        var store = CreateStore(handler);
+        List<ConsulTxnKv> operations = [.. CheckThenWrite()];
+        List<ConsulTxnKv> later = [];
+
+        await store.TransactExpiringAsync(
+            operations,
+            KeyspacePath,
+            TestContext.Current.CancellationToken
+        );
+
+        store.Expiry.AddRegistration(later, KeyspacePath);
+        Assert.Empty(later);
+    }
+
+    [Fact]
+    public async Task TransactExpiringAsync_CheckFailed_LeavesTheKeyspaceUnregistered()
+    {
+        var rolledBack = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(rolledBack);
+        var store = CreateStore(handler);
+        List<ConsulTxnKv> operations = [.. CheckThenWrite()];
+        List<ConsulTxnKv> later = [];
+
+        await store.TransactExpiringAsync(
+            operations,
+            KeyspacePath,
+            TestContext.Current.CancellationToken
+        );
+
+        store.Expiry.AddRegistration(later, KeyspacePath);
+        Assert.Single(later);
     }
 
     #endregion

@@ -105,6 +105,40 @@ internal sealed class ConsulStore
     }
 
     /// <summary>
+    /// Sends a transaction that writes keys with a deadline in one keyspace, as <see cref="TransactAsync"/> does, and
+    /// marks the keyspace registered with the expiry index when Consul applied it, so later transactions leave its
+    /// registration out.
+    /// </summary>
+    /// <param name="operations">
+    /// The operations: the checks first, then the writes, with each key's expiry entry and the keyspace's registration.
+    /// </param>
+    /// <param name="keyspacePath">The path of the keyspace of the keys.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>
+    /// -1 when Consul applied the transaction, or else the position of the first check that failed.
+    /// </returns>
+    /// <exception cref="ArgumentNullException">The operations or the keyspace's path are null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The request failed, or Consul refused a write after each check passed.
+    /// </exception>
+    public async ValueTask<int> TransactExpiringAsync(
+        List<ConsulTxnKv> operations,
+        string keyspacePath,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(keyspacePath);
+
+        var failed = await TransactAsync(operations, cancellationToken).ConfigureAwait(false);
+        if (failed == Applied)
+        {
+            Expiry.MarkRegistered(keyspacePath);
+        }
+
+        return failed;
+    }
+
+    /// <summary>
     /// Counts the checks at the start of a transaction's operations: each operation before the first that isn't a
     /// <c>check-not-exists</c>, a <c>check-index</c> or a <c>delete-cas</c>.
     /// </summary>

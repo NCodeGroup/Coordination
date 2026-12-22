@@ -418,17 +418,14 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
             Expiry.AddRegistration(operations, keyspacePath);
         }
 
-        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
-        if (failed != ConsulStore.Applied)
-        {
-            return false;
-        }
+        // Only a transaction that writes a deadline holds the keyspace's registration, so only it marks the keyspace
+        // registered.
+        var failed = expires
+            ? await Store
+                .TransactExpiringAsync(operations, keyspacePath, cancellationToken)
+                .ConfigureAwait(false)
+            : await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
 
-        if (expires)
-        {
-            Expiry.MarkRegistered(keyspacePath);
-        }
-
-        return true;
+        return failed == ConsulStore.Applied;
     }
 }
