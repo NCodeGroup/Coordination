@@ -110,15 +110,6 @@ public sealed class ConsulSetServiceTests : IDisposable
         return new ConsulScriptedHandler(full, members, ConsulScriptedAnswer.Applied);
     }
 
-    private static ConsulTxnOperation[] OperationsOf(ConsulScriptedRequest request)
-    {
-        var info = ConsulJsonContext.Default.ConsulTxnOperationArray;
-        var operations = JsonSerializer.Deserialize(request.Body, info);
-
-        return operations
-            ?? throw new InvalidOperationException("The request holds no operations.");
-    }
-
     private ConsulSetService CreateService(ConsulScriptedHandler handler)
     {
         var time = new FakeTimeProvider(Start);
@@ -280,7 +271,7 @@ public sealed class ConsulSetServiceTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-        var operations = OperationsOf(handler.Requests[3]);
+        var operations = ConsulScriptedRequest.OperationsOf(handler.Requests[3].Body);
         Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Kv?.Verb);
         Assert.Equal(MemberPath, operations[0].Kv?.Key);
         Assert.Equal<ulong?>(MemberIndex, operations[0].Kv?.Index);
@@ -300,7 +291,7 @@ public sealed class ConsulSetServiceTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-        var operations = OperationsOf(handler.Requests[2]);
+        var operations = ConsulScriptedRequest.OperationsOf(handler.Requests[2].Body);
         Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Kv?.Verb);
         Assert.Equal(ExpiredMemberPath, operations[0].Kv?.Key);
         Assert.Equal<ulong?>(MemberIndex, operations[0].Kv?.Index);
@@ -320,7 +311,7 @@ public sealed class ConsulSetServiceTests : IDisposable
             TestContext.Current.CancellationToken
         );
 
-        var operations = OperationsOf(handler.Requests[2]);
+        var operations = ConsulScriptedRequest.OperationsOf(handler.Requests[2].Body);
         Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[3].Kv?.Verb);
         Assert.Equal(ExpiredMemberPath, operations[3].Kv?.Key);
     }
@@ -392,7 +383,7 @@ public sealed class ConsulSetServiceTests : IDisposable
         await service.RemoveAsync(Key, Member, null, TestContext.Current.CancellationToken);
 
         var requests = handler.Requests;
-        var operations = OperationsOf(requests[2]);
+        var operations = ConsulScriptedRequest.OperationsOf(requests[2].Body);
         var written = operations[3].Kv;
         Assert.NotNull(written);
         var state = ConsulStates.Read(written.Value);
@@ -413,7 +404,7 @@ public sealed class ConsulSetServiceTests : IDisposable
 
         await service.RemoveAsync(Key, Member, null, TestContext.Current.CancellationToken);
 
-        var operations = OperationsOf(handler.Requests[2]);
+        var operations = ConsulScriptedRequest.OperationsOf(handler.Requests[2].Body);
         Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Kv?.Verb);
         Assert.Equal(MemberPath, operations[0].Kv?.Key);
         Assert.Equal<ulong?>(MemberIndex, operations[0].Kv?.Index);
@@ -433,7 +424,7 @@ public sealed class ConsulSetServiceTests : IDisposable
 
         await service.RemoveAsync(Key, Member, null, TestContext.Current.CancellationToken);
 
-        var operations = OperationsOf(handler.Requests[2]);
+        var operations = ConsulScriptedRequest.OperationsOf(handler.Requests[2].Body);
         Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[2].Kv?.Verb);
         Assert.Equal(MemberPath, operations[2].Kv?.Key);
     }
@@ -501,7 +492,7 @@ public sealed class ConsulSetServiceTests : IDisposable
         await service.ClearAsync(Key, null, TestContext.Current.CancellationToken);
 
         var request = Assert.Single(handler.Requests);
-        var operations = OperationsOf(request);
+        var operations = ConsulScriptedRequest.OperationsOf(request.Body);
         Assert.Equal(2, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.DeleteTree, operations[0].Kv?.Verb);
         Assert.Equal(MembersPath, operations[0].Kv?.Key);

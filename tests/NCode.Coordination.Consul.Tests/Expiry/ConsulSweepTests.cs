@@ -227,15 +227,6 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         return JsonSerializer.SerializeToUtf8Bytes(names, ConsulJsonContext.Default.StringArray);
     }
 
-    private static ConsulTxnOperation[] ReadOperations(byte[] body)
-    {
-        var info = ConsulJsonContext.Default.ConsulTxnOperationArray;
-        var operations = JsonSerializer.Deserialize(body, info);
-
-        return operations
-            ?? throw new InvalidOperationException("The request holds no operations.");
-    }
-
     private static ScriptedHandler BucketHandler(
         List<ConsulKvEntry> entries,
         Func<string, HttpResponseMessage?> answer,
@@ -352,7 +343,8 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var entries = MemberEntries(FirstMemberPath);
         var firstBody = MemberBody(FirstMemberPath, 7);
         var countBody = CountBody(5, 9);
-        var handler = BucketHandler(entries, target =>
+
+        return BucketHandler(entries, target =>
         {
             return target switch
             {
@@ -362,8 +354,6 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                 _ => null,
             };
         });
-
-        return handler;
     }
 
     private static List<ConsulKvEntry> MemberEntries(params IEnumerable<string> memberPaths)
@@ -836,7 +826,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
-        var operations = ReadOperations(sent.Body);
+        var operations = ConsulScriptedRequest.OperationsOf(sent.Body);
         Assert.Equal(7, operations.Length);
         var write = operations[6].Kv;
         Assert.NotNull(write);
@@ -867,7 +857,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
-        var operations = ReadOperations(sent.Body);
+        var operations = ConsulScriptedRequest.OperationsOf(sent.Body);
         Assert.Equal(2, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, operations[0].Kv?.Verb);
     }
@@ -881,7 +871,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
-        var operations = ReadOperations(sent.Body);
+        var operations = ConsulScriptedRequest.OperationsOf(sent.Body);
         var check = operations[0].Kv;
         Assert.NotNull(check);
         Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, check.Verb);
@@ -898,7 +888,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
-        var operations = ReadOperations(sent.Body);
+        var operations = ConsulScriptedRequest.OperationsOf(sent.Body);
         var deleted = operations[1].Kv;
         Assert.NotNull(deleted);
         Assert.Equal(ConsulTxnKv.Verbs.Delete, deleted.Verb);
@@ -955,7 +945,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         await sweep.SweepAsync(TestContext.Current.CancellationToken);
 
         var sent = Assert.Single(handler.Requests, seen => seen.PathAndQuery == TransactionRoute);
-        var operations = ReadOperations(sent.Body);
+        var operations = ConsulScriptedRequest.OperationsOf(sent.Body);
         Assert.Equal(4, operations.Length);
     }
 
@@ -1027,9 +1017,9 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var sent = handler.Requests.Where(seen => seen.PathAndQuery == TransactionRoute).ToList();
         Assert.Equal(3, sent.Count);
         Assert.All(sent, seen => Assert.Equal(HttpMethod.Put, seen.Method));
-        var batch = ReadOperations(sent[0].Body);
-        var first = ReadOperations(sent[1].Body);
-        var second = ReadOperations(sent[2].Body);
+        var batch = ConsulScriptedRequest.OperationsOf(sent[0].Body);
+        var first = ConsulScriptedRequest.OperationsOf(sent[1].Body);
+        var second = ConsulScriptedRequest.OperationsOf(sent[2].Body);
         Assert.Equal(4, batch.Length);
         Assert.Equal(2, first.Length);
         Assert.Equal(2, second.Length);
@@ -1049,7 +1039,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var sent = await SweepAbsentKeysAsync(32, TestContext.Current.CancellationToken);
 
         var transaction = Assert.Single(sent);
-        var operations = ReadOperations(transaction.Body);
+        var operations = ConsulScriptedRequest.OperationsOf(transaction.Body);
         Assert.Equal(64, operations.Length);
     }
 
@@ -1059,8 +1049,8 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         var sent = await SweepAbsentKeysAsync(33, TestContext.Current.CancellationToken);
 
         Assert.Equal(2, sent.Count);
-        var first = ReadOperations(sent[0].Body);
-        var second = ReadOperations(sent[1].Body);
+        var first = ConsulScriptedRequest.OperationsOf(sent[0].Body);
+        var second = ConsulScriptedRequest.OperationsOf(sent[1].Body);
         Assert.Equal(64, first.Length);
         Assert.Equal(2, second.Length);
     }
@@ -1280,7 +1270,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
 
     #endregion
 
-    private sealed record SeenRequest(HttpMethod Method, string PathAndQuery, byte[] Body);
+    private sealed record SeenRequest(HttpMethod Method, string PathAndQuery, string Body);
 
     private sealed class ScriptedHandler(
         Func<HttpRequestMessage, HttpResponseMessage> answer,
@@ -1298,10 +1288,10 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         {
             var uri = request.RequestUri
                 ?? throw new InvalidOperationException("The request has no URI.");
-            byte[] body = [];
+            var body = "";
             if (request.Content is { } content)
             {
-                body = await content.ReadAsByteArrayAsync(cancellationToken);
+                body = await content.ReadAsStringAsync(cancellationToken);
             }
 
             var seen = new SeenRequest(request.Method, uri.PathAndQuery, body);
