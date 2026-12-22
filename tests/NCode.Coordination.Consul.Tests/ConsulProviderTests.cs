@@ -164,13 +164,16 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     public void Constructor_Settings_GiveTheStoreTheirConflictAttempts()
     {
         var transport = ConsulTransport.Create();
-        var settings = new ConsulSettings(ClosedAddress, KeyPrefix) { MaxConflictAttempts = 3 };
+        var settings = new ConsulSettings(ClosedAddress, KeyPrefix)
+        {
+            MaxConflictAttempts = ConsulScriptedServers.MaxAttempts,
+        };
         var host = ConsulHostServices.Default;
         var profile = ConsulProfiles.Cluster;
 
         using var provider = new ConsulProvider(transport, profile, settings, host);
 
-        Assert.Equal(3, provider.Store.Conflicts.MaxAttempts);
+        Assert.Equal(ConsulScriptedServers.MaxAttempts, provider.Store.Conflicts.MaxAttempts);
     }
 
     [Fact]
@@ -245,7 +248,7 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         var support = SupportOf(profile, Primitives.Occurrence);
 
         Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
-        Assert.Equal(expected, support.Guarantees);
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
     }
 
     [Theory]
@@ -257,7 +260,7 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         var support = SupportOf(profile, Primitives.Set);
 
         Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
-        Assert.Equal(expected, support.Guarantees);
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
     }
 
     [Theory]
@@ -275,7 +278,7 @@ public sealed class ConsulProviderTests(ConsulServers servers)
             Guarantees.CallerClock,
             Guarantees.AtomicAcrossPartitions,
         ];
-        Assert.Equal(expected, support.Guarantees);
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
     }
 
     [Theory]
@@ -287,7 +290,7 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         var support = SupportOf(profile, Primitives.Sequence);
 
         Guarantee[] expected = [profile.Consistency, profile.Durability];
-        Assert.Equal(expected, support.Guarantees);
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
     }
 
     #endregion

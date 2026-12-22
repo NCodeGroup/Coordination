@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Time.Testing;
+using NCode.Coordination.Consul.Tests.Servers;
 
 namespace NCode.Coordination.Consul.Server.Tests;
 
 public sealed class ConsulConflictsTests
 {
-    private const int MaxAttempts = 3;
+    private const int MaxAttempts = ConsulScriptedServers.MaxAttempts;
 
     private static DateTimeOffset Start { get; } = new(2026, 12, 21, 0, 0, 0, TimeSpan.Zero);
 

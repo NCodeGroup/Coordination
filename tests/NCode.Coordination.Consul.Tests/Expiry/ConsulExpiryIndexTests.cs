@@ -186,7 +186,7 @@ public sealed class ConsulExpiryIndexTests
     }
 
     [Fact]
-    public void AddEntry_KeyspacePathOutsidePrefix_Throws()
+    public void AddEntry_KeyspacePathOutsidePrefix_ThrowsBeforeAppending()
     {
         var index = new ConsulExpiryIndex(Keys);
         var operations = new List<ConsulTxnKv>();
@@ -196,19 +196,6 @@ public sealed class ConsulExpiryIndexTests
         var exception = Assert.Throws<ArgumentException>(() => index.AddEntry(operations, key));
 
         Assert.Equal("key", exception.ParamName);
-    }
-
-    [Fact]
-    public void AddEntry_KeyspacePathOutsidePrefix_AppendsNothing()
-    {
-        var index = new ConsulExpiryIndex(Keys);
-        var operations = new List<ConsulTxnKv>();
-        var keyPath = KeyPathOf(Keyspace);
-        var key = new ConsulExpiringKey(OutsidePrefix, keyPath, Deadline);
-
-        var exception = Record.Exception(() => index.AddEntry(operations, key));
-
-        Assert.IsType<ArgumentException>(exception);
         Assert.Empty(operations);
     }
 

@@ -14,7 +14,8 @@ namespace NCode.Coordination.Consul.Tests.Servers;
 internal static class ConsulScriptedServers
 {
     /// <summary>
-    /// The most attempts of an operation over a scripted store.
+    /// The most attempts of an operation that the tests set: over a scripted store, and in the settings of a provider
+    /// or a loop of attempts that a test makes.
     /// </summary>
     public const int MaxAttempts = 3;
 
