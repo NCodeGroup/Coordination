@@ -86,6 +86,9 @@ internal sealed class ConsulSweep(
             var keyspacePath = KeyspaceOf(entry);
             if (keyspacePath is null)
             {
+                // The expiry index writes every entry of the registry, so an entry that holds no UTF-8 text, names no
+                // keyspace of this prefix or doesn't match its own key was written by something else: the sweep skips
+                // it on purpose, since it names no keyspace whose keys the sweep may delete.
                 continue;
             }
 
@@ -156,7 +159,7 @@ internal sealed class ConsulSweep(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // The next sweep runs the pass again, and one keyspace's failure must not stop the others.
+            // As for a CoordinationException above, but logged as unexpected.
             Logger.SweepPassFaulted(exception);
         }
     }
@@ -236,12 +239,12 @@ internal sealed class ConsulSweep(
         var read = new ConsulRead { Recurse = true, Consistent = true };
         var entries = await Server.ReadAsync(start, read, cancellationToken).ConfigureAwait(false);
 
-        var batch = new List<List<ConsulTxnKv>>(EntriesPerTransaction);
+        var batch = new List<ConsulTxnKv[]>(EntriesPerTransaction);
         var all = entries.Entries;
         for (var first = 0; first < all.Length; first += ReadsAtOnce)
         {
             var count = Math.Min(ReadsAtOnce, all.Length - first);
-            var plans = new Task<List<ConsulTxnKv>>[count];
+            var plans = new Task<ConsulTxnKv[]>[count];
             for (var offset = 0; offset < count; offset++)
             {
                 var entry = all[first + offset];
@@ -255,7 +258,7 @@ internal sealed class ConsulSweep(
             var planned = await Task.WhenAll(plans).ConfigureAwait(false);
             foreach (var operations in planned)
             {
-                if (operations.Count == 0)
+                if (operations.Length == 0)
                 {
                     continue;
                 }
@@ -285,8 +288,10 @@ internal sealed class ConsulSweep(
     /// <param name="now">The current time as Unix milliseconds.</param>
     /// <param name="entry">The entry.</param>
     /// <param name="cancellationToken">The token that cancels the sweep.</param>
-    /// <returns>The operations, none when the entry waits for its deadline.</returns>
-    private async ValueTask<List<ConsulTxnKv>> PlanAsync(
+    /// <returns>
+    /// The operations, or the shared empty array when the entry needs none, such as one that waits for its deadline.
+    /// </returns>
+    private async ValueTask<ConsulTxnKv[]> PlanAsync(
         string keyspacePath,
         long bucket,
         long now,
@@ -294,10 +299,9 @@ internal sealed class ConsulSweep(
         CancellationToken cancellationToken
     )
     {
-        var operations = new List<ConsulTxnKv>(2);
         if (entry.Key is not { } entryPath)
         {
-            return operations;
+            return [];
         }
 
         var deleteEntry = Operation(ConsulTxnKv.Verbs.DeleteCas, entryPath, entry.ModifyIndex);
@@ -305,8 +309,7 @@ internal sealed class ConsulSweep(
         if (keyPath is null)
         {
             // The entry names no key of the keyspace, so it is deleted alone.
-            operations.Add(deleteEntry);
-            return operations;
+            return [deleteEntry];
         }
 
         var read = new ConsulRead { Consistent = true };
@@ -314,9 +317,7 @@ internal sealed class ConsulSweep(
         if (stored.Entries.Length == 0)
         {
             var checkAbsent = Operation(ConsulTxnKv.Verbs.CheckNotExists, keyPath, 0);
-            operations.Add(checkAbsent);
-            operations.Add(deleteEntry);
-            return operations;
+            return [checkAbsent, deleteEntry];
         }
 
         var key = stored.Entries[0];
@@ -324,20 +325,16 @@ internal sealed class ConsulSweep(
         if (!inBucket)
         {
             var checkKey = Operation(ConsulTxnKv.Verbs.CheckIndex, keyPath, key.ModifyIndex);
-            operations.Add(checkKey);
-            operations.Add(deleteEntry);
-            return operations;
+            return [checkKey, deleteEntry];
         }
 
         if (!ConsulDeadline.IsPast(key.Flags, now))
         {
-            return operations;
+            return [];
         }
 
         var deleteKey = Operation(ConsulTxnKv.Verbs.DeleteCas, keyPath, key.ModifyIndex);
-        operations.Add(deleteKey);
-        operations.Add(deleteEntry);
-        return operations;
+        return [deleteKey, deleteEntry];
     }
 
     /// <summary>
@@ -368,7 +365,7 @@ internal sealed class ConsulSweep(
     /// <param name="cancellationToken">The token that cancels the sweep.</param>
     /// <returns>A task that completes when the entries are sent.</returns>
     private async ValueTask ApplyAsync(
-        List<List<ConsulTxnKv>> batch,
+        List<ConsulTxnKv[]> batch,
         CancellationToken cancellationToken
     )
     {

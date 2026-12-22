@@ -201,6 +201,46 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             ?? throw new InvalidOperationException("The request holds no operations.");
     }
 
+    private static ScriptedHandler BucketHandler(
+        List<ConsulKvEntry> entries,
+        Func<string, HttpResponseMessage?> answer,
+        Func<string, CancellationToken, ValueTask>? hold = null
+    )
+    {
+        // The registry names the keyspace p/prod/, whose one bucket, 10, holds the entries; the test answers every
+        // other request, and a request it gives no answer fails.
+        var registryBody = RegistryBody("p/prod/");
+        var namesBody = NamesBody("p/prod/_x/10/");
+        var bucketBody = EntriesBody(entries);
+
+        return new ScriptedHandler(
+            request =>
+            {
+                var target = request.RequestUri?.PathAndQuery ?? string.Empty;
+                if (target == "/v1/kv/p/_x/?recurse&consistent")
+                {
+                    return Answer(registryBody);
+                }
+
+                if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
+                {
+                    return Answer(namesBody);
+                }
+
+                if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
+                {
+                    return Answer(bucketBody);
+                }
+
+                return answer(target)
+                    ?? throw new InvalidOperationException(
+                        $"The test scripted no answer for {target}."
+                    );
+            },
+            hold
+        );
+    }
+
     private async ValueTask<List<SeenRequest>> SweepAbsentKeysAsync(
         int count,
         CancellationToken cancellationToken
@@ -216,28 +256,9 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
             entries.Add(entry);
         }
 
-        var registryBody = RegistryBody(keyspacePath);
-        var namesBody = NamesBody("p/prod/_x/10/");
-        var bucketBody = EntriesBody(entries);
         var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
-        var handler = new ScriptedHandler(request =>
+        var handler = BucketHandler(entries, target =>
         {
-            var target = request.RequestUri?.PathAndQuery ?? string.Empty;
-            if (target == "/v1/kv/p/_x/?recurse&consistent")
-            {
-                return Answer(registryBody);
-            }
-
-            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
-            {
-                return Answer(namesBody);
-            }
-
-            if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
-            {
-                return Answer(bucketBody);
-            }
-
             if (target.StartsWith("/v1/kv/p/prod/_r/", StringComparison.Ordinal))
             {
                 return Answer([], HttpStatusCode.NotFound);
@@ -248,7 +269,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                 return Answer(appliedBody);
             }
 
-            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+            return null;
         });
         var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
 
@@ -628,33 +649,14 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         const string secondKeyPath = "p/prod/_r/tb/";
         var firstEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, firstKeyPath);
         var secondEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, secondKeyPath);
-        var registryBody = RegistryBody(keyspacePath);
-        var namesBody = NamesBody("p/prod/_x/10/");
         var firstEntry = Entry(firstEntryPath, firstKeyPath, 5);
         var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
-        var bucketBody = EntriesBody([firstEntry, secondEntry]);
         var refusedBody =
             """{"Results":null,"Errors":[{"OpIndex":1,"What":"failed"}]}"""u8.ToArray();
         var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
         var transactions = 0;
-        var handler = new ScriptedHandler(request =>
+        var handler = BucketHandler([firstEntry, secondEntry], target =>
         {
-            var target = request.RequestUri?.PathAndQuery;
-            if (target == "/v1/kv/p/_x/?recurse&consistent")
-            {
-                return Answer(registryBody);
-            }
-
-            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
-            {
-                return Answer(namesBody);
-            }
-
-            if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
-            {
-                return Answer(bucketBody);
-            }
-
             if (
                 target == $"/v1/kv/{firstKeyPath}?consistent"
                 || target == $"/v1/kv/{secondKeyPath}?consistent"
@@ -671,7 +673,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                     : Answer(appliedBody);
             }
 
-            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+            return null;
         });
         var sweep = CreateScriptedSweep(handler, NullLogger<ConsulSweep>.Instance);
 
@@ -728,34 +730,16 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         const string secondRead = "/v1/kv/" + secondKeyPath + "?consistent";
         var firstEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, firstKeyPath);
         var secondEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, secondKeyPath);
-        var registryBody = RegistryBody(keyspacePath);
-        var namesBody = NamesBody("p/prod/_x/10/");
         var firstEntry = Entry(firstEntryPath, firstKeyPath, 5);
         var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
-        var bucketBody = EntriesBody([firstEntry, secondEntry]);
         var appliedBody = """{"Results":null,"Errors":null}"""u8.ToArray();
         var secondReadSent = new TaskCompletionSource(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
-        var handler = new ScriptedHandler(
-            request =>
+        var handler = BucketHandler(
+            [firstEntry, secondEntry],
+            target =>
             {
-                var target = request.RequestUri?.PathAndQuery;
-                if (target == "/v1/kv/p/_x/?recurse&consistent")
-                {
-                    return Answer(registryBody);
-                }
-
-                if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
-                {
-                    return Answer(namesBody);
-                }
-
-                if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
-                {
-                    return Answer(bucketBody);
-                }
-
                 if (target == firstRead || target == secondRead)
                 {
                     return Answer([], HttpStatusCode.NotFound);
@@ -766,7 +750,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                     return Answer(appliedBody);
                 }
 
-                throw new InvalidOperationException($"The test scripted no answer for {target}.");
+                return null;
             },
             async (target, cancellationToken) =>
             {
@@ -801,30 +785,11 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
         const string secondRead = "/v1/kv/" + secondKeyPath + "?consistent";
         var firstEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, firstKeyPath);
         var secondEntryPath = ConsulKeys.ForExpiryEntry(keyspacePath, 10, secondKeyPath);
-        var registryBody = RegistryBody(keyspacePath);
-        var namesBody = NamesBody("p/prod/_x/10/");
         var firstEntry = Entry(firstEntryPath, firstKeyPath, 5);
         var secondEntry = Entry(secondEntryPath, secondKeyPath, 6);
-        var bucketBody = EntriesBody([firstEntry, secondEntry]);
         var boomBody = "boom"u8.ToArray();
-        var handler = new ScriptedHandler(request =>
+        var handler = BucketHandler([firstEntry, secondEntry], target =>
         {
-            var target = request.RequestUri?.PathAndQuery;
-            if (target == "/v1/kv/p/_x/?recurse&consistent")
-            {
-                return Answer(registryBody);
-            }
-
-            if (target == "/v1/kv/p/prod/_x/?keys&separator=/")
-            {
-                return Answer(namesBody);
-            }
-
-            if (target == "/v1/kv/p/prod/_x/10/?recurse&consistent")
-            {
-                return Answer(bucketBody);
-            }
-
             if (target == firstRead)
             {
                 return Answer(boomBody, HttpStatusCode.InternalServerError);
@@ -835,7 +800,7 @@ public sealed class ConsulSweepTests(ConsulServers servers) : IDisposable
                 throw new InvalidOperationException("boom");
             }
 
-            throw new InvalidOperationException($"The test scripted no answer for {target}.");
+            return null;
         });
         var logger = new FakeLogger<ConsulSweep>();
         var sweep = CreateScriptedSweep(handler, logger);

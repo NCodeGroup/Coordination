@@ -216,7 +216,7 @@ internal sealed class ConsulSweeper(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            // The next tick sweeps again, and one failed sweep must not end the sweeping.
+            // As for a CoordinationException above, but logged as unexpected.
             Logger.SweepFaulted(exception);
         }
     }
