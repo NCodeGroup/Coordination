@@ -30,9 +30,10 @@ internal static class ConsulCall
         }
 
         // The first extension names the refusal; one is enough to refuse the operation.
-        foreach (var name in options.Extensions.Keys)
+        using var extensions = options.Extensions.GetEnumerator();
+        if (extensions.MoveNext())
         {
-            throw Refuse(name);
+            throw Refuse(extensions.Current.Key);
         }
     }
 

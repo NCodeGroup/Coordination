@@ -401,8 +401,8 @@ internal sealed class ConsulSweep(
     /// </summary>
     /// <param name="setPath">The path of the set's key.</param>
     /// <param name="cancellationToken">The token that cancels the sweep.</param>
-    /// <returns>The read of the set's key, which every entry of the set awaits, so it is a task.</returns>
-    private Task<ConsulSetCount?> ReadCountOnceAsync(
+    /// <returns>The read of the set's key, which every entry of the set awaits.</returns>
+    private ValueTask<ConsulSetCount?> ReadCountOnceAsync(
         string setPath,
         CancellationToken cancellationToken
     )
@@ -410,11 +410,12 @@ internal sealed class ConsulSweep(
         using var scope = Gate.EnterScope();
         if (!CountReads.TryGetValue(setPath, out var read))
         {
+            // The read is kept as a task, since each entry of the set awaits it.
             read = ReadCountAsync(setPath, cancellationToken).AsTask();
             CountReads.Add(setPath, read);
         }
 
-        return read;
+        return new ValueTask<ConsulSetCount?>(read);
     }
 
     /// <summary>
