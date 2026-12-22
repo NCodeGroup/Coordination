@@ -149,6 +149,12 @@ internal static class ConsulRecords
         return new RecordPage(revision, records) { ContinuationToken = token };
     }
 
+    /// <summary>
+    /// Orders two listed records by the digests of their paths.
+    /// </summary>
+    /// <param name="left">The first record, with its digest.</param>
+    /// <param name="right">The second record, with its digest.</param>
+    /// <returns>A negative number when the first digest sorts first, 0 when they are equal, else a positive one.</returns>
     private static int CompareDigests(
         (string Digest, ConsulKvEntry Entry) left,
         (string Digest, ConsulKvEntry Entry) right
