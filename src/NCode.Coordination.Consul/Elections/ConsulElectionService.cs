@@ -248,14 +248,9 @@ internal sealed class ConsulElectionService(
     /// <returns>The key, or null when it is absent or past its deadline.</returns>
     private static ConsulKvEntry? LiveOf(ConsulKvRead found, long now)
     {
-        if (found.Entries.IsEmpty)
-        {
-            return null;
-        }
+        var stored = found.Entries.IsEmpty ? null : found.Entries[0];
 
-        var stored = found.Entries[0];
-
-        return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
+        return ConsulStore.LiveOf(stored, now);
     }
 
     /// <summary>

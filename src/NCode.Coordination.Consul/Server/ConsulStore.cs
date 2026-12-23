@@ -223,13 +223,18 @@ internal sealed class ConsulStore
     )
     {
         var stored = await ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
-        if (stored is null)
-        {
-            return null;
-        }
 
-        return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
+        return LiveOf(stored, now);
     }
+
+    /// <summary>
+    /// Returns a key that a read found when it isn't past its deadline.
+    /// </summary>
+    /// <param name="stored">The key as a read found it, or null when it is absent.</param>
+    /// <param name="now">The instant to compare with the key's deadline, as Unix milliseconds.</param>
+    /// <returns>The key, or null when it is absent or past its deadline.</returns>
+    public static ConsulKvEntry? LiveOf(ConsulKvEntry? stored, long now) =>
+        stored is null || ConsulDeadline.IsPast(stored.Flags, now) ? null : stored;
 
     /// <summary>
     /// Creates a key with a deadline unless a key before its deadline holds its path: one transaction creates the key
