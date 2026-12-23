@@ -45,6 +45,11 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
     private ConsulWatchPace Pace { get; } = new(watches.Pauses);
 
     /// <summary>
+    /// Gets the seam that sends the requests to Consul.
+    /// </summary>
+    private ConsulServer Server => Watches.Store.Server;
+
+    /// <summary>
     /// Gets the index of the last answer, which the next blocking read waits to pass, or 0 before the first read.
     /// </summary>
     public ulong Index { get; private set; }
@@ -58,8 +63,8 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
     public async ValueTask<ConsulKvRead> ReadAsync(CancellationToken cancellationToken)
     {
         var consistent = Read with { Consistent = true };
-        var found = await Watches
-            .Store.Server.ReadAsync(Path, consistent, cancellationToken)
+        var found = await Server
+            .ReadAsync(Path, consistent, cancellationToken)
             .ConfigureAwait(false);
         Index = found.Index;
 
@@ -78,7 +83,7 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
         while (true)
         {
             var found = await ResumeAsync(
-                    (blocking, token) => Watches.Store.Server.ReadAsync(Path, blocking, token),
+                    (blocking, token) => Server.ReadAsync(Path, blocking, token),
                     cancellationToken
                 )
                 .ConfigureAwait(false);

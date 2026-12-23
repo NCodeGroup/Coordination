@@ -42,6 +42,11 @@ internal sealed class ConsulNotificationService(ConsulStore store, ConsulWatches
         watches ?? throw new ArgumentNullException(nameof(watches));
 
     /// <summary>
+    /// Gets the seam that sends the requests to Consul.
+    /// </summary>
+    private ConsulServer Server => Store.Server;
+
+    /// <summary>
     /// Gets the key encoding under the provider's prefix.
     /// </summary>
     private ConsulKeys Keys => Store.Keys;
@@ -54,7 +59,7 @@ internal sealed class ConsulNotificationService(ConsulStore store, ConsulWatches
     /// <summary>
     /// Gets the most messages that a topic's key keeps.
     /// </summary>
-    private int Kept => Store.Server.Settings.MessagesPerTopic;
+    private int Kept => Server.Settings.MessagesPerTopic;
 
     /// <inheritdoc />
     /// <remarks>
