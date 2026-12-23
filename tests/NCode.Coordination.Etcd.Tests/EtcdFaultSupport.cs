@@ -14,9 +14,10 @@ namespace NCode.Coordination.Etcd.Tests;
 internal static class EtcdFaultSupport
 {
     /// <summary>
-    /// Gets how long a test waits for a member to answer again.
+    /// Gets how long a test waits for a member to answer again, 60 seconds: room for a member that starts again on a
+    /// machine that other test runs load.
     /// </summary>
-    private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(30);
+    private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// Gets how long a test pauses between two tries of a call that failed as unavailable.

@@ -10,7 +10,8 @@ namespace NCode.Coordination.Etcd.Tests.Conformance;
 
 // etcd's clock advances only by waiting, so the target's clock waits (ADR-1050 rule 10).
 // The target drops only its own provider's connections, since every test shares the servers; a fault target's drop
-// also pauses or restarts the leader of a cluster that its test class owns (ADR-1055).
+// also pauses or restarts the leader of a cluster that its test class owns (ADR-1055). A restart target's members
+// commit to their disks, so its tests that let a session end open a longer session (ADR-1055 rule 1).
 internal static class EtcdConformance
 {
     /// <summary>
@@ -18,6 +19,30 @@ internal static class EtcdConformance
     /// still answers within while a test fills a set of the largest size one member at a time.
     /// </summary>
     private static TimeSpan LoadedRequestTimeout { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Gets the time to live of a session that a test lets end on a cluster whose fault restarts its leader, 6 seconds.
+    /// </summary>
+    private static TimeSpan RestartSessionDuration { get; } = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    /// Gets the longest that a session of <see cref="RestartSessionDuration"/> lasts after its opening, 10 seconds:
+    /// its time to live, and 4 seconds for the leader to end it on a machine that other test runs load.
+    /// </summary>
+    private static TimeSpan RestartSessionLongestEnd { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Gets the time to live of a session that a test lets end on a cluster whose fault restarts its leader.
+    /// </summary>
+    private static TimeToLive RestartSessionTimeToLive { get; } = new(RestartSessionDuration);
+
+    /// <summary>
+    /// Gets how a cluster whose fault restarts its leader times the sessions that a test lets end: each commit of its
+    /// members waits on a disk, which a machine loaded by other test runs slows, so a test has 3 seconds rather than 1
+    /// to write and read what a session holds before the session ends.
+    /// </summary>
+    private static SessionTiming RestartSessionTiming { get; } =
+        new(RestartSessionTimeToLive, RestartSessionLongestEnd);
 
     /// <summary>
     /// Creates the target of one conformance test on the authenticated single member of a release.
@@ -105,7 +130,7 @@ internal static class EtcdConformance
     /// <summary>
     /// Creates a provider over its own connections, probes it as a host's start does, and wraps it in a target whose
     /// clock waits and whose drop closes only the provider's connections and, given a cluster, pauses or restarts its
-    /// leader.
+    /// leader. On a cluster whose fault restarts its leader, the target also times the sessions that a test lets end.
     /// </summary>
     /// <param name="endpoints">The endpoints of the members.</param>
     /// <param name="profile">The profile of the provider under test.</param>
@@ -152,8 +177,14 @@ internal static class EtcdConformance
         Func<CancellationToken, ValueTask> drop = fault is null
             ? connections.DropAsync
             : token => InjectFaultAsync(fault, connections, token);
+        var sessionTiming = fault is { RestartsLeader: true } ? RestartSessionTiming : null;
 
-        return new ConformanceTarget(provider) { AdvanceClock = WaitAsync, DropConnections = drop };
+        return new ConformanceTarget(provider)
+        {
+            AdvanceClock = WaitAsync,
+            DropConnections = drop,
+            SessionTiming = sessionTiming,
+        };
     }
 
     /// <summary>
