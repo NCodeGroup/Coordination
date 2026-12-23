@@ -695,7 +695,21 @@ public sealed class ConsulElectionServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ResignAsync_Leading_DeletesTheKeyAfterACheckOfItsIndex()
+    public async Task ResignAsync_Leading_ChecksTheIndexOfTheKeyFirst()
+    {
+        var live = LeaderAt(StoredIndex, LiveDeadline);
+        var handler = new ConsulScriptedHandler(live, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.ResignAsync(Leadership, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
+        Assert.Equal(StoredIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task ResignAsync_Leading_DeletesTheKey()
     {
         var live = LeaderAt(StoredIndex, LiveDeadline);
         var handler = new ConsulScriptedHandler(live, ConsulScriptedAnswer.Applied);
@@ -705,8 +719,6 @@ public sealed class ConsulElectionServiceTests : IDisposable
 
         var operations = handler.Requests[1].KvOperations();
         Assert.Equal(2, operations.Length);
-        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
-        Assert.Equal(StoredIndex, operations[0].Index);
         Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[1].Verb);
         Assert.Equal(RolePath, operations[1].Key);
     }

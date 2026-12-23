@@ -249,9 +249,8 @@ public sealed class ConsulNotificationServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task PublishAsync_AbsentTopic_WritesTheFirstMessageWhileTheKeyIsAbsent()
+    public async Task PublishAsync_AbsentTopic_ChecksThatTheKeyIsAbsent()
     {
-        var expected = ConsulStates.WriteTopic(Topic, FirstNumber, [Payload]);
         var handler = new ConsulScriptedHandler(
             ConsulScriptedAnswer.NotFound,
             ConsulScriptedAnswer.Applied
@@ -264,6 +263,21 @@ public sealed class ConsulNotificationServiceTests : IDisposable
         Assert.Equal(2, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.CheckNotExists, operations[0].Verb);
         Assert.Equal(TopicPath, operations[0].Key);
+    }
+
+    [Fact]
+    public async Task PublishAsync_AbsentTopic_WritesTheFirstMessage()
+    {
+        var expected = ConsulStates.WriteTopic(Topic, FirstNumber, [Payload]);
+        var handler = new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            ConsulScriptedAnswer.Applied
+        );
+        var service = CreateService(handler);
+
+        await service.PublishAsync(Topic, Payload, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
         Assert.Equal(ConsulTxnKv.Verbs.Set, operations[1].Verb);
         Assert.Equal(expected, operations[1].Value);
     }
