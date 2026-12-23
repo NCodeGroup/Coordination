@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Server;
 
@@ -159,14 +158,9 @@ internal sealed class ConsulLeaseService(ConsulStore store, IConsulTokens tokens
     /// </returns>
     private static ulong? HeldUntil(ConsulKvRead found, long now)
     {
-        if (found.Entries.IsEmpty)
-        {
-            return null;
-        }
+        var stored = ConsulStore.LiveOf(found.First, now);
 
-        var stored = found.Entries[0];
-
-        return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored.Flags;
+        return stored?.Flags;
     }
 
     /// <summary>

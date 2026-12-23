@@ -35,7 +35,7 @@ public sealed class ConsulReleaseWaitTests : IDisposable
     private static TimeSpan PastTheDeadline { get; } = TimeSpan.FromSeconds(2);
 
     private static Func<ConsulKvRead, long, ulong?> HeldUntilItsFlags { get; } =
-        (found, _) => found.Entries.IsEmpty ? null : found.Entries[0].Flags;
+        (found, _) => found.First?.Flags;
 
     private ConsulTestScope Scope { get; } = new();
 

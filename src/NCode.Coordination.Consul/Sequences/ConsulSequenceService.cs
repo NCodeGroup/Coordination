@@ -126,7 +126,7 @@ internal sealed class ConsulSequenceService(ConsulStore store) : ISequenceServic
         // The read only chooses the index that the transaction's check names, so it need not be consistent.
         var read = new ConsulRead();
         var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
-        var stored = found.Entries.IsEmpty ? null : found.Entries[0];
+        var stored = found.First;
 
         var last = ConsulStates.CountOf(stored);
         if (last > long.MaxValue - amount)

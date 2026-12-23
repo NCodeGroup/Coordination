@@ -127,12 +127,9 @@ internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
         var now = ConsulDeadline.Now(Time);
         var read = new ConsulRead { Consistent = true };
         var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
-        if (found.Entries.IsEmpty || ConsulDeadline.IsPast(found.Entries[0].Flags, now))
-        {
-            return 0;
-        }
+        var stored = ConsulStore.LiveOf(found.First, now);
 
-        return ConsulStates.CountOf(found.Entries[0]);
+        return ConsulStates.CountOf(stored);
     }
 
     /// <inheritdoc />
