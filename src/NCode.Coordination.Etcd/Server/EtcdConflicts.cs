@@ -61,6 +61,20 @@ internal class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJitter jit
     }
 
     /// <summary>
+    /// Waits a random time, so that contending writers drift apart.
+    /// </summary>
+    /// <param name="ceiling">The longest wait, which <see cref="LastCeiling"/> caps.</param>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>A task that completes after the wait.</returns>
+    public async ValueTask PauseAsync(TimeSpan ceiling, CancellationToken cancellationToken)
+    {
+        var capped = ceiling < LastCeiling ? ceiling : LastCeiling;
+        var delay = Jitter.Next(capped);
+
+        await Task.Delay(delay, Time, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Runs an attempt until it is done or the attempts are used up, waiting a random time before each repeat.
     /// </summary>
     /// <typeparam name="T">The type that the attempt returns.</typeparam>
@@ -83,8 +97,7 @@ internal class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJitter jit
             if (attempts > 0)
             {
                 var ceiling = Ceiling(attempts);
-                var delay = Jitter.Next(ceiling);
-                await Task.Delay(delay, Time, cancellationToken).ConfigureAwait(false);
+                await PauseAsync(ceiling, cancellationToken).ConfigureAwait(false);
             }
 
             var (done, result) = await attempt(cancellationToken).ConfigureAwait(false);
