@@ -1,8 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Tests.Servers;
-using NCode.Coordination.Etcd.Values;
+using static NCode.Coordination.Etcd.Tests.Servers.EtcdTallyAnswers;
 
 namespace NCode.Coordination.Etcd.Sequences.Tests;
 
@@ -17,51 +18,26 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     private EtcdSequenceService CreateService(params IEnumerable<string> answers)
     {
         var server = EtcdScriptedServers.Create(Scope, answers);
-        var keys = EtcdTestScope.CreateKeys();
+        var leases = new EtcdLeases(server, TimeProvider.System);
         var conflicts = EtcdTestScope.CreateConflicts();
+        var tallies = EtcdTestScope.CreateTallies(
+            server,
+            leases,
+            conflicts,
+            EtcdSequenceService.Kind
+        );
 
-        return new EtcdSequenceService(server, keys, conflicts);
+        return new EtcdSequenceService(tallies);
     }
 
     #region Constructor Tests
 
     [Fact]
-    public void Constructor_NullServer_Throws()
+    public void Constructor_NullTallies_Throws()
     {
-        var keys = EtcdTestScope.CreateKeys();
-        var conflicts = EtcdTestScope.CreateConflicts();
+        var exception = Assert.Throws<ArgumentNullException>(() => new EtcdSequenceService(null!));
 
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSequenceService(null!, keys, conflicts)
-        );
-
-        Assert.Equal("server", exception.ParamName);
-    }
-
-    [Fact]
-    public void Constructor_NullKeys_Throws()
-    {
-        var server = EtcdScriptedServers.Create(Scope);
-        var conflicts = EtcdTestScope.CreateConflicts();
-
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSequenceService(server, null!, conflicts)
-        );
-
-        Assert.Equal("keys", exception.ParamName);
-    }
-
-    [Fact]
-    public void Constructor_NullConflicts_Throws()
-    {
-        var server = EtcdScriptedServers.Create(Scope);
-        var keys = EtcdTestScope.CreateKeys();
-
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSequenceService(server, keys, null!)
-        );
-
-        Assert.Equal("conflicts", exception.ParamName);
+        Assert.Equal("tallies", exception.ParamName);
     }
 
     #endregion
@@ -84,9 +60,8 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     public async Task NextAsync_SequenceAtTheLargestNumber_ThrowsLimitExceeded()
     {
         var key = Keyspace.CreateKey("a");
-        var value = EtcdStates.Write(key, long.MaxValue);
-        var stored = Convert.ToBase64String(value);
-        var answer = $$"""{"kvs":[{"value":"{{stored}}","mod_revision":"3"}]}""";
+        var stored = Stored(key, long.MaxValue, 3);
+        var answer = Held(3, stored);
         var service = CreateService(answer);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
@@ -119,7 +94,9 @@ public sealed class EtcdSequenceServiceTests : IDisposable
     [InlineData(CoordinationLimits.MaxSequenceBlock)]
     public async Task ReserveAsync_CountAtABound_ReservesTheBlock(int count)
     {
-        var service = CreateService("{}", """{"succeeded":true}""");
+        var read = Held(3, Empty);
+        var written = Held(4, Done);
+        var service = CreateService(read, written);
         var key = Keyspace.CreateKey("a");
 
         var block = await service.ReserveAsync(
