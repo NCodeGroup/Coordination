@@ -282,9 +282,8 @@ public sealed class ConsulMembershipServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task JoinAsync_EmptyGroup_LocksTheMembersKeyWhileItIsAbsent()
+    public async Task JoinAsync_EmptyGroup_ChecksThatTheMembersKeyIsAbsent()
     {
-        var expected = ConsulStates.WriteGroupMember(Group, Node);
         var path = PathOf(NodeId);
         var empty = GroupAt(StoredIndex);
         var handler = new ConsulScriptedHandler(empty, ConsulScriptedAnswer.Applied);
@@ -293,12 +292,37 @@ public sealed class ConsulMembershipServiceTests : IDisposable
         await service.JoinAsync(Group, Node, null, TestContext.Current.CancellationToken);
 
         var operations = handler.Requests[1].KvOperations();
-        Assert.Equal(3, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.CheckNotExists, operations[1].Verb);
         Assert.Equal(path, operations[1].Key);
+    }
+
+    [Fact]
+    public async Task JoinAsync_EmptyGroup_LocksTheMembersKeyWithTheSession()
+    {
+        var path = PathOf(NodeId);
+        var empty = GroupAt(StoredIndex);
+        var handler = new ConsulScriptedHandler(empty, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.JoinAsync(Group, Node, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
         Assert.Equal(ConsulTxnKv.Verbs.Lock, operations[2].Verb);
         Assert.Equal(path, operations[2].Key);
         Assert.Equal(SessionText, operations[2].Session);
+    }
+
+    [Fact]
+    public async Task JoinAsync_EmptyGroup_WritesTheMembersValueInTheLock()
+    {
+        var expected = ConsulStates.WriteGroupMember(Group, Node);
+        var empty = GroupAt(StoredIndex);
+        var handler = new ConsulScriptedHandler(empty, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.JoinAsync(Group, Node, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
         Assert.Equal(expected, operations[2].Value);
     }
 
@@ -355,7 +379,7 @@ public sealed class ConsulMembershipServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task JoinAsync_SessionUnderAnotherNodeId_DeletesThatEntryAfterACheckOfItsIndex()
+    public async Task JoinAsync_SessionUnderAnotherNodeId_ChecksTheIndexOfThatEntry()
     {
         var other = PathOf(OtherNodeId);
         var before = new Member(Session, OtherNodeId, Address);
@@ -366,12 +390,40 @@ public sealed class ConsulMembershipServiceTests : IDisposable
         await service.JoinAsync(Group, Node, null, TestContext.Current.CancellationToken);
 
         var operations = handler.Requests[1].KvOperations();
-        Assert.Equal(5, operations.Length);
         Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[1].Verb);
         Assert.Equal(other, operations[1].Key);
-        Assert.Equal(ConsulTxnKv.Verbs.CheckNotExists, operations[2].Verb);
+        Assert.Equal(StoredIndex, operations[1].Index);
+    }
+
+    [Fact]
+    public async Task JoinAsync_SessionUnderAnotherNodeId_DeletesThatEntry()
+    {
+        var other = PathOf(OtherNodeId);
+        var before = new Member(Session, OtherNodeId, Address);
+        var joined = GroupAt(StoredIndex, before);
+        var handler = new ConsulScriptedHandler(joined, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.JoinAsync(Group, Node, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
         Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[3].Verb);
         Assert.Equal(other, operations[3].Key);
+    }
+
+    [Fact]
+    public async Task JoinAsync_SessionUnderAnotherNodeId_LocksTheNewKeyWhileItIsAbsent()
+    {
+        var before = new Member(Session, OtherNodeId, Address);
+        var joined = GroupAt(StoredIndex, before);
+        var handler = new ConsulScriptedHandler(joined, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.JoinAsync(Group, Node, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
+        Assert.Equal(5, operations.Length);
+        Assert.Equal(ConsulTxnKv.Verbs.CheckNotExists, operations[2].Verb);
         Assert.Equal(ConsulTxnKv.Verbs.Lock, operations[4].Verb);
     }
 
@@ -537,7 +589,23 @@ public sealed class ConsulMembershipServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task LeaveAsync_SessionIsAMember_DeletesItsEntryAfterACheckOfItsIndex()
+    public async Task LeaveAsync_SessionIsAMember_ChecksTheIndexOfItsEntryFirst()
+    {
+        var path = PathOf(NodeId);
+        var joined = GroupAt(StoredIndex, Node, OtherNode);
+        var handler = new ConsulScriptedHandler(joined, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.LeaveAsync(Group, Session, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
+        Assert.Equal(path, operations[0].Key);
+        Assert.Equal(StoredIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task LeaveAsync_SessionIsAMember_DeletesOnlyItsEntry()
     {
         var path = PathOf(NodeId);
         var joined = GroupAt(StoredIndex, Node, OtherNode);
@@ -548,9 +616,6 @@ public sealed class ConsulMembershipServiceTests : IDisposable
 
         var operations = handler.Requests[1].KvOperations();
         Assert.Equal(2, operations.Length);
-        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[0].Verb);
-        Assert.Equal(path, operations[0].Key);
-        Assert.Equal(StoredIndex, operations[0].Index);
         Assert.Equal(ConsulTxnKv.Verbs.Delete, operations[1].Verb);
         Assert.Equal(path, operations[1].Key);
     }
