@@ -10,7 +10,27 @@ public sealed class ConsulClusterTests : IDisposable
 {
     private const int ServerCount = 3;
 
+    private const int SingleServerCount = 1;
+
     private const int OnlyServer = 0;
+
+    private const int FirstServer = 0;
+
+    private const int SecondServer = 1;
+
+    private const int ThirdServer = 2;
+
+    private const string FirstAddress = "172.18.0.2:8300";
+
+    private const string SecondAddress = "172.18.0.3:8300";
+
+    private const string ThirdAddress = "172.18.0.4:8300";
+
+    private const string OutsideAddress = "172.18.0.9:8300";
+
+    private static IReadOnlyList<string> Own { get; } = [FirstAddress, SecondAddress, ThirdAddress];
+
+    private static Uri Unreachable { get; } = new("http://127.0.0.1:1/");
 
     private static ReadOnlyMemory<byte> Value { get; } = "v"u8.ToArray();
 
@@ -26,6 +46,84 @@ public sealed class ConsulClusterTests : IDisposable
 
         return new ConsulServer(transport, settings);
     }
+
+    #region AgreedLeader Tests
+
+    [Fact]
+    public void AgreedLeader_WhenEveryServerNamesTheSameServer_ReturnsThatServer()
+    {
+        string?[] named = [SecondAddress, SecondAddress, SecondAddress];
+
+        var leader = ConsulCluster.AgreedLeader(named, Own, ConsulCluster.NoServer);
+
+        Assert.Equal(SecondServer, leader);
+    }
+
+    [Fact]
+    public void AgreedLeader_WhenAServerDidNotAnswer_ReturnsNoServer()
+    {
+        string?[] named = [SecondAddress, null, SecondAddress];
+
+        var leader = ConsulCluster.AgreedLeader(named, Own, ConsulCluster.NoServer);
+
+        Assert.Equal(ConsulCluster.NoServer, leader);
+    }
+
+    [Fact]
+    public void AgreedLeader_WhenAServerNamesNoLeader_ReturnsNoServer()
+    {
+        string?[] named = [SecondAddress, string.Empty, SecondAddress];
+
+        var leader = ConsulCluster.AgreedLeader(named, Own, ConsulCluster.NoServer);
+
+        Assert.Equal(ConsulCluster.NoServer, leader);
+    }
+
+    [Fact]
+    public void AgreedLeader_WhenTheServersDisagree_ReturnsNoServer()
+    {
+        string?[] named = [SecondAddress, ThirdAddress, SecondAddress];
+
+        var leader = ConsulCluster.AgreedLeader(named, Own, ConsulCluster.NoServer);
+
+        Assert.Equal(ConsulCluster.NoServer, leader);
+    }
+
+    [Fact]
+    public void AgreedLeader_WhenTheLeaderIsNoneOfTheServers_ReturnsNoServer()
+    {
+        string?[] named = [OutsideAddress, OutsideAddress, OutsideAddress];
+
+        var leader = ConsulCluster.AgreedLeader(named, Own, ConsulCluster.NoServer);
+
+        Assert.Equal(ConsulCluster.NoServer, leader);
+    }
+
+    [Fact]
+    public void AgreedLeader_WhenOnlyTheExcludedServerDisagrees_ReturnsTheOthersLeader()
+    {
+        string?[] named = [FirstAddress, ThirdAddress, ThirdAddress];
+
+        var leader = ConsulCluster.AgreedLeader(named, Own, FirstServer);
+
+        Assert.Equal(ThirdServer, leader);
+    }
+
+    #endregion
+
+    #region ReadLeaderAsync Tests
+
+    [Fact]
+    public async Task ReadLeaderAsync_WhenTheServerDoesNotAnswer_ReturnsNull()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var named = await ConsulCluster.ReadLeaderAsync(Unreachable, cancellationToken);
+
+        Assert.Null(named);
+    }
+
+    #endregion
 
     #region WaitForLeaderAsync Tests
 
@@ -65,7 +163,11 @@ public sealed class ConsulClusterTests : IDisposable
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var image = ConsulImages.Of(release);
-        await using var cluster = await ConsulCluster.StartOnDiskAsync(image, 1, cancellationToken);
+        await using var cluster = await ConsulCluster.StartOnDiskAsync(
+            image,
+            SingleServerCount,
+            cancellationToken
+        );
         var key = NewKey("restart");
         var before = CreateServer(cluster.Address);
         _ = await before.PutAsync(key, Value, cancellationToken);

@@ -278,6 +278,86 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     }
 
     /// <summary>
+    /// Finds the leader that every server but one names, from the address that each server named its leader by and the
+    /// address by which the servers name each server.
+    /// </summary>
+    /// <param name="named">
+    /// The address that each server named its leader by, empty when it named none, or null when it didn't answer.
+    /// </param>
+    /// <param name="own">The address by which the servers name each server.</param>
+    /// <param name="excluded">The index of the server whose answer is skipped, or <see cref="NoServer"/>.</param>
+    /// <returns>
+    /// The index of the leader when every other server answered, they all name the same server and that server is one
+    /// of them; otherwise <see cref="NoServer"/>.
+    /// </returns>
+    internal static int AgreedLeader(
+        IReadOnlyList<string?> named,
+        IReadOnlyList<string> own,
+        int excluded
+    )
+    {
+        string? agreed = null;
+        var leader = NoServer;
+        for (var index = 0; index < named.Count; index++)
+        {
+            if (index == excluded)
+            {
+                continue;
+            }
+
+            var answer = named[index];
+            if (string.IsNullOrEmpty(answer))
+            {
+                return NoServer;
+            }
+
+            if (agreed is not null && !string.Equals(answer, agreed, StringComparison.Ordinal))
+            {
+                return NoServer;
+            }
+
+            agreed = answer;
+            if (string.Equals(answer, own[index], StringComparison.Ordinal))
+            {
+                leader = index;
+            }
+        }
+
+        return leader;
+    }
+
+    /// <summary>
+    /// Reads the leader that one server names, through a seam of the read's own, as no token.
+    /// </summary>
+    /// <param name="address">The address of the server's HTTP API on the host.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>
+    /// The address that the server names its leader by, empty when it names none, or null when the read failed as
+    /// unavailable, as when the server didn't answer.
+    /// </returns>
+    internal static async ValueTask<string?> ReadLeaderAsync(
+        Uri address,
+        CancellationToken cancellationToken
+    )
+    {
+        var settings = new ConsulSettings(address, ConsulTestScope.KeyPrefix)
+        {
+            RequestTimeout = StatusTimeout,
+        };
+        using var transport = ConsulTransport.Create();
+        var server = new ConsulServer(transport, settings);
+        try
+        {
+            return await server.LeaderAsync(cancellationToken);
+        }
+        catch (CoordinationException exception)
+            when (exception.Code == CoordinationErrorCodes.Unavailable)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// Gets the address of a server's HTTP API on the host.
     /// </summary>
     /// <param name="server">The container of the server.</param>
@@ -402,64 +482,22 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         CancellationToken cancellationToken
     )
     {
-        string? agreed = null;
-        var leader = NoServer;
+        var named = new string?[Servers.Length];
+        var own = new string[Servers.Length];
         for (var index = 0; index < Servers.Length; index++)
         {
+            own[index] = string.Empty;
             if (index == excluded)
             {
                 continue;
             }
 
-            var named = await ReadLeaderAsync(index, cancellationToken);
-            if (string.IsNullOrEmpty(named))
-            {
-                return NoServer;
-            }
-
-            if (agreed is not null && !string.Equals(named, agreed, StringComparison.Ordinal))
-            {
-                return NoServer;
-            }
-
-            agreed = named;
-            var own = ServerAddressOf(index);
-            if (string.Equals(named, own, StringComparison.Ordinal))
-            {
-                leader = index;
-            }
+            var address = AddressOf(index);
+            named[index] = await ReadLeaderAsync(address, cancellationToken);
+            own[index] = ServerAddressOf(index);
         }
 
-        return leader;
-    }
-
-    /// <summary>
-    /// Reads the leader that one server names, through a seam of the read's own, as no token.
-    /// </summary>
-    /// <param name="index">The index of the server.</param>
-    /// <param name="cancellationToken">The token that cancels the read.</param>
-    /// <returns>
-    /// The address that the server names its leader by, empty when it names none, or null when the read failed as
-    /// unavailable, as when the server didn't answer.
-    /// </returns>
-    private async ValueTask<string?> ReadLeaderAsync(int index, CancellationToken cancellationToken)
-    {
-        var address = AddressOf(index);
-        var settings = new ConsulSettings(address, ConsulTestScope.KeyPrefix)
-        {
-            RequestTimeout = StatusTimeout,
-        };
-        using var transport = ConsulTransport.Create();
-        var server = new ConsulServer(transport, settings);
-        try
-        {
-            return await server.LeaderAsync(cancellationToken);
-        }
-        catch (CoordinationException exception)
-            when (exception.Code == CoordinationErrorCodes.Unavailable)
-        {
-            return null;
-        }
+        return AgreedLeader(named, own, excluded);
     }
 
     /// <summary>
