@@ -142,19 +142,6 @@ public sealed class ConsulRecordViewTests
     }
 
     [Fact]
-    public void Resync_RecordPastItsDeadline_LeavesItOut()
-    {
-        var past = EntryAt(FirstKey, FirstIndex, PastDeadline);
-        var live = EntryAt(SecondKey, SecondIndex);
-        var view = ViewOf(past, live);
-        var found = ReadOf(live);
-
-        var changes = view.Advance(found, Now);
-
-        Assert.Empty(changes);
-    }
-
-    [Fact]
     public void Resync_RecordPastItsDeadline_TakesNoDeadlineFromIt()
     {
         var past = EntryAt(FirstKey, FirstIndex, PastDeadline);
@@ -373,6 +360,19 @@ public sealed class ConsulRecordViewTests
         var change = Assert.Single(changes);
         Assert.Equal(RecordChangeKind.Deleted, change.Kind);
         Assert.Equal(FirstKey, change.Key);
+    }
+
+    [Fact]
+    public void Advance_RecordLeftOutByTheResync_ReturnsNoDeletion()
+    {
+        var past = EntryAt(FirstKey, FirstIndex, PastDeadline);
+        var live = EntryAt(SecondKey, SecondIndex);
+        var view = ViewOf(past, live);
+        var found = ReadOf(live);
+
+        var changes = view.Advance(found, Now);
+
+        Assert.Empty(changes);
     }
 
     [Fact]
