@@ -20,7 +20,7 @@ namespace NCode.Coordination.Resp.Server;
 /// <param name="time">The time provider that the grace waits on.</param>
 /// <param name="feed">What to dispose with the reader, or null.</param>
 /// <param name="logger">The logger that reports a failed read of the channel's number.</param>
-internal sealed class RespChannelReader(
+internal class RespChannelReader(
     ChannelReader<RespSignal> signals,
     Func<CancellationToken, ValueTask<long>> readNumber,
     TimeProvider time,

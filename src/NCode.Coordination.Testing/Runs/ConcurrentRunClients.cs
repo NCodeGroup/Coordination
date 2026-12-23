@@ -9,10 +9,7 @@ namespace NCode.Coordination.Testing.Runs;
 /// </summary>
 /// <param name="steps">The number of steps each client runs.</param>
 /// <param name="step">The step to run, given the client, the index of the step and the run's token.</param>
-internal sealed class ConcurrentRunClients(
-    int steps,
-    Func<int, int, CancellationToken, ValueTask> step
-)
+internal class ConcurrentRunClients(int steps, Func<int, int, CancellationToken, ValueTask> step)
 {
     /// <summary>
     /// The number of steps left before half of all the steps are done, which each client decrements atomically.

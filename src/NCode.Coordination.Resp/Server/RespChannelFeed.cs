@@ -18,7 +18,7 @@ namespace NCode.Coordination.Resp.Server;
 /// <param name="timer">The timer of the periodic check.</param>
 /// <param name="logger">The logger that reports a failed unsubscribe.</param>
 /// <exception cref="ArgumentNullException">The queue, the subscription, the events, the timer or the logger is null.</exception>
-internal sealed class RespChannelFeed(
+internal class RespChannelFeed(
     Channel<RespSignal> queue,
     ChannelMessageQueue subscription,
     RespConnectionSignals events,

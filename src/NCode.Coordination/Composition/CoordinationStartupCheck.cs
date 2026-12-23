@@ -10,7 +10,7 @@ namespace NCode.Coordination.Composition;
 /// composition that cannot keep its requirements or a server that doesn't keep what its provider declares.
 /// </summary>
 /// <param name="composition">The application's composition.</param>
-internal sealed class CoordinationStartupCheck(CoordinationComposition composition)
+internal class CoordinationStartupCheck(CoordinationComposition composition)
     : IHostedLifecycleService
 {
     /// <summary>
