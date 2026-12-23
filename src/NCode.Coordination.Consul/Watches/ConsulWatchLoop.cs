@@ -112,14 +112,25 @@ internal sealed class ConsulWatchLoop(
 
     /// <summary>
     /// Gets the step that reads on until an answer's index differs from the last answer's: the one in flight, or a new
-    /// one when none is.
+    /// one when none is, unless the loop has kept an answer that the watch hasn't seen.
     /// </summary>
+    /// <param name="seen">The count of the loop's answers that the watch has seen.</param>
     /// <returns>
-    /// The step, which completes once the loop keeps such an answer, or fails as the read that ended it failed.
+    /// A completed step when the loop has kept an answer that the watch hasn't seen, so the watch takes it instead of
+    /// waiting for the next; else the step, which completes once the loop keeps such an answer, or fails as the read
+    /// that ended it failed.
     /// </returns>
-    public Task Next()
+    public Task Next(long seen)
     {
         using var scope = Gate.EnterScope();
+
+        // A step that completed after the watch last looked is complete, so a new step would read on from its answer
+        // and the watch would wait for the answer after it, missing the one it holds.
+        if (Generation != seen)
+        {
+            return Task.CompletedTask;
+        }
+
         if (Step is null || Step.IsCompleted)
         {
             // The step runs on the thread pool, not on the call of the watch that starts it, which may stop waiting

@@ -22,6 +22,8 @@ public sealed class ConsulWatchesTests : IDisposable
 
     private const ulong NextIndex = 9;
 
+    private const long NothingSeen = 0;
+
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static NullLogger<ConsulWatches> Logger { get; } = NullLogger<ConsulWatches>.Instance;
@@ -343,7 +345,7 @@ public sealed class ConsulWatchesTests : IDisposable
 
         watches.Leave(loop);
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => loop.Next());
+        await Assert.ThrowsAsync<OperationCanceledException>(() => loop.Next(NothingSeen));
         Assert.Empty(handler.Requests);
     }
 

@@ -36,6 +36,10 @@ public sealed class ConsulWatchLoopTests : IDisposable
 
     private const ulong LaterIndex = 11;
 
+    private const long NothingSeen = 0;
+
+    private const long FirstSeen = 1;
+
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static TimeSpan Refill { get; } = TimeSpan.FromMilliseconds(250);
@@ -217,7 +221,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(next);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal(BlockingRoute, request.Target);
@@ -231,7 +235,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var read = new ConsulRead { Recurse = true };
         var loop = CreateLoop(handler, read);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var request = Assert.Single(handler.Requests);
         Assert.Equal(PrefixBlockingRoute, request.Target);
@@ -244,7 +248,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(next);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var (latest, generation, resetGeneration) = loop.Snapshot();
         Assert.Equal(NextIndex, latest.Index);
@@ -260,7 +264,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(same, next);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var (latest, generation, _) = loop.Snapshot();
         Assert.Equal(2, handler.Requests.Count);
@@ -275,7 +279,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(lower);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var (latest, generation, resetGeneration) = loop.Snapshot();
         Assert.Equal(LowerIndex, latest.Index);
@@ -291,7 +295,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(unindexed);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var (latest, _, resetGeneration) = loop.Snapshot();
         Assert.Equal(NoIndex, latest.Index);
@@ -305,9 +309,9 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var later = At(LaterIndex);
         var handler = new ConsulScriptedHandler(next, later);
         var loop = CreateKeyLoop(handler);
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
-        await loop.Next();
+        await loop.Next(FirstSeen);
 
         var requests = handler.Requests;
         Assert.Equal(2, requests.Count);
@@ -319,14 +323,28 @@ public sealed class ConsulWatchLoopTests : IDisposable
     {
         var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Unanswered);
         var loop = CreateKeyLoop(handler);
-        var first = loop.Next();
+        var first = loop.Next(NothingSeen);
         await handler.Holding;
 
-        var second = loop.Next();
+        var second = loop.Next(NothingSeen);
 
         Assert.Same(first, second);
         Assert.Single(handler.Requests);
         loop.Stop();
+    }
+
+    [Fact]
+    public async Task Next_AnAnswerWasKeptSinceTheWatchLooked_ReturnsACompletedStepWithoutARead()
+    {
+        var next = At(NextIndex);
+        var handler = new ConsulScriptedHandler(next);
+        var loop = CreateKeyLoop(handler);
+        await loop.Next(NothingSeen);
+
+        var step = loop.Next(NothingSeen);
+
+        Assert.True(step.IsCompletedSuccessfully);
+        Assert.Single(handler.Requests);
     }
 
     [Fact]
@@ -336,7 +354,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Unavailable, next);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var requests = handler.Requests;
         Assert.Equal(2, requests.Count);
@@ -350,7 +368,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Unavailable, next);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var pause = Assert.Single(Pauses.DueTimes);
         Assert.Equal(ResumePause, pause);
@@ -367,7 +385,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var opened = ReadAt(FirstIndex);
         var loop = new ConsulWatchLoop(watches, Path, read, opened);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var records = logger.Collector.GetSnapshot();
         var record = Assert.Single(records);
@@ -381,7 +399,9 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Forbidden);
         var loop = CreateKeyLoop(handler);
 
-        var exception = await Assert.ThrowsAsync<CoordinationException>(() => loop.Next());
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            loop.Next(NothingSeen)
+        );
 
         Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
     }
@@ -394,7 +414,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(same, next);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         Assert.Empty(Pauses.DueTimes);
     }
@@ -407,7 +427,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler(same, same, next);
         var loop = CreateKeyLoop(handler);
 
-        await loop.Next();
+        await loop.Next(NothingSeen);
 
         var pause = Assert.Single(Pauses.DueTimes);
         Assert.Equal(Refill, pause);
@@ -422,7 +442,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
     {
         var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.Unanswered);
         var loop = CreateKeyLoop(handler);
-        var step = loop.Next();
+        var step = loop.Next(NothingSeen);
         await handler.Holding;
 
         loop.Stop();
@@ -438,7 +458,7 @@ public sealed class ConsulWatchLoopTests : IDisposable
 
         loop.Stop();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => loop.Next());
+        await Assert.ThrowsAsync<OperationCanceledException>(() => loop.Next(NothingSeen));
         Assert.Empty(handler.Requests);
     }
 

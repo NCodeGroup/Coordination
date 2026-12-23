@@ -115,7 +115,7 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
                 return answer;
             }
 
-            var step = loop.Next();
+            var step = loop.Next(Seen);
             await step.WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
@@ -167,7 +167,7 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
                     return null;
                 }
 
-                var step = loop.Next();
+                var step = loop.Next(Seen);
                 var first = await Task.WhenAny(timer, step).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 if (first == timer)
