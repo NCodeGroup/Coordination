@@ -14,6 +14,7 @@ namespace NCode.Coordination.Consul.Tests.Conformance;
 // least 10 seconds and up to twice its time to live after its last renewal, so the tests that let a session end wait
 // in real time (ADR-1042 rule 10). The targets turn the sweep off and write under a prefix of their own, so that no
 // sweep, a target's or another test's, deletes a key that a fake clock still holds live.
+// A target drops only its own provider's connections, since every test shares the servers (ADR-1058).
 internal static class ConsulConformance
 {
     /// <summary>
@@ -72,7 +73,14 @@ internal static class ConsulConformance
             SweepInterval = Timeout.InfiniteTimeSpan,
         };
 
-        return CreateTargetAsync(settings, ConsulProfiles.SingleServer, cancellationToken);
+        var connections = new ConsulConnections();
+
+        return CreateTargetAsync(
+            settings,
+            ConsulProfiles.SingleServer,
+            connections,
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -99,26 +107,32 @@ internal static class ConsulConformance
             SweepInterval = Timeout.InfiniteTimeSpan,
         };
 
-        return CreateTargetAsync(settings, ConsulProfiles.Cluster, cancellationToken);
+        var connections = new ConsulConnections();
+
+        return CreateTargetAsync(settings, ConsulProfiles.Cluster, connections, cancellationToken);
     }
 
     /// <summary>
-    /// Creates a provider over a client of its own whose host's clock is a fake one, probes it as a host's start does,
-    /// and wraps it in a target that moves that clock and names how Consul times its sessions.
+    /// Creates a provider over connections of its own whose host's clock is a fake one, probes it as a host's start
+    /// does, and wraps it in a target that moves that clock, drops those connections and names how Consul times its
+    /// sessions.
     /// </summary>
     /// <param name="settings">The settings of the provider under test.</param>
     /// <param name="profile">The profile of the provider under test.</param>
+    /// <param name="connections">The connections that the provider opens, which the target's drop drops.</param>
     /// <param name="cancellationToken">The token that cancels the creation.</param>
     /// <returns>The target of the test.</returns>
     private static async ValueTask<ConformanceTarget> CreateTargetAsync(
         ConsulSettings settings,
         ConsulProfile profile,
+        ConsulConnections connections,
         CancellationToken cancellationToken
     )
     {
         var time = new FakeTimeProvider(Start);
         var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
-        var transport = ConsulTransport.Create();
+        var handler = connections.CreateHandler();
+        var transport = ConsulTransport.Create(handler);
         var provider = new ConsulProvider(transport, profile, settings, host);
 
         try
@@ -138,6 +152,7 @@ internal static class ConsulConformance
                 time.Advance(duration);
                 return ValueTask.CompletedTask;
             },
+            DropConnections = connections.DropAsync,
             SessionTiming = SessionTiming,
         };
     }
