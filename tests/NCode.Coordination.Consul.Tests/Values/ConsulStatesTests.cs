@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using System.Text;
 using NCode.Coordination.Consul.Wire;
 
@@ -10,6 +11,16 @@ public sealed class ConsulStatesTests
 {
     private const string UnreadableMessage =
         "A value under the provider's key prefix in Consul isn't one the provider wrote, so the operation stopped.";
+
+    private const string SessionText = "0ddbea7d-4e4a-8513-5874-b4f82890d678";
+
+    private const string NodeId = "n1";
+
+    private const string Address = "10.0.0.4:5000";
+
+    private const string MetadataName = "conformance.zone";
+
+    private const string MetadataValue = "a";
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
@@ -24,6 +35,13 @@ public sealed class ConsulStatesTests
     private static byte[] Data { get; } = [1, 2];
 
     private static OwnerToken Owner { get; } = new("own1");
+
+    private static SessionId Session { get; } = new(Keyspace, SessionText);
+
+    private static Member Node { get; } = new(Session, NodeId, Address);
+
+    private static ImmutableDictionary<string, string> Metadata { get; } =
+        ImmutableDictionary<string, string>.Empty.Add(MetadataName, MetadataValue);
 
     public static TheoryData<KeySegment> Members { get; } =
     [KeySegment.FromString("m1"), KeySegment.FromInt64(-5), KeySegment.FromGuid(MemberId)];
@@ -192,6 +210,117 @@ public sealed class ConsulStatesTests
         );
 
         Assert.Equal("owner", exception.ParamName);
+    }
+
+    [Fact]
+    public void WriteGrant_KeyOwnerAndData_WritesTheData()
+    {
+        const string expected =
+            """{"v":1,"key":[{"t":"a"},{"n":2}],"count":0,"owner":"own1","data":"AQI="}""";
+
+        var value = ConsulStates.WriteGrant(Key, Owner, Data);
+
+        var text = Encoding.UTF8.GetString(value);
+        Assert.Equal(expected, text);
+    }
+
+    [Fact]
+    public void WriteGrant_EmptyData_WritesNoData()
+    {
+        const string expected = """{"v":1,"key":[{"t":"a"},{"n":2}],"count":0,"owner":"own1"}""";
+
+        var value = ConsulStates.WriteGrant(Key, Owner, ReadOnlyMemory<byte>.Empty);
+
+        var text = Encoding.UTF8.GetString(value);
+        Assert.Equal(expected, text);
+    }
+
+    #endregion
+
+    #region WriteTopic Tests
+
+    [Fact]
+    public void WriteTopic_TopicCountAndMessages_WritesThem()
+    {
+        const string expected =
+            """{"v":1,"key":[{"t":"a"},{"n":2}],"count":3,"messages":["AQI="]}""";
+        byte[][] messages = [Data];
+
+        var value = ConsulStates.WriteTopic(Key, 3, messages);
+
+        var text = Encoding.UTF8.GetString(value);
+        Assert.Equal(expected, text);
+    }
+
+    [Fact]
+    public void WriteTopic_NullTopic_Throws()
+    {
+        byte[][] messages = [Data];
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulStates.WriteTopic(null!, 3, messages)
+        );
+
+        Assert.Equal("topic", exception.ParamName);
+    }
+
+    [Fact]
+    public void WriteTopic_NullMessages_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulStates.WriteTopic(Key, 3, null!)
+        );
+
+        Assert.Equal("messages", exception.ParamName);
+    }
+
+    #endregion
+
+    #region WriteGroupMember Tests
+
+    [Fact]
+    public void WriteGroupMember_MemberWithoutMetadata_WritesItsNodeAndAddress()
+    {
+        const string expected =
+            """{"v":1,"key":[{"t":"a"},{"n":2}],"count":0,"node":"n1","address":"10.0.0.4:5000"}""";
+
+        var value = ConsulStates.WriteGroupMember(Key, Node);
+
+        var text = Encoding.UTF8.GetString(value);
+        Assert.Equal(expected, text);
+    }
+
+    [Fact]
+    public void WriteGroupMember_MemberWithMetadata_WritesItsMetadata()
+    {
+        const string expected =
+            """{"v":1,"key":[{"t":"a"},{"n":2}],"count":0,"node":"n1","address":"10.0.0.4:5000","metadata":{"conformance.zone":"a"}}""";
+        var member = new Member(Session, NodeId, Address) { Metadata = Metadata };
+
+        var value = ConsulStates.WriteGroupMember(Key, member);
+
+        var text = Encoding.UTF8.GetString(value);
+        Assert.Equal(expected, text);
+    }
+
+    [Fact]
+    public void WriteGroupMember_NullGroup_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulStates.WriteGroupMember(null!, Node)
+        );
+
+        Assert.Equal("group", exception.ParamName);
+    }
+
+    [Fact]
+    public void WriteGroupMember_NullMember_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulStates.WriteGroupMember(Key, null!)
+        );
+
+        Assert.Equal("member", exception.ParamName);
     }
 
     #endregion
@@ -403,6 +532,121 @@ public sealed class ConsulStatesTests
         var value = BytesOf(text);
 
         var exception = Assert.Throws<CoordinationException>(() => ConsulStates.ReadOwner(value));
+
+        AssertUnreadable(exception);
+    }
+
+    #endregion
+
+    #region ReadData Tests
+
+    [Fact]
+    public void ReadData_GrantWithData_ReadsIt()
+    {
+        var value = ConsulStates.WriteGrant(Key, Owner, Data);
+
+        var data = ConsulStates.ReadData(value);
+
+        Assert.Equal(Data, data);
+    }
+
+    [Fact]
+    public void ReadData_GrantWithoutData_ReadsNone()
+    {
+        var value = ConsulStates.WriteGrant(Key, Owner);
+
+        var data = ConsulStates.ReadData(value);
+
+        Assert.Empty(data);
+    }
+
+    [Fact]
+    public void ReadData_ValueTheProviderDidNotWrite_ThrowsUnavailableNotAppliedWithTheUnreadableMessage()
+    {
+        var value = BytesOf("""{"v":2,"key":[],"count":0}""");
+
+        var exception = Assert.Throws<CoordinationException>(() => ConsulStates.ReadData(value));
+
+        AssertUnreadable(exception);
+    }
+
+    #endregion
+
+    #region ReadGroupMember Tests
+
+    [Fact]
+    public void ReadGroupMember_WrittenMember_ReadsItsNodeAndAddress()
+    {
+        var value = ConsulStates.WriteGroupMember(Key, Node);
+
+        var member = ConsulStates.ReadGroupMember(value, Session);
+
+        Assert.Equal(NodeId, member.NodeId);
+        Assert.Equal(Address, member.Address);
+    }
+
+    [Fact]
+    public void ReadGroupMember_WrittenMember_TakesTheSession()
+    {
+        var value = ConsulStates.WriteGroupMember(Key, Node);
+
+        var member = ConsulStates.ReadGroupMember(value, Session);
+
+        Assert.Equal(Session, member.Session);
+    }
+
+    [Fact]
+    public void ReadGroupMember_MemberWithMetadata_ReadsItsMetadata()
+    {
+        var written = new Member(Session, NodeId, Address) { Metadata = Metadata };
+        var value = ConsulStates.WriteGroupMember(Key, written);
+
+        var member = ConsulStates.ReadGroupMember(value, Session);
+
+        var entry = Assert.Single(member.Metadata);
+        Assert.Equal(MetadataName, entry.Key);
+        Assert.Equal(MetadataValue, entry.Value);
+    }
+
+    [Fact]
+    public void ReadGroupMember_MemberWithoutMetadata_ReadsNone()
+    {
+        var value = ConsulStates.WriteGroupMember(Key, Node);
+
+        var member = ConsulStates.ReadGroupMember(value, Session);
+
+        Assert.Empty(member.Metadata);
+    }
+
+    [Fact]
+    public void ReadGroupMember_NullSession_Throws()
+    {
+        var value = ConsulStates.WriteGroupMember(Key, Node);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            ConsulStates.ReadGroupMember(value, null!)
+        );
+
+        Assert.Equal("session", exception.ParamName);
+    }
+
+    [Theory]
+    [InlineData("""{"v":1,"key":[{"t":"a"}],"count":0,"address":"10.0.0.4:5000"}""")]
+    [InlineData("""{"v":1,"key":[{"t":"a"}],"count":0,"node":"n1"}""")]
+    [InlineData("""{"v":1,"key":[{"t":"a"}],"count":0,"node":"a b","address":"10.0.0.4:5000"}""")]
+    [InlineData("""{"v":1,"key":[{"t":"a"}],"count":0,"node":"n1","address":" "}""")]
+    [InlineData(
+        """{"v":1,"key":[{"t":"a"}],"count":0,"node":"n1","address":"10.0.0.4:5000","metadata":{"Bad Name":"a"}}"""
+    )]
+    public void ReadGroupMember_ValueWithoutAValidMember_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(
+        string text
+    )
+    {
+        var value = BytesOf(text);
+
+        var exception = Assert.Throws<CoordinationException>(() =>
+            ConsulStates.ReadGroupMember(value, Session)
+        );
 
         AssertUnreadable(exception);
     }

@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using System.Text.Json;
 using NCode.Coordination.Consul.Wire;
 
@@ -117,17 +118,93 @@ internal static class ConsulStates
     /// <param name="owner">The owner token of the grant.</param>
     /// <returns>The value's UTF-8 JSON.</returns>
     /// <exception cref="ArgumentNullException">The key or the owner token is null.</exception>
-    public static byte[] WriteGrant(CoordinationKey key, OwnerToken owner)
+    public static byte[] WriteGrant(CoordinationKey key, OwnerToken owner) =>
+        WriteGrant(key, owner, ReadOnlyMemory<byte>.Empty);
+
+    /// <summary>
+    /// Writes the value of a grant's key with the value that its holder publishes, such as a leader's.
+    /// </summary>
+    /// <param name="key">The key of the resource that the grant holds.</param>
+    /// <param name="owner">The owner token of the grant.</param>
+    /// <param name="data">The value that the holder publishes, which the value leaves out when it is empty.</param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The key or the owner token is null.</exception>
+    public static byte[] WriteGrant(
+        CoordinationKey key,
+        OwnerToken owner,
+        ReadOnlyMemory<byte> data
+    )
     {
         ArgumentNullException.ThrowIfNull(owner);
 
         var segments = SegmentsOf(key);
+        var published = data.IsEmpty ? null : data.ToArray();
         var state = new ConsulState
         {
             Version = CurrentVersion,
             Key = segments,
             Count = 0,
             Owner = owner.Value,
+            Data = published,
+        };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
+    /// Writes the value of a topic's key: its last number and the payloads of its most recent messages.
+    /// </summary>
+    /// <param name="topic">The topic.</param>
+    /// <param name="count">The number of the topic's last message, or 0 when it has none.</param>
+    /// <param name="messages">
+    /// The payloads of the most recent messages, oldest first, the last numbered by the count.
+    /// </param>
+    /// <returns>The value's UTF-8 JSON.</returns>
+    /// <exception cref="ArgumentNullException">The topic or the messages are null.</exception>
+    public static byte[] WriteTopic(CoordinationKey topic, long count, byte[][] messages)
+    {
+        ArgumentNullException.ThrowIfNull(topic);
+        ArgumentNullException.ThrowIfNull(messages);
+
+        var segments = SegmentsOf(topic);
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = segments,
+            Count = count,
+            Messages = messages,
+        };
+
+        return Serialize(state);
+    }
+
+    /// <summary>
+    /// Writes the value of a group's member: the member's node id, address and metadata.
+    /// </summary>
+    /// <param name="group">The group.</param>
+    /// <param name="member">The member.</param>
+    /// <returns>The value's UTF-8 JSON, which leaves out metadata when the member has none.</returns>
+    /// <exception cref="ArgumentNullException">The group or the member is null.</exception>
+    public static byte[] WriteGroupMember(CoordinationKey group, Member member)
+    {
+        ArgumentNullException.ThrowIfNull(group);
+        ArgumentNullException.ThrowIfNull(member);
+
+        var segments = SegmentsOf(group);
+        Dictionary<string, string>? metadata = null;
+        if (member.Metadata.Count > 0)
+        {
+            metadata = new Dictionary<string, string>(member.Metadata, StringComparer.Ordinal);
+        }
+
+        var state = new ConsulState
+        {
+            Version = CurrentVersion,
+            Key = segments,
+            Count = 0,
+            Node = member.NodeId,
+            Address = member.Address,
+            Metadata = metadata,
         };
 
         return Serialize(state);
@@ -301,6 +378,54 @@ internal static class ConsulStates
     }
 
     /// <summary>
+    /// Reads the value that a grant's holder publishes, such as a leader's, from the grant's key.
+    /// </summary>
+    /// <param name="value">The value's bytes, or null when the key holds none.</param>
+    /// <returns>The published value, empty when the key holds none.</returns>
+    /// <exception cref="CoordinationException">
+    /// The value isn't one the provider wrote, with code <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static byte[] ReadData(byte[]? value)
+    {
+        var state = Read(value);
+
+        return state.Data ?? [];
+    }
+
+    /// <summary>
+    /// Reads the member of a group that a key holds.
+    /// </summary>
+    /// <param name="value">The value's bytes, or null when the key holds none.</param>
+    /// <param name="session">The session that holds the key.</param>
+    /// <returns>The member.</returns>
+    /// <exception cref="ArgumentNullException">The session is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// The value isn't one the provider wrote, or holds no node id, no address or a member that isn't valid, with code
+    /// <c>unavailable</c> and the outcome known.
+    /// </exception>
+    public static Member ReadGroupMember(byte[]? value, SessionId session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        var state = Read(value);
+        if (state.Node is not { } node || state.Address is not { } address)
+        {
+            throw Unreadable(null);
+        }
+
+        try
+        {
+            var metadata = ToMetadata(state.Metadata);
+
+            return new Member(session, node, address) { Metadata = metadata };
+        }
+        catch (ArgumentException exception)
+        {
+            throw Unreadable(exception);
+        }
+    }
+
+    /// <summary>
     /// Creates the failure of a value that isn't one the provider wrote.
     /// </summary>
     /// <param name="inner">The exception that showed it, or null.</param>
@@ -366,6 +491,23 @@ internal static class ConsulStates
             KeySegmentKind.Number => new ConsulSegmentValue { Number = segment.Number },
             _ => new ConsulSegmentValue { Uuid = segment.Uuid },
         };
+
+    /// <summary>
+    /// Copies the metadata that a value holds into the form that a member holds it in.
+    /// </summary>
+    /// <param name="metadata">The metadata, or null when the value holds none.</param>
+    /// <returns>The metadata, empty when the value holds none.</returns>
+    private static ImmutableDictionary<string, string> ToMetadata(
+        Dictionary<string, string>? metadata
+    )
+    {
+        if (metadata is null)
+        {
+            return ImmutableDictionary<string, string>.Empty;
+        }
+
+        return ImmutableDictionary.CreateRange(StringComparer.Ordinal, metadata);
+    }
 
     /// <summary>
     /// Writes a state as the value that a key of a primitive holds.
