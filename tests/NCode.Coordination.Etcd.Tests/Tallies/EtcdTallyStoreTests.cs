@@ -197,6 +197,19 @@ public sealed class EtcdTallyStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyAsync_TheWriteIsAnsweredWithoutARevision_LeavesTheCountUnknown()
+    {
+        var store = CreateStore(1);
+        var group = CreateGroup();
+        Tally.Store(5, 3);
+        Answer(HeldWithoutRevision);
+
+        await store.ApplyAsync(group, TestContext.Current.CancellationToken);
+
+        Assert.False(Tally.IsKnown);
+    }
+
+    [Fact]
     public async Task ApplyAsync_KnownCount_WritesWithoutARead()
     {
         var store = CreateStore(1);

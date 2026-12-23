@@ -301,6 +301,40 @@ public sealed class EtcdTurnsTests : IDisposable
     }
 
     [Fact]
+    public async Task TakeAsync_TheKeysAreAnsweredWithoutARevision_GivesUpAndThrowsUnavailable()
+    {
+        var turns = CreateTurns(FirstToken);
+        var granted = Granted(171, EtcdLeaseTerm.MinimumSeconds);
+        Handler.Answer(HttpStatusCode.OK, granted);
+        Handler.Answer(HttpStatusCode.OK, HeldWithoutRevision);
+        Handler.Answer(HttpStatusCode.OK, NoAnswer);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            turns.TakeAsync([Tally], TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        AssertGivesUp(FirstToken);
+    }
+
+    [Fact]
+    public async Task TakeAsync_CanceledBeforeItStarts_GivesUpAndThrowsOperationCanceled()
+    {
+        using var source = new CancellationTokenSource();
+        await source.CancelAsync();
+        var turns = CreateTurns(FirstToken);
+        var granted = Granted(171, EtcdLeaseTerm.MinimumSeconds);
+        Handler.Answer(HttpStatusCode.OK, granted);
+        Handler.Answer(HttpStatusCode.OK, NoAnswer);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            turns.TakeAsync([Tally], source.Token).AsTask()
+        );
+
+        AssertGivesUp(FirstToken);
+    }
+
+    [Fact]
     public async Task TakeAsync_ALookFails_GivesUpAndThrowsTheFailure()
     {
         var turns = CreateTurns(FirstToken);

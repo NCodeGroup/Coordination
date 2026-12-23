@@ -24,6 +24,11 @@ internal static class EtcdTallyAnswers
     public const string Empty = """{"response_range":{}}""";
 
     /// <summary>
+    /// The answer to a transaction whose compares held, which has no header and so no revision.
+    /// </summary>
+    public const string HeldWithoutRevision = """{"succeeded":true,"responses":[{}]}""";
+
+    /// <summary>
     /// Returns the result of the read of a counter or a sequence.
     /// </summary>
     /// <param name="key">The key of the counter or the sequence.</param>
