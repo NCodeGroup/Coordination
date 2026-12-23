@@ -1,7 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using System.Text;
+using NCode.Coordination.Consul.Server;
 
 namespace NCode.Coordination.Consul.Tests.Servers;
 
@@ -74,7 +76,13 @@ internal sealed class ConsulScriptedHandler(params IEnumerable<ConsulScriptedAns
         }
 
         var answered = new StringContent(answer.Body, Encoding.UTF8, "application/json");
+        var response = new HttpResponseMessage(answer.Status) { Content = answered };
+        if (answer.Index is { } index)
+        {
+            var text = index.ToString(CultureInfo.InvariantCulture);
+            response.Headers.Add(ConsulServer.IndexHeader, text);
+        }
 
-        return new HttpResponseMessage(answer.Status) { Content = answered };
+        return response;
     }
 }
