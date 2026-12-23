@@ -91,24 +91,23 @@ public abstract class SetContractTests : ProviderContractTests
     {
         var key = CreateKey("set");
         var member = KeySegment.FromString("m1");
-        await Sets.AddAsync(key, member, ShortTimeToLive, null, TestCancellationToken);
+        await Sets.AddAsync(key, member, RenewedTimeToLive, null, TestCancellationToken);
 
-        var beforeExpiry = TimeSpan.FromSeconds(1.5);
-        await AdvanceClockAsync(beforeExpiry, TestCancellationToken);
+        await AdvanceClockAsync(BeforeRenewal, TestCancellationToken);
         var readded = await Sets.AddAsync(
             key,
             member,
-            ShortTimeToLive,
+            RenewedTimeToLive,
             null,
             TestCancellationToken
         );
         Assert.False(readded);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(PastFirstEnd, TestCancellationToken);
         var alive = await Sets.ListAsync(key, null, TestCancellationToken);
         Assert.Contains(member, alive);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(PastRenewedEnd, TestCancellationToken);
         var expired = await Sets.ListAsync(key, null, TestCancellationToken);
         Assert.Empty(expired);
     }
