@@ -46,6 +46,34 @@ public abstract class ProviderContractTests : IAsyncLifetime
     protected static TimeSpan BeforeExpiry { get; } = TimeSpan.FromSeconds(1.5);
 
     /// <summary>
+    /// Gets the duration of <see cref="RenewedTimeToLive"/>, 4 seconds.
+    /// </summary>
+    private static TimeSpan RenewedDuration { get; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Gets the time to live of a grant that a test renews, 4 seconds: long enough that a loaded machine renews the
+    /// grant a second or more before it ends, and checks the renewal a second or more before the renewed grant ends.
+    /// </summary>
+    private protected static TimeToLive RenewedTimeToLive { get; } = new(RenewedDuration);
+
+    /// <summary>
+    /// Gets how far a test advances the clock before it renews a grant of <see cref="RenewedTimeToLive"/>, 2 seconds.
+    /// </summary>
+    private protected static TimeSpan BeforeRenewal { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets how far a test advances the clock after a renewal, 2.5 seconds, to stand past the end of the grant's first
+    /// time to live and before the end of its renewed one.
+    /// </summary>
+    private protected static TimeSpan PastFirstEnd { get; } = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>
+    /// Gets how far a test advances the clock after <see cref="PastFirstEnd"/>, 2.5 seconds, to stand past the end of
+    /// the renewed time to live.
+    /// </summary>
+    private protected static TimeSpan PastRenewedEnd { get; } = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>
     /// Gets the duration of <see cref="LongTimeToLive"/>, 30 seconds.
     /// </summary>
     private static TimeSpan LongDuration { get; } = TimeSpan.FromSeconds(30);
