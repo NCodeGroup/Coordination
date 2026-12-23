@@ -42,7 +42,10 @@ clock.**
    expected outcome depends on a declared guarantee, such as atomicity across partitions, checks the outcome that the
    declaration promises. A primitive that the provider declares supported but serves no service for fails the test.
 5. **Expiry tests.** An expiry test uses a time to live of 2 seconds, checks the state is alive 1 second in and gone 2
-   seconds after that, so a server that keeps whole seconds passes.
+   seconds after that, so a server that keeps whole seconds passes. A test that renews a grant uses a time to live of
+   4 seconds and renews it 2 seconds in. It checks that the grant still holds 2.5 seconds after the renewal, past its
+   first end, and that it has ended 2.5 seconds after that. So a machine under load has 2 seconds to renew the grant
+   and 1.5 seconds to check it before its renewed end.
 6. **Names.** The kit's tests are named `Method_State_Expected`, as the project's tests are, so the kit's folder turns
    off CA1707 and CA1861 in `.editorconfig`.
 7. **First consumer.** The in-process provider in `NCode.Coordination` runs every suite in `tests/`.
