@@ -3,7 +3,6 @@
 
 using System.Globalization;
 using System.Text;
-using NCode.Coordination.Consul.Server;
 
 namespace NCode.Coordination.Consul.Tests.Servers;
 
@@ -15,6 +14,10 @@ namespace NCode.Coordination.Consul.Tests.Servers;
 internal sealed class ConsulScriptedHandler(params IEnumerable<ConsulScriptedAnswer> answers)
     : HttpMessageHandler
 {
+    // The header's name is written out, as Consul sends it, not read from the provider, so a wrong name there fails the
+    // tests that read an index.
+    private const string IndexHeader = "X-Consul-Index";
+
     private Queue<ConsulScriptedAnswer> Answers { get; } = new(answers);
 
     private List<ConsulScriptedRequest> Received { get; } = [];
@@ -80,7 +83,7 @@ internal sealed class ConsulScriptedHandler(params IEnumerable<ConsulScriptedAns
         if (answer.Index is { } index)
         {
             var text = index.ToString(CultureInfo.InvariantCulture);
-            response.Headers.Add(ConsulServer.IndexHeader, text);
+            response.Headers.Add(IndexHeader, text);
         }
 
         return response;
