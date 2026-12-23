@@ -24,6 +24,8 @@ internal sealed class ConsulTopic
     /// </summary>
     /// <param name="count">The number of the last message, or 0 when the topic has none.</param>
     /// <param name="messages">The payloads of the most recent messages, oldest first.</param>
+    // A classic constructor, since a primary one can't be private: only Empty, Read and Append build a topic, so it
+    // keeps the array of messages that they fill and no caller holds.
     private ConsulTopic(long count, byte[][] messages)
     {
         Count = count;

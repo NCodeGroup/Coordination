@@ -25,6 +25,18 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
     : IMembershipService
 {
     /// <summary>
+    /// The most operations of a join's or a leave's transaction for each member's key that its read found: the key's
+    /// check and its delete.
+    /// </summary>
+    private const int EntryOperations = 2;
+
+    /// <summary>
+    /// The operations of a join's transaction besides those of the keys that its read found: the check of the
+    /// session's marker, the check of the member's key and its lock.
+    /// </summary>
+    private const int JoinOperations = 3;
+
+    /// <summary>
     /// Gets what the services of the primitives share.
     /// </summary>
     private ConsulStore Store { get; } = store ?? throw new ArgumentNullException(nameof(store));
@@ -271,7 +283,7 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
         // checked as the read found it, before any write.
         var marker = Keys.ForSession(group.Keyspace, session);
         var holds = ConsulOperations.CheckSession(marker, session);
-        var capacity = (found.Entries.Length * 2) + 3;
+        var capacity = (found.Entries.Length * EntryOperations) + JoinOperations;
         List<ConsulTxnKv> checks = new(capacity) { holds };
         List<ConsulTxnKv> writes = new(found.Entries.Length + 1);
         ConsulKvEntry? current = null;
@@ -337,7 +349,7 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
     {
         var found = await ReadMembersAsync(group, cancellationToken).ConfigureAwait(false);
 
-        List<ConsulTxnKv> checks = new(found.Entries.Length * 2);
+        List<ConsulTxnKv> checks = new(found.Entries.Length * EntryOperations);
         List<ConsulTxnKv> deletes = new(found.Entries.Length);
         foreach (var entry in found.Entries)
         {

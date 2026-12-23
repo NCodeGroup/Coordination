@@ -29,6 +29,8 @@ internal sealed class ConsulGrantOutcome
     /// <param name="status">The status of the acquire.</param>
     /// <param name="grant">The grant's fencing token and owner token, or null when it wasn't acquired.</param>
     /// <param name="holder">The key that the grant's session already held, or null for none.</param>
+    // A classic constructor, since a primary one can't be private: only Held, SessionEnded, Created and Holding build
+    // an outcome, so its tokens always come from the grant that they give it.
     private ConsulGrantOutcome(
         LeaseAcquireStatus status,
         (FencingToken Token, OwnerToken Owner)? grant,
