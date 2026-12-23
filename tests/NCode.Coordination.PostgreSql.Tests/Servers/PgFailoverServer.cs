@@ -107,9 +107,9 @@ internal sealed class PgFailoverServer(IContainer container, int primaryPort, in
         {
             await container.StartAsync(cancellationToken);
         }
-        catch
+        catch (Exception exception)
         {
-            await container.DisposeAsync();
+            await PgDisposal.DisposeEachAsync([container], exception, TimeProvider.System);
             throw;
         }
 
@@ -347,5 +347,6 @@ internal sealed class PgFailoverServer(IContainer container, int primaryPort, in
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync() => await Container.DisposeAsync();
+    public ValueTask DisposeAsync() =>
+        PgDisposal.DisposeEachAsync([Container], null, TimeProvider.System);
 }

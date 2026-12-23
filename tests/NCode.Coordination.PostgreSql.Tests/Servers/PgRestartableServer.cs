@@ -69,56 +69,12 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
         }
         catch (Exception failure)
         {
-            await DisposeAfterFailedStartAsync(container, volume, failure);
+            IAsyncDisposable[] owned = container is null ? [volume] : [container, volume];
+            await PgDisposal.DisposeEachAsync(owned, failure, TimeProvider.System);
             throw;
         }
 
         return new PgRestartableServer(container, volume, hostPort);
-    }
-
-    /// <summary>
-    /// Disposes what a failed start built, keeping the start's failure: a failed disposal is thrown together with it,
-    /// never in its place.
-    /// </summary>
-    /// <param name="container">
-    /// The container that the failed start built, or <see langword="null"/> when it built none.
-    /// </param>
-    /// <param name="volume">The volume that the failed start built.</param>
-    /// <param name="failure">The failure of the start.</param>
-    /// <returns>A task that completes when both have been disposed.</returns>
-    private static async ValueTask DisposeAfterFailedStartAsync(
-        IContainer? container,
-        IVolume volume,
-        Exception failure
-    )
-    {
-        List<Exception> cleanupFailures = [];
-
-        if (container is not null)
-        {
-            try
-            {
-                await container.DisposeAsync();
-            }
-            catch (Exception exception)
-            {
-                cleanupFailures.Add(exception);
-            }
-        }
-
-        try
-        {
-            await volume.DisposeAsync();
-        }
-        catch (Exception exception)
-        {
-            cleanupFailures.Add(exception);
-        }
-
-        if (cleanupFailures.Count > 0)
-        {
-            throw new AggregateException([failure, .. cleanupFailures]);
-        }
     }
 
     /// <summary>
@@ -203,7 +159,7 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
         if (LastStartFailed)
         {
             Replaced.TrySetResult();
-            await Container.DisposeAsync();
+            await PgDisposal.DisposeEachAsync([Container], null, TimeProvider.System);
             Container = CreateContainer(HostPort, Volume);
         }
 
@@ -222,15 +178,9 @@ internal sealed class PgRestartableServer(IContainer container, IVolume volume, 
         await PgPorts.StartAgainAsync(StartOnceAsync, cancellationToken);
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        try
-        {
-            await Container.DisposeAsync();
-        }
-        finally
-        {
-            await Volume.DisposeAsync();
-        }
+        IAsyncDisposable[] owned = [Container, Volume];
+        return PgDisposal.DisposeEachAsync(owned, null, TimeProvider.System);
     }
 }
