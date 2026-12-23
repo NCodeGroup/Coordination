@@ -620,22 +620,6 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         }
     }
 
-    private sealed class RecordingTimeProvider : FakeTimeProvider
-    {
-        public List<TimeSpan> DueTimes { get; } = [];
-
-        public override ITimer CreateTimer(
-            TimerCallback callback,
-            object? state,
-            TimeSpan dueTime,
-            TimeSpan period
-        )
-        {
-            DueTimes.Add(dueTime);
-            return base.CreateTimer(callback, state, dueTime, period);
-        }
-    }
-
     private sealed class RefusingHandler : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(
