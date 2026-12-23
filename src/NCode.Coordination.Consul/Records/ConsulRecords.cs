@@ -43,6 +43,25 @@ internal static class ConsulRecords
     }
 
     /// <summary>
+    /// Returns the revision of a read: its index, raised to the highest modify index of the keys it found.
+    /// </summary>
+    /// <param name="found">The read.</param>
+    /// <returns>The revision, at least 1.</returns>
+    /// <exception cref="ArgumentNullException">The read is null.</exception>
+    public static Revision RevisionOf(ConsulKvRead found)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+
+        var highest = found.Index;
+        foreach (var entry in found.Entries)
+        {
+            highest = Math.Max(highest, entry.ModifyIndex);
+        }
+
+        return RevisionOf(highest);
+    }
+
+    /// <summary>
     /// Returns the result of a write that Consul applied.
     /// </summary>
     /// <param name="index">The highest modify index of the transaction's results.</param>
@@ -119,7 +138,6 @@ internal static class ConsulRecords
         ArgumentNullException.ThrowIfNull(found);
         ArgumentNullException.ThrowIfNull(listing);
 
-        var highest = found.Index;
         List<(string Digest, ConsulKvEntry Entry)> listed = new(found.Entries.Length);
         foreach (var entry in found.Entries)
         {
@@ -133,7 +151,6 @@ internal static class ConsulRecords
                 );
             }
 
-            highest = Math.Max(highest, entry.ModifyIndex);
             if (ConsulDeadline.IsPast(entry.Flags, listing.Now))
             {
                 continue;
@@ -156,7 +173,7 @@ internal static class ConsulRecords
             records[position] = RecordOf(listing.Keyspace, listed[position].Entry);
         }
 
-        var revision = RevisionOf(highest);
+        var revision = RevisionOf(found);
         var token = listed.Count > count ? listed[count - 1].Digest : null;
 
         return new RecordPage(revision, records) { ContinuationToken = token };
