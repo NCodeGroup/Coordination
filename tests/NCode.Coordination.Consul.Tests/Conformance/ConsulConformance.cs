@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Net;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Server;
@@ -14,6 +15,9 @@ namespace NCode.Coordination.Consul.Tests.Conformance;
 // least 10 seconds and up to twice its time to live after its last renewal, so the tests that let a session end wait
 // in real time (ADR-1042 rule 10). The targets turn the sweep off and write under a prefix of their own, so that no
 // sweep, a target's or another test's, deletes a key that a fake clock still holds live.
+// A target drops only its own provider's connections, since every test shares the servers; a fault target's drop also
+// pauses or restarts the leader of a cluster that its collection of test classes owns, while its provider calls a
+// follower (ADR-1058).
 internal static class ConsulConformance
 {
     /// <summary>
@@ -72,7 +76,14 @@ internal static class ConsulConformance
             SweepInterval = Timeout.InfiniteTimeSpan,
         };
 
-        return CreateTargetAsync(settings, ConsulProfiles.SingleServer, cancellationToken);
+        var connections = new ConsulConnections();
+
+        return CreateTargetAsync(
+            settings,
+            ConsulProfiles.SingleServer,
+            connections,
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -99,26 +110,68 @@ internal static class ConsulConformance
             SweepInterval = Timeout.InfiniteTimeSpan,
         };
 
-        return CreateTargetAsync(settings, ConsulProfiles.Cluster, cancellationToken);
+        var connections = new ConsulConnections();
+
+        return CreateTargetAsync(settings, ConsulProfiles.Cluster, connections, cancellationToken);
     }
 
     /// <summary>
-    /// Creates a provider over a client of its own whose host's clock is a fake one, probes it as a host's start does,
-    /// and wraps it in a target that moves that clock and names how Consul times its sessions.
+    /// Creates the target of one conformance test on the cluster of three servers that its test classes own, whose
+    /// provider calls a follower and whose drop also pauses or restarts the cluster's leader, once the servers agree on
+    /// a leader, and again while the probe finds the cluster unavailable, as a leader that changes just after the
+    /// servers agree on it makes it.
+    /// </summary>
+    /// <param name="fault">The cluster that the test classes own.</param>
+    /// <param name="cancellationToken">The token that cancels the creation.</param>
+    /// <returns>The target of the test.</returns>
+    public static async ValueTask<ConformanceTarget> CreateFaultTargetAsync(
+        ConsulFaultCluster fault,
+        CancellationToken cancellationToken
+    )
+    {
+        Assert.SkipUnless(ConsulServers.Enabled, ConsulServers.SkipMessage);
+
+        var cluster = fault.Cluster;
+        var leader = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
+        var follower = ConsulFaultSupport.FollowerOf(leader, cluster.Servers.Length);
+        var address = cluster.AddressOf(follower);
+        var settings = new ConsulSettings(address, KeyPrefix)
+        {
+            SweepInterval = Timeout.InfiniteTimeSpan,
+        };
+        var connections = new ConsulConnections
+        {
+            Route = () => EndPointOf(cluster, follower),
+            Fault = (held, token) => InjectFaultAsync(fault, held, token),
+        };
+
+        return await ConsulFaultSupport.WaitUntilAnsweredAsync(
+            token => CreateTargetAsync(settings, ConsulProfiles.Cluster, connections, token),
+            cancellationToken
+        );
+    }
+
+    /// <summary>
+    /// Creates a provider over connections of its own whose host's clock is a fake one, probes it as a host's start
+    /// does, and wraps it in a target that moves that clock, drops those connections and names how Consul times its
+    /// sessions.
     /// </summary>
     /// <param name="settings">The settings of the provider under test.</param>
     /// <param name="profile">The profile of the provider under test.</param>
+    /// <param name="connections">The connections that the provider opens, which the target's drop drops.</param>
     /// <param name="cancellationToken">The token that cancels the creation.</param>
     /// <returns>The target of the test.</returns>
     private static async ValueTask<ConformanceTarget> CreateTargetAsync(
         ConsulSettings settings,
         ConsulProfile profile,
+        ConsulConnections connections,
         CancellationToken cancellationToken
     )
     {
         var time = new FakeTimeProvider(Start);
         var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
-        var transport = ConsulTransport.Create();
+        var handler = connections.CreateHandler();
+        var transport = ConsulTransport.Create(handler);
         var provider = new ConsulProvider(transport, profile, settings, host);
 
         try
@@ -138,7 +191,60 @@ internal static class ConsulConformance
                 time.Advance(duration);
                 return ValueTask.CompletedTask;
             },
+            DropConnections = connections.DropAsync,
             SessionTiming = SessionTiming,
         };
+    }
+
+    /// <summary>
+    /// Takes down the leader of the cluster that the test classes own, by a pause or a stop, while the drop holds the
+    /// provider's new connections, then lets them open, waits until the other servers agree on another leader, brings
+    /// the old leader back, and waits until every server agrees on a leader again.
+    /// </summary>
+    /// <param name="fault">The cluster whose leader the fault takes down.</param>
+    /// <param name="connections">The connections of the provider under test, which the drop holds.</param>
+    /// <param name="cancellationToken">The token that cancels the fault.</param>
+    /// <returns>A task that completes when every server agrees on a leader again.</returns>
+    private static async ValueTask InjectFaultAsync(
+        ConsulFaultCluster fault,
+        ConsulConnections connections,
+        CancellationToken cancellationToken
+    )
+    {
+        var cluster = fault.Cluster;
+        int leader;
+        try
+        {
+            leader = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
+            await fault.TakeDownAsync(leader, cancellationToken);
+        }
+        finally
+        {
+            connections.Release();
+        }
+
+        // The wait is for the other servers to agree on another leader, not for which server leads.
+        _ = await ConsulFaultSupport.RunThenRepairAsync(
+            token => cluster.WaitForLeaderAsync(leader, token),
+            token => fault.BringBackAsync(leader, token),
+            cancellationToken
+        );
+
+        // The wait is for every server to agree on a leader again, not for which server leads.
+        _ = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
+    }
+
+    /// <summary>
+    /// Gets the endpoint of a server's HTTP API on the host now, which a start of the stopped server may have moved to
+    /// another host port.
+    /// </summary>
+    /// <param name="cluster">The cluster.</param>
+    /// <param name="index">The index of the server.</param>
+    /// <returns>The endpoint.</returns>
+    private static DnsEndPoint EndPointOf(ConsulCluster cluster, int index)
+    {
+        var address = cluster.AddressOf(index);
+
+        return new DnsEndPoint(address.Host, address.Port);
     }
 }

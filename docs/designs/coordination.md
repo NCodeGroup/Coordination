@@ -25,8 +25,9 @@ ownership state, subscriptions and proof ([D22](#d22-resp-client) to [D30](#d30-
 provider's client, operations, tables and numbered notifications ([D31](#d31-postgresql-client) to
 [D34](#d34-postgresql-notifications)), the Consul provider's landing, client, operations, keys and expiry, ownership,
 and notifications and watches ([D36](#d36-consul-landing) to [D41](#d41-consul-notifications)), the load harness each
-provider is benchmarked with ([D42](#d42-benchmarks)), and the etcd provider's landing, client, operations, keys and
-expiry, ownership, notifications and watches, and proof ([D43](#d43-etcd-landing) to [D49](#d49-etcd-proof)).
+provider is benchmarked with ([D42](#d42-benchmarks)), the etcd provider's landing, client, operations, keys and
+expiry, ownership, notifications and watches, and proof ([D43](#d43-etcd-landing) to [D49](#d49-etcd-proof)), and the
+Consul provider's proof ([D50](#d50-consul-proof)).
 
 ## Goals and Non-Goals
 
@@ -528,6 +529,16 @@ checks hold across a change of leader; tests of the provider show sessions and g
 off from the others refusing reads and writes, and one member keeping its writes across a restart, and the profiles'
 declarations stand.
 [ADR-1055](../decisions/1055-the-etcd-providers-runs-pause-and-restart-the-leader-of-clusters-of-their-own-and-its-profiles-declarations-stand.md)
+
+### D50. Consul proof
+
+The Consul provider's conformance targets drop only their own provider's connections, and its record, notification and
+record watch suites run again on clusters of three servers that each collection of their test classes owns, whose
+dropped-connection run also pauses or restarts the leader while the provider calls a follower, so the history checker
+and the delivery checks hold across a change of leader; tests of the provider show sessions and grants outliving a
+failover, a server cut off from the others refusing reads and writes, and one server keeping its writes across a
+restart, and the profiles' declarations stand.
+[ADR-1058](../decisions/1058-the-consul-providers-runs-drop-their-own-connections-and-fail-over-and-restart-clusters-of-their-own-and-its-profiles-declarations-stand.md)
 
 ## Open Questions
 

@@ -88,10 +88,11 @@ Users must not rely on the product for:
   ([grants](architecture/sessions-and-ownership.md#grants-owner-tokens-and-fencing-tokens)).
 - **Writes past failover.** The RESP and PostgreSQL providers declare `consistency.linearizable-until-failover`, so a
   failover can lose acknowledged occurrences, counts and grants, and a later grant can carry a lost grant's fencing
-  token. Only the etcd provider's `etcd-cluster` profile declares `consistency.linearizable-across-failover`, which its
-  fault runs check across a failover and a restart of its leader
-  ([what the providers declare](architecture/guarantees.md#what-the-providers-declare),
-  [ADR-1055](decisions/1055-the-etcd-providers-runs-pause-and-restart-the-leader-of-clusters-of-their-own-and-its-profiles-declarations-stand.md)).
+  token. Only the etcd provider's `etcd-cluster` profile and the Consul provider's `consul-cluster` profile declare
+  `consistency.linearizable-across-failover`, which their fault runs check across a failover and a restart of the
+  leader ([what the providers declare](architecture/guarantees.md#what-the-providers-declare),
+  [ADR-1055](decisions/1055-the-etcd-providers-runs-pause-and-restart-the-leader-of-clusters-of-their-own-and-its-profiles-declarations-stand.md),
+  [ADR-1058](decisions/1058-the-consul-providers-runs-drop-their-own-connections-and-fail-over-and-restart-clusters-of-their-own-and-its-profiles-declarations-stand.md)).
 - **The in-process provider across processes.** It keeps `consistency.linearizable-within-process` only.
 
 ## Threat Model
