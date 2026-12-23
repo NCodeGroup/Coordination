@@ -410,7 +410,7 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
     )
     {
         var prefix = Keys.ForMembers(group, ConsulKeys.Groups);
-        var cursor = Watches.OpenPrefix(prefix);
+        using var cursor = Watches.OpenPrefix(prefix);
         var found = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var last = ToView(group, found);
 

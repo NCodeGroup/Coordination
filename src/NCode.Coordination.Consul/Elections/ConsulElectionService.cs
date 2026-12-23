@@ -253,7 +253,7 @@ internal sealed class ConsulElectionService(
     )
     {
         var path = Keys.ForKey(role, ConsulKeys.Elections);
-        var cursor = Watches.OpenKey(path);
+        using var cursor = Watches.OpenKey(path);
         var latest = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var started = ConsulDeadline.Now(Time);
         var holder = ConsulStore.LiveOf(latest.First, started);

@@ -154,7 +154,7 @@ internal sealed class ConsulNotificationService(ConsulStore store, ConsulWatches
     )
     {
         var path = Keys.ForKey(topic, ConsulKeys.Topics);
-        var cursor = Watches.OpenKey(path);
+        using var cursor = Watches.OpenKey(path);
         var opened = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var next = ConsulTopic.Of(opened).Count;
         var delivered = 0L;
