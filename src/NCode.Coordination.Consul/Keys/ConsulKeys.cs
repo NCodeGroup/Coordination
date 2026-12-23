@@ -20,7 +20,7 @@ namespace NCode.Coordination.Consul.Keys;
 /// range.
 /// </remarks>
 // ADR-1041 rules 1, 2 and 7.
-internal sealed partial class ConsulKeys
+internal partial class ConsulKeys
 {
     /// <summary>
     /// The key prefix when the options set none.

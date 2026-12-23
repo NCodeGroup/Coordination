@@ -15,7 +15,7 @@ namespace NCode.Coordination.Consul.Sequences;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1015 rule 5 and ADR-1040 rules 2 to 4.
-internal sealed class ConsulSequenceService(ConsulStore store) : ISequenceService
+internal class ConsulSequenceService(ConsulStore store) : ISequenceService
 {
     /// <summary>
     /// The message of the failure when a sequence would pass the largest number it holds.

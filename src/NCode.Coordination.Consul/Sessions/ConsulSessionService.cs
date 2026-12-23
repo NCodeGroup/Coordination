@@ -17,7 +17,7 @@ namespace NCode.Coordination.Consul.Sessions;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1013 rule 1, ADR-1040 rule 1 and ADR-1042 rules 1 and 2.
-internal sealed class ConsulSessionService(ConsulStore store) : ISessionService
+internal class ConsulSessionService(ConsulStore store) : ISessionService
 {
     /// <summary>
     /// The name of every session that the provider opens.

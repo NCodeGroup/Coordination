@@ -14,7 +14,7 @@ namespace NCode.Coordination.Consul.Occurrences;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1015 rule 1, ADR-1040 rule 4 and ADR-1041 rules 6 and 7.
-internal sealed class ConsulOccurrenceService(ConsulStore store) : IOccurrenceService
+internal class ConsulOccurrenceService(ConsulStore store) : IOccurrenceService
 {
     /// <summary>
     /// Gets what the services of the primitives share.

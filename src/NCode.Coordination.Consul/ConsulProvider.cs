@@ -27,7 +27,7 @@ namespace NCode.Coordination.Consul;
 /// which it declares unsupported, since Consul's transactions compare no values and have no else branch.
 /// </summary>
 // ADR-1038 rule 1.
-internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
+internal class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
 {
     /// <summary>
     /// The name that the provider declares.

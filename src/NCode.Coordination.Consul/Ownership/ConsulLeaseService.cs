@@ -15,7 +15,7 @@ namespace NCode.Coordination.Consul.Ownership;
 /// <param name="tokens">The source of the owner tokens.</param>
 /// <exception cref="ArgumentNullException">The store or the source of the tokens is null.</exception>
 // ADR-1013 rules 3 and 4, ADR-1040 rules 2 to 4 and ADR-1042 rules 3 to 5.
-internal sealed class ConsulLeaseService(ConsulStore store, IConsulTokens tokens) : ILeaseService
+internal class ConsulLeaseService(ConsulStore store, IConsulTokens tokens) : ILeaseService
 {
     /// <summary>
     /// Gets what the services of the primitives share.

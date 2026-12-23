@@ -11,7 +11,7 @@ namespace NCode.Coordination.Consul.Server;
 /// <param name="time">The clock that the delays wait on.</param>
 /// <param name="jitter">The source of the random delays.</param>
 // ADR-1040 rule 4.
-internal sealed class ConsulConflicts(int maxAttempts, TimeProvider time, IConsulJitter jitter)
+internal class ConsulConflicts(int maxAttempts, TimeProvider time, IConsulJitter jitter)
 {
     /// <summary>
     /// The message of the failure after the last attempt.

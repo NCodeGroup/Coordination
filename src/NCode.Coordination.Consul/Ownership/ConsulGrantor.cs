@@ -18,7 +18,7 @@ namespace NCode.Coordination.Consul.Ownership;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1013 rules 3 to 6, ADR-1040 rules 2 to 4 and ADR-1042 rules 3 to 5.
-internal sealed class ConsulGrantor(ConsulStore store)
+internal class ConsulGrantor(ConsulStore store)
 {
     /// <summary>
     /// The message of the failure when a grant bound to a session is renewed.

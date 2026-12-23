@@ -14,7 +14,7 @@ namespace NCode.Coordination.Consul.Server;
 /// consistent reads of one key; and the creation of a key with a deadline that no live key holds.
 /// </summary>
 // ADR-1040 rules 2 to 4, and ADR-1041 rules 6 and 7.
-internal sealed class ConsulStore
+internal class ConsulStore
 {
     /// <summary>
     /// What a send of a transaction returns when Consul applied it, in place of a failed check's position.

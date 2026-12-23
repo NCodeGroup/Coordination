@@ -18,7 +18,7 @@ namespace NCode.Coordination.Consul.Sets;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1015 rule 2, ADR-1040 rules 2 to 4 and 9, and ADR-1041 rules 6 and 7.
-internal sealed class ConsulSetService(ConsulStore store) : ISetService
+internal class ConsulSetService(ConsulStore store) : ISetService
 {
     /// <summary>
     /// Gets the message of the failure when an add finds the set full of live members.

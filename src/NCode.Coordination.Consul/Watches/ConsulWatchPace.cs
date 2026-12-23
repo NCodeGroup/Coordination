@@ -10,7 +10,7 @@ namespace NCode.Coordination.Consul.Watches;
 /// <param name="time">The clock that the pauses wait on.</param>
 /// <exception cref="ArgumentNullException">The clock is null.</exception>
 // ADR-1043 rule 2.
-internal sealed class ConsulWatchPace(TimeProvider time)
+internal class ConsulWatchPace(TimeProvider time)
 {
     /// <summary>
     /// The most reads that follow one another without a pause.

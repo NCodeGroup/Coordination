@@ -16,11 +16,7 @@ namespace NCode.Coordination.Consul.Watches;
 /// <param name="logger">The logger of the failures the watches go on from.</param>
 /// <exception cref="ArgumentNullException">The store, the clock or the logger is null.</exception>
 // ADR-1043 rules 2 and 8, and ADR-1059.
-internal sealed class ConsulWatches(
-    ConsulStore store,
-    TimeProvider pauses,
-    ILogger<ConsulWatches> logger
-)
+internal class ConsulWatches(ConsulStore store, TimeProvider pauses, ILogger<ConsulWatches> logger)
 {
     /// <summary>
     /// Gets what the services of the primitives share.

@@ -17,8 +17,7 @@ namespace NCode.Coordination.Consul.Watches;
 /// <param name="read">How the reads ask Consul to answer: for a prefix, every key that starts with it.</param>
 /// <exception cref="ArgumentNullException">What the watches share or the path is null.</exception>
 // ADR-1043 rules 2, 4 and 8, and ADR-1059.
-internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, ConsulRead read)
-    : IDisposable
+internal class ConsulWatchCursor(ConsulWatches watches, string path, ConsulRead read) : IDisposable
 {
     /// <summary>
     /// Gets what the watches of the provider share.

@@ -17,7 +17,7 @@ namespace NCode.Coordination.Consul.Counters;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1015 rule 4, ADR-1040 rules 2 to 4 and 7, and ADR-1041 rules 6 and 7.
-internal sealed class ConsulCounterService(ConsulStore store) : ICounterService
+internal class ConsulCounterService(ConsulStore store) : ICounterService
 {
     /// <summary>
     /// The message that refuses a batch holding a null increment.
