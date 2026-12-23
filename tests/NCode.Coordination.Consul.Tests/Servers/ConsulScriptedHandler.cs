@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Globalization;
 using System.Text;
 
 namespace NCode.Coordination.Consul.Tests.Servers;
@@ -13,6 +14,10 @@ namespace NCode.Coordination.Consul.Tests.Servers;
 internal sealed class ConsulScriptedHandler(params IEnumerable<ConsulScriptedAnswer> answers)
     : HttpMessageHandler
 {
+    // The header's name is written out, as Consul sends it, not read from the provider, so a wrong name there fails the
+    // tests that read an index.
+    private const string IndexHeader = "X-Consul-Index";
+
     private Queue<ConsulScriptedAnswer> Answers { get; } = new(answers);
 
     private List<ConsulScriptedRequest> Received { get; } = [];
@@ -74,7 +79,13 @@ internal sealed class ConsulScriptedHandler(params IEnumerable<ConsulScriptedAns
         }
 
         var answered = new StringContent(answer.Body, Encoding.UTF8, "application/json");
+        var response = new HttpResponseMessage(answer.Status) { Content = answered };
+        if (answer.Index is { } index)
+        {
+            var text = index.ToString(CultureInfo.InvariantCulture);
+            response.Headers.Add(IndexHeader, text);
+        }
 
-        return new HttpResponseMessage(answer.Status) { Content = answered };
+        return response;
     }
 }

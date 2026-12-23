@@ -11,13 +11,13 @@ using NCode.Coordination.Consul.Wire;
 namespace NCode.Coordination.Consul.Ownership;
 
 /// <summary>
-/// Creates, renews and releases the keys of grants, such as leases' and semaphore slots': a grant's key holds its
-/// owner token, its session locks it or its flags hold its deadline, and the index at which Consul created it is the
-/// grant's fencing token.
+/// Acquires, creates, renews and releases the keys of grants, such as leases', semaphore slots' and leaders': a grant's
+/// key holds its owner token and the value its holder publishes, its session locks it or its flags hold its deadline,
+/// and the index at which Consul created it is the grant's fencing token.
 /// </summary>
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
-// ADR-1013 rule 3, ADR-1040 rules 2 to 4 and ADR-1042 rules 3 and 4.
+// ADR-1013 rules 3 to 6, ADR-1040 rules 2 to 4 and ADR-1042 rules 3 to 5.
 internal sealed class ConsulGrantor(ConsulStore store)
 {
     /// <summary>
@@ -106,14 +106,12 @@ internal sealed class ConsulGrantor(ConsulStore store)
         }
 
         var keyspacePath = Keys.ForKeyspace(resource.Keyspace);
-        var value = ConsulStates.WriteGrant(resource, owner);
 
         return new ConsulGrantWrite
         {
             Resource = resource,
             Terms = terms,
             Owner = owner,
-            Value = value,
             KeyspacePath = keyspacePath,
         };
     }
@@ -191,7 +189,8 @@ internal sealed class ConsulGrantor(ConsulStore store)
 
     /// <summary>
     /// Renews a grant with a time to live: one consistent read of its key, then one transaction that writes the key
-    /// with a new deadline while it is as the read found it. A change by another writer repeats the attempt.
+    /// again with the value the read found and a new deadline, while it is as the read found it. A change by another
+    /// writer repeats the attempt.
     /// </summary>
     /// <param name="grant">The grant.</param>
     /// <param name="timeToLive">The duration to extend the grant by, from the attempt.</param>
@@ -241,6 +240,38 @@ internal sealed class ConsulGrantor(ConsulStore store)
     }
 
     /// <summary>
+    /// Acquires a grant of one key: one consistent read of the key, then, unless a live grant holds it, one transaction
+    /// that creates it. A change by another writer repeats the attempt.
+    /// </summary>
+    /// <remarks>
+    /// A live key is held by another grant, unless the grant's session locks it, which gets the grant that the key
+    /// holds back. Otherwise one transaction creates the key, or replaces one past its deadline by its index, as
+    /// <see cref="CreateAsync"/> does.
+    /// </remarks>
+    /// <param name="write">The grant.</param>
+    /// <param name="path">The path of the grant's key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>The outcome: acquired, held or session ended.</returns>
+    /// <exception cref="ArgumentNullException">The grant or the path is null.</exception>
+    /// <exception cref="CoordinationException">
+    /// A request failed, Consul refused a write, a value isn't one the provider wrote, or every attempt met a change by
+    /// another writer.
+    /// </exception>
+    public async ValueTask<ConsulGrantOutcome> AcquireAsync(
+        ConsulGrantWrite write,
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        ArgumentNullException.ThrowIfNull(path);
+
+        return await Conflicts
+            .RunAsync(token => AcquireOnceAsync(write, path, token), cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Adds the write of a grant's key: a lock by the grant's session, or a <c>set</c> with the grant's deadline, its
     /// expiry entry and the keyspace's registration.
     /// </summary>
@@ -253,9 +284,10 @@ internal sealed class ConsulGrantor(ConsulStore store)
         ConsulGrantAttempt attempt
     )
     {
+        var value = ConsulStates.WriteGrant(write.Resource, write.Owner, write.Data);
         if (write.Terms.IsBoundToSession)
         {
-            var unbounded = ConsulOperations.Set(attempt.Path, write.Value, 0);
+            var unbounded = ConsulOperations.Set(attempt.Path, value, 0);
             var locked = ConsulOperations.Lock(unbounded, write.Terms.Session.Value);
             operations.Add(locked);
 
@@ -263,10 +295,69 @@ internal sealed class ConsulGrantor(ConsulStore store)
         }
 
         var deadline = ConsulDeadline.From(attempt.Now, write.Terms.TimeToLive);
-        var set = ConsulOperations.Set(attempt.Path, write.Value, deadline);
+        var set = ConsulOperations.Set(attempt.Path, value, deadline);
         operations.Add(set);
         var expiring = new ConsulExpiringKey(write.KeyspacePath, attempt.Path, deadline);
         Expiry.AddEntries(operations, expiring);
+    }
+
+    /// <summary>
+    /// Makes one attempt to acquire a grant of one key.
+    /// </summary>
+    /// <param name="write">The grant.</param>
+    /// <param name="path">The path of the grant's key.</param>
+    /// <param name="cancellationToken">The token that cancels the call.</param>
+    /// <returns>Whether the attempt decided, and the outcome.</returns>
+    /// <exception cref="CoordinationException">
+    /// A request failed, Consul refused a write, or a value isn't one the provider wrote.
+    /// </exception>
+    private async ValueTask<(bool Done, ConsulGrantOutcome Result)> AcquireOnceAsync(
+        ConsulGrantWrite write,
+        string path,
+        CancellationToken cancellationToken
+    )
+    {
+        var now = ConsulDeadline.Now(Time);
+        var stored = await Store.ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
+        var live = ConsulStore.LiveOf(stored, now);
+        if (live is not null)
+        {
+            // A live grant holds the key: the session that holds it gets its grant back.
+            var terms = write.Terms;
+            if (
+                !terms.IsBoundToSession
+                || !string.Equals(live.Session, terms.Session.Value, StringComparison.Ordinal)
+            )
+            {
+                return (true, ConsulGrantOutcome.Held);
+            }
+
+            var holding = ConsulGrantOutcome.Holding(live);
+
+            return (true, holding);
+        }
+
+        var attempt = new ConsulGrantAttempt
+        {
+            Path = path,
+            Now = now,
+            Stored = stored,
+        };
+        var (done, status, created) = await CreateAsync(write, attempt, cancellationToken)
+            .ConfigureAwait(false);
+        if (created is not null)
+        {
+            var acquired = ConsulGrantOutcome.Created(created, write.Owner);
+
+            return (true, acquired);
+        }
+
+        var outcome =
+            status == LeaseAcquireStatus.SessionEnded
+                ? ConsulGrantOutcome.SessionEnded
+                : ConsulGrantOutcome.Held;
+
+        return (done, outcome);
     }
 
     /// <summary>
@@ -286,15 +377,15 @@ internal sealed class ConsulGrantor(ConsulStore store)
     )
     {
         var now = ConsulDeadline.Now(Time);
+        // The key keeps the value that the read found, which holds the grant and what its holder publishes.
         var stored = await ReadHeldAsync(grant, now, cancellationToken).ConfigureAwait(false);
-        if (stored is null)
+        if (stored?.Value is not { } value)
         {
             return (true, false);
         }
 
         var deadline = ConsulDeadline.From(now, timeToLive);
         var keyspacePath = Keys.ForKeyspace(grant.Resource.Keyspace);
-        var value = ConsulStates.WriteGrant(grant.Resource, grant.Owner);
         var unchanged = ConsulOperations.CheckIndex(grant.Path, stored.ModifyIndex);
         var set = ConsulOperations.Set(grant.Path, value, deadline);
         List<ConsulTxnKv> operations = new(RenewOperations) { unchanged, set };

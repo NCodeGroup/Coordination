@@ -80,6 +80,13 @@ public sealed class ConsulProviderOptions
     public int MaxConflictAttempts { get; set; } = ConsulSettings.DefaultMaxConflictAttempts;
 
     /// <summary>
+    /// Gets or sets the number of the most recent messages that a topic's key keeps, so a subscriber that falls up to
+    /// that many messages behind still receives each one; one further behind is told to resync. A publish writes them
+    /// all again, at most 4,096 bytes of payload each. It is 1 to 64, and 16 by default.
+    /// </summary>
+    public int MessagesPerTopic { get; set; } = ConsulSettings.DefaultMessagesPerTopic;
+
+    /// <summary>
     /// Gets or sets the time between two sweeps that delete the expired keys. Each sweep reads which keyspaces have
     /// held a key with a time to live and lists the expiry index of each, a request for each keyspace even when no key
     /// has expired; each key past its deadline then costs a read of its own, eight at once, and its delete shares a

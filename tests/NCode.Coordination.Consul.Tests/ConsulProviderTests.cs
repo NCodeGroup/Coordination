@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Collections.Immutable;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Server;
@@ -13,19 +12,6 @@ namespace NCode.Coordination.Consul.Tests;
 public sealed class ConsulProviderTests(ConsulServers servers)
 {
     private static Uri ClosedAddress { get; } = new("http://127.0.0.1:1/");
-
-    private static ImmutableArray<Primitive> Served { get; } =
-    [
-        Primitives.Occurrence,
-        Primitives.Counter,
-        Primitives.Sequence,
-        Primitives.Set,
-        Primitives.Record,
-        Primitives.Session,
-        Primitives.Lease,
-        Primitives.Semaphore,
-        Primitives.Claim,
-    ];
 
     public static TheoryData<ConsulProfile> Profiles { get; } =
     [ConsulProfiles.Cluster, ConsulProfiles.SingleServer];
@@ -197,6 +183,25 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         Assert.Same(time, provider.Store.Time);
     }
 
+    [Fact]
+    public void Constructor_Always_GivesTheWatchesTheStore()
+    {
+        using var provider = CreateProvider(ClosedAddress);
+
+        Assert.Same(provider.Store, provider.Watches.Store);
+    }
+
+    [Fact]
+    public void Constructor_Always_GivesTheWatchesTheSystemClockForTheirPauses()
+    {
+        var time = new FakeTimeProvider();
+        var host = new ConsulHostServices(NullLoggerFactory.Instance, time);
+
+        using var provider = CreateProvider(ClosedAddress, host: host);
+
+        Assert.Same(TimeProvider.System, provider.Watches.Pauses);
+    }
+
     #endregion
 
     #region Declaration Property Tests
@@ -211,22 +216,14 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     }
 
     [Fact]
-    public void Declaration_Always_DeclaresEachPrimitiveItDoesNotBuildYetUnsupported()
+    public void Declaration_Always_DeclaresTransactionsAloneUnsupported()
     {
         using var provider = CreateProvider(ClosedAddress, ConsulProfiles.SingleServer);
 
-        var unserved = provider
-            .Declaration.Primitives.Where(support =>
-                !Served.Contains(support.Primitive) && support.Primitive != Primitives.Transaction
-            )
-            .ToList();
+        var unsupported = provider.Declaration.Primitives.Where(support => !support.IsSupported);
 
-        Assert.Equal(4, unserved.Count);
-        Assert.All(unserved, support =>
-        {
-            Assert.False(support.IsSupported);
-            Assert.Equal(ConsulProvider.NotBuiltReason, support.UnsupportedReason);
-        });
+        var only = Assert.Single(unsupported);
+        Assert.Equal(Primitives.Transaction, only.Primitive);
     }
 
     [Fact]
@@ -367,6 +364,52 @@ public sealed class ConsulProviderTests(ConsulServers servers)
 
     [Theory]
     [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresElectionsWithTheProfilesGuaranteesOnTheCallersClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Election);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.CallerClock];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresMembershipWithTheProfilesGuaranteesOnConsulsClock(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.Membership);
+
+        Guarantee[] expected = [profile.Consistency, profile.Durability, Guarantees.ServerClock];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresRecordWatchesWithTheProfilesConsistencyAndGapDetection(
+        ConsulProfile profile
+    )
+    {
+        var support = SupportOf(profile, Primitives.RecordWatch);
+
+        Guarantee[] expected = [profile.Consistency, Guarantees.AtMostOnceWithGapDetection];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
+    public void Declare_Profile_DeclaresNotificationsWithGapDetectionAlone(ConsulProfile profile)
+    {
+        var support = SupportOf(profile, Primitives.Notification);
+
+        Guarantee[] expected = [Guarantees.AtMostOnceWithGapDetection];
+        Assert.Equal<Guarantee>(expected, support.Guarantees);
+    }
+
+    [Theory]
+    [MemberData(nameof(Profiles))]
     public void Declare_Profile_DeclaresTransactionsUnsupported(ConsulProfile profile)
     {
         var support = SupportOf(profile, Primitives.Transaction);
@@ -399,6 +442,10 @@ public sealed class ConsulProviderTests(ConsulServers servers)
     [InlineData(typeof(ILeaseService))]
     [InlineData(typeof(ISemaphoreService))]
     [InlineData(typeof(IClaimService))]
+    [InlineData(typeof(IElectionService))]
+    [InlineData(typeof(IMembershipService))]
+    [InlineData(typeof(IRecordWatchService))]
+    [InlineData(typeof(INotificationService))]
     public void GetPrimitiveService_ServedType_ImplementsIt(Type serviceType)
     {
         using var provider = CreateProvider(ClosedAddress);
@@ -570,22 +617,6 @@ public sealed class ConsulProviderTests(ConsulServers servers)
         {
             Ceilings.Add(ceiling);
             return delay;
-        }
-    }
-
-    private sealed class RecordingTimeProvider : FakeTimeProvider
-    {
-        public List<TimeSpan> DueTimes { get; } = [];
-
-        public override ITimer CreateTimer(
-            TimerCallback callback,
-            object? state,
-            TimeSpan dueTime,
-            TimeSpan period
-        )
-        {
-            DueTimes.Add(dueTime);
-            return base.CreateTimer(callback, state, dueTime, period);
         }
     }
 

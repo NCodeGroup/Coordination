@@ -862,6 +862,48 @@ public sealed class ConsulStoreTests : IDisposable
 
     #endregion
 
+    #region LiveOf Tests
+
+    [Fact]
+    public void LiveOf_AbsentKey_ReturnsNull()
+    {
+        var live = ConsulStore.LiveOf(null, Now);
+
+        Assert.Null(live);
+    }
+
+    [Fact]
+    public void LiveOf_KeyPastItsDeadline_ReturnsNull()
+    {
+        var entry = new ConsulKvEntry { Key = WrittenPath, Flags = PastDeadline };
+
+        var live = ConsulStore.LiveOf(entry, Now);
+
+        Assert.Null(live);
+    }
+
+    [Fact]
+    public void LiveOf_KeyBeforeItsDeadline_ReturnsIt()
+    {
+        var entry = new ConsulKvEntry { Key = WrittenPath, Flags = LiveDeadline };
+
+        var live = ConsulStore.LiveOf(entry, Now);
+
+        Assert.Same(entry, live);
+    }
+
+    [Fact]
+    public void LiveOf_KeyWithoutADeadline_ReturnsIt()
+    {
+        var entry = new ConsulKvEntry { Key = WrittenPath, Flags = 0 };
+
+        var live = ConsulStore.LiveOf(entry, Now);
+
+        Assert.Same(entry, live);
+    }
+
+    #endregion
+
     #region CreateExpiringAsync Tests
 
     [Fact]

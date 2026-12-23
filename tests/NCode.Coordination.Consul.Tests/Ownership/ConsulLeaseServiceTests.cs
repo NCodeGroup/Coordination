@@ -76,7 +76,7 @@ public sealed class ConsulLeaseServiceTests : IDisposable
 
     private static ConsulScriptedAnswer Stored(ulong deadline, string? session, OwnerToken owner)
     {
-        var value = ConsulStates.WriteGrant(Resource, owner);
+        var value = ConsulStates.WriteGrant(Resource, owner, ReadOnlyMemory<byte>.Empty);
         var entry = new ConsulKvEntry
         {
             Key = LeasePath,

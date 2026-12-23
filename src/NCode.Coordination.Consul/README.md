@@ -57,12 +57,12 @@ characters; a number is `n` and its decimal; a UUID is `u` and its hex digits.
 
 ## Primitives
 
-The provider serves sessions, leases, semaphores, claims, records, occurrences, sets, counters and sequences. It
-declares transactions unsupported, since Consul's transactions compare no values and have no else branch; membership,
-elections, record watches and notifications arrive with their story under
-[#77](https://github.com/NCodeGroup/Coordination/issues/77), and until then the provider declares them unsupported.
-Each served primitive declares the profile's consistency and durability, sessions `expiry.server-clock`, each other but
-sequences `expiry.caller-clock`, and counters `atomicity.across-partitions`.
+The provider serves sessions, membership, leases, semaphores, elections, claims, records, record watches, occurrences,
+sets, counters, sequences and notifications. It declares transactions unsupported, since Consul's transactions compare
+no values and have no else branch. Each served primitive but notifications declares the profile's consistency, and
+each but record watches and notifications its durability; sessions and membership declare `expiry.server-clock`,
+each other but sequences, record watches and notifications `expiry.caller-clock`, counters
+`atomicity.across-partitions`, and record watches and notifications `delivery.at-most-once-with-gap-detection`.
 
 - **Sessions**: a session is a Consul session of its time to live rounded up to whole seconds and to at least 10, with
   the `delete` behavior and no health check, on the node of the agent the provider calls; above 86,400 seconds it
@@ -102,6 +102,25 @@ sequences `expiry.caller-clock`, and counters `atomicity.across-partitions`.
   `MaxResponseBytes` must hold, orders them by the digests of their paths, and gives a continuation token of 43
   characters and a revision no lower than any record it lists. A record bound to a session is a key its session locks,
   and a write that takes the record off the session releases the session's lock.
+- **Membership**: a member is a key under the group for its node id, which holds its address and metadata and which
+  its session locks, so it leaves when the session ends. A join reads the group's members, then locks the member's key
+  and deletes the session's entries under other node ids in one transaction that holds only while none of them changed
+  and the session holds its marker; a node id whose key another session holds is taken. A leave deletes the session's
+  entries the same way, and a view is one consistent read of the group's members.
+- **Elections**: a leadership is granted as a lease is, on the role's key, which also holds the leader's value, up to
+  65,536 bytes; the index at which Consul created the key is its term, and a renewal keeps the value.
+- **Notifications**: a topic is one key that holds its last message's number and its most recent messages,
+  `MessagesPerTopic`, 16 by default and 1 to 64, of up to 4,096 bytes each. A publish reads the topic, then writes it
+  with the next message in a transaction that holds only while no other publisher changed it. A subscriber more than
+  `MessagesPerTopic` messages behind resyncs.
+- **Watches**: a subscription, a record watch, a membership watch and an election watch each start from one
+  consistent read, then read their key or prefix in blocking reads of their own, paced to 2 in a burst and then one
+  each 250 ms when values churn, and deliver what each answer changed. A read that fails waits a second and is made
+  again from the last index, at the same `Address`, which misses nothing, since each answer holds the state; an index
+  that goes backwards resyncs. A record watch delivers each written record at its own revision, and a deletion at the
+  answer's index, or one resync when an answer's changes can't be ordered so; a record, or a leader, past its deadline
+  leaves the watch's view at that deadline on the host's clock. Each watch costs Consul a waiting read, so a key with
+  many watchers is read as many times on each change.
 
 An operation that reads, then writes, tries again when another writer changed what it read, up to
 `MaxConflictAttempts` times, 8 by default, each time after a random delay of up to 10 ms, doubled after each try, at
@@ -118,4 +137,5 @@ transaction of their bucket, and their deletes lower the set's count in the same
 
 Event ids 6000 to 6999: 6001 and 6003, Warning, when the expiry sweep or its pass of a keyspace fails, and 6002 and
 6004, Error, when they fail unexpectedly; 6005, Warning, when the sweep finds a set's key holding a value the provider
-didn't write, and deletes the set's expired members without lowering its count.
+didn't write, and deletes the set's expired members without lowering its count; 6006, Warning, when a watch's or a
+subscription's read fails, before it reads again.

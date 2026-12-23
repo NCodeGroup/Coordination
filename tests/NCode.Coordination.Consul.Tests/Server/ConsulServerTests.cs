@@ -1463,6 +1463,18 @@ public sealed class ConsulServerTests : IDisposable
 
     #endregion
 
+    #region IndexHeader Property Tests
+
+    [Fact]
+    public void IndexHeader_Always_IsTheHeaderConsulAnswersItsIndexIn()
+    {
+        var header = ConsulServer.IndexHeader;
+
+        Assert.Equal(IndexHeader, header);
+    }
+
+    #endregion
+
     private sealed class StubHandler : HttpMessageHandler
     {
         public Queue<Func<CancellationToken, Task<HttpResponseMessage>>> Answers { get; } = [];

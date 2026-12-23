@@ -6,8 +6,11 @@ using System.Collections.Immutable;
 using Microsoft.Extensions.Logging;
 using NCode.Coordination.Consul.Claims;
 using NCode.Coordination.Consul.Counters;
+using NCode.Coordination.Consul.Elections;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
+using NCode.Coordination.Consul.Membership;
+using NCode.Coordination.Consul.Notifications;
 using NCode.Coordination.Consul.Occurrences;
 using NCode.Coordination.Consul.Ownership;
 using NCode.Coordination.Consul.Records;
@@ -15,14 +18,13 @@ using NCode.Coordination.Consul.Sequences;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Sessions;
 using NCode.Coordination.Consul.Sets;
+using NCode.Coordination.Consul.Watches;
 
 namespace NCode.Coordination.Consul;
 
 /// <summary>
-/// The provider that keeps primitives in Consul, through its HTTP API. It serves sessions, leases, semaphores, claims,
-/// records, occurrences, sets, counters and sequences, declares transactions unsupported, since Consul's transactions
-/// compare no values and have no else branch, and declares every other primitive unsupported until the story of the
-/// primitive lands.
+/// The provider that keeps primitives in Consul, through its HTTP API. It serves every primitive but transactions,
+/// which it declares unsupported, since Consul's transactions compare no values and have no else branch.
 /// </summary>
 // ADR-1038 rule 1.
 internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
@@ -31,12 +33,6 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     /// The name that the provider declares.
     /// </summary>
     internal const string Name = "consul";
-
-    /// <summary>
-    /// The reason that the provider gives for every primitive it declares unsupported.
-    /// </summary>
-    internal const string NotBuiltReason =
-        "The Consul provider doesn't serve this primitive yet: its story under https://github.com/NCodeGroup/Coordination/issues/77 hasn't landed.";
 
     /// <summary>
     /// The reason that the provider gives for declaring transactions unsupported.
@@ -131,6 +127,10 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             Time = host.Time,
             Conflicts = conflicts,
         };
+
+        // A watch's pauses run on the system clock too, as the waits between attempts do.
+        var watchLogger = host.LoggerFactory.CreateLogger<ConsulWatches>();
+        Watches = new ConsulWatches(Store, TimeProvider.System, watchLogger);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
         Services = CreateServices();
@@ -162,6 +162,11 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     internal ConsulStore Store { get; }
 
     /// <summary>
+    /// Gets what the watches of the services share.
+    /// </summary>
+    internal ConsulWatches Watches { get; }
+
+    /// <summary>
     /// Gets the transport whose client sends the requests, which the provider disposes.
     /// </summary>
     private ConsulTransport Transport { get; }
@@ -185,8 +190,8 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     public ProviderDeclaration Declaration { get; }
 
     /// <summary>
-    /// Returns what the provider declares for every primitive: the guarantees of each it serves, why it doesn't serve
-    /// transactions, and each other unsupported until its story lands.
+    /// Returns what the provider declares for every primitive: the guarantees of each it serves, and why it doesn't
+    /// serve transactions.
     /// </summary>
     /// <param name="profile">The profile whose consistency and durability the provider declares.</param>
     /// <returns>Each of <see cref="Primitives.All"/>, in order.</returns>
@@ -212,7 +217,7 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
     /// <param name="primitive">The primitive.</param>
     /// <param name="profile">The profile whose consistency and durability the provider declares.</param>
     /// <returns>The support of the primitive.</returns>
-    // ADR-1014 rule 5, ADR-1039 rule 7, ADR-1040 rules 7 and 8, and ADR-1041 rule 6.
+    // ADR-1014 rule 5, ADR-1039 rule 7, ADR-1040 rules 7 and 8, ADR-1041 rule 6 and ADR-1043 rule 9.
     private static PrimitiveSupport Declare(Primitive primitive, ConsulProfile profile)
     {
         if (
@@ -221,6 +226,7 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             || primitive == Primitives.Record
             || primitive == Primitives.Lease
             || primitive == Primitives.Semaphore
+            || primitive == Primitives.Election
             || primitive == Primitives.Claim
         )
         {
@@ -232,7 +238,7 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             );
         }
 
-        if (primitive == Primitives.Session)
+        if (primitive == Primitives.Session || primitive == Primitives.Membership)
         {
             return PrimitiveSupport.Supported(
                 primitive,
@@ -258,12 +264,22 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             return PrimitiveSupport.Supported(primitive, profile.Consistency, profile.Durability);
         }
 
-        if (primitive == Primitives.Transaction)
+        if (primitive == Primitives.RecordWatch)
         {
-            return PrimitiveSupport.Unsupported(primitive, TransactionsReason);
+            return PrimitiveSupport.Supported(
+                primitive,
+                profile.Consistency,
+                Guarantees.AtMostOnceWithGapDetection
+            );
         }
 
-        return PrimitiveSupport.Unsupported(primitive, NotBuiltReason);
+        if (primitive == Primitives.Notification)
+        {
+            return PrimitiveSupport.Supported(primitive, Guarantees.AtMostOnceWithGapDetection);
+        }
+
+        // Transactions are the one primitive left, which the provider doesn't serve.
+        return PrimitiveSupport.Unsupported(primitive, TransactionsReason);
     }
 
     /// <inheritdoc />
@@ -291,6 +307,10 @@ internal sealed class ConsulProvider : ICoordinationProvider, IAsyncDisposable, 
             [typeof(ILeaseService)] = new ConsulLeaseService(Store, Tokens),
             [typeof(ISemaphoreService)] = new ConsulSemaphoreService(Store, Tokens),
             [typeof(IClaimService)] = new ConsulClaimService(Store),
+            [typeof(IElectionService)] = new ConsulElectionService(Store, Tokens, Watches),
+            [typeof(IMembershipService)] = new ConsulMembershipService(Store, Watches),
+            [typeof(IRecordWatchService)] = new ConsulRecordWatchService(Store, Watches),
+            [typeof(INotificationService)] = new ConsulNotificationService(Store, Watches),
         };
 
         return services.ToFrozenDictionary();
