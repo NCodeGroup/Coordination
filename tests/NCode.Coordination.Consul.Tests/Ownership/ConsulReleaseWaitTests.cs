@@ -3,7 +3,9 @@
 
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Tests;
 using NCode.Coordination.Consul.Tests.Servers;
+using NCode.Coordination.Consul.Watches;
 using NCode.Coordination.Consul.Wire;
 
 namespace NCode.Coordination.Consul.Ownership.Tests;
@@ -194,7 +196,7 @@ public sealed class ConsulReleaseWaitTests : IDisposable
             ConsulScriptedAnswer.NotFound
         );
         var wait = CreateWait(handler);
-        var longest = TimeSpan.FromMilliseconds(ConsulReleaseWait.LongestTimerMilliseconds);
+        var longest = TimeSpan.FromMilliseconds(ConsulTimedRead.LongestTimerMilliseconds);
         var waiting = wait.WaitForKeyAsync(
                 Path,
                 HeldUntilItsFlags,
@@ -331,25 +333,4 @@ public sealed class ConsulReleaseWaitTests : IDisposable
     }
 
     #endregion
-
-    private sealed class AdvancingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
-    {
-        public TimeSpan? AdvanceAtNextTimer { get; set; }
-
-        public override ITimer CreateTimer(
-            TimerCallback callback,
-            object? state,
-            TimeSpan dueTime,
-            TimeSpan period
-        )
-        {
-            if (AdvanceAtNextTimer is { } by)
-            {
-                AdvanceAtNextTimer = null;
-                Advance(by);
-            }
-
-            return base.CreateTimer(callback, state, dueTime, period);
-        }
-    }
 }
