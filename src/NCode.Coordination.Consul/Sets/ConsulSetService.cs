@@ -210,7 +210,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         var counted = await Server
             .ReadAsync(add.CountPath, read, cancellationToken)
             .ConfigureAwait(false);
-        var countStored = counted.Entries.IsEmpty ? null : counted.Entries[0];
+        var countStored = counted.First;
         var count = ConsulStates.CountOf(countStored);
         if (count >= CoordinationLimits.MaxSetMembers)
         {
@@ -385,7 +385,7 @@ internal sealed class ConsulSetService(ConsulStore store) : ISetService
         var counted = await Server
             .ReadAsync(countPath, read, cancellationToken)
             .ConfigureAwait(false);
-        var countStored = counted.Entries.IsEmpty ? null : counted.Entries[0];
+        var countStored = counted.First;
         var count = ConsulStates.CountOf(countStored);
         var lowered = count > 0 ? count - 1 : 0;
         var countValue = ConsulStates.WriteCount(key, lowered);

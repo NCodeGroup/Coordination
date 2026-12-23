@@ -118,7 +118,8 @@ creates its key, and the key's `CreateIndex` is the grant's fencing token.**
    acquire that changes the capacity fails when another created a slot since its read, and the other way round. Each
    slot's `CreateIndex` is its fencing token.
 7. **Elections.** The key `_e/<role>/` holds the leader's value, up to 65,536 bytes, and the term is its `CreateIndex`.
-   Resigning deletes the key with `delete-cas` after the owner check.
+   Resigning releases the grant as a lease's release does: after the owner check, one transaction checks the key's
+   index and deletes it, since a `delete-cas` of a key already gone applies.
 8. **Membership.** A member is `_g/<group>/_/<node id>/`, its node id written as a text segment (ADR-1041 rule 2),
    locked by its session, and holds the node id, address and metadata. Joining checks the marker and that the key is
    absent or the session's own, and a key another live session holds is node id taken. A view is one consistent

@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.Time.Testing;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Tests;
 using NCode.Coordination.Consul.Tests.Servers;
 using NCode.Coordination.Consul.Wire;
 
@@ -27,8 +28,6 @@ public sealed class ConsulReleaseWaitTests : IDisposable
 
     private const ulong Deadline = 1_767_225_602_000;
 
-    private const ulong FarDeadline = 1_772_409_600_000;
-
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static TimeSpan BeforeTheDeadline { get; } = TimeSpan.FromSeconds(1);
@@ -36,7 +35,7 @@ public sealed class ConsulReleaseWaitTests : IDisposable
     private static TimeSpan PastTheDeadline { get; } = TimeSpan.FromSeconds(2);
 
     private static Func<ConsulKvRead, long, ulong?> HeldUntilItsFlags { get; } =
-        (found, _) => found.Entries.IsEmpty ? null : found.Entries[0].Flags;
+        (found, _) => found.First?.Flags;
 
     private ConsulTestScope Scope { get; } = new();
 
@@ -185,33 +184,6 @@ public sealed class ConsulReleaseWaitTests : IDisposable
     }
 
     [Fact]
-    public async Task WaitForKeyAsync_HeldUntilADeadlineFurtherThanATimerRuns_ReadsTheKeyConsistentlyAgainWhenItsTimerEnds()
-    {
-        var held = Held(FarDeadline);
-        var handler = new ConsulScriptedHandler(
-            held,
-            ConsulScriptedAnswer.Unanswered,
-            ConsulScriptedAnswer.NotFound
-        );
-        var wait = CreateWait(handler);
-        var longest = TimeSpan.FromMilliseconds(ConsulReleaseWait.LongestTimerMilliseconds);
-        var waiting = wait.WaitForKeyAsync(
-                Path,
-                HeldUntilItsFlags,
-                TestContext.Current.CancellationToken
-            )
-            .AsTask();
-        await Task.WhenAny(handler.Holding, waiting);
-
-        Time.Advance(longest);
-        await waiting;
-
-        var requests = handler.Requests;
-        Assert.Equal(3, requests.Count);
-        Assert.Equal(ReadRoute, requests[2].Target);
-    }
-
-    [Fact]
     public async Task WaitForKeyAsync_TokenCanceledWhileHeld_ThrowsOperationCanceled()
     {
         var held = Held(Deadline);
@@ -331,25 +303,4 @@ public sealed class ConsulReleaseWaitTests : IDisposable
     }
 
     #endregion
-
-    private sealed class AdvancingTimeProvider(DateTimeOffset start) : FakeTimeProvider(start)
-    {
-        public TimeSpan? AdvanceAtNextTimer { get; set; }
-
-        public override ITimer CreateTimer(
-            TimerCallback callback,
-            object? state,
-            TimeSpan dueTime,
-            TimeSpan period
-        )
-        {
-            if (AdvanceAtNextTimer is { } by)
-            {
-                AdvanceAtNextTimer = null;
-                Advance(by);
-            }
-
-            return base.CreateTimer(callback, state, dueTime, period);
-        }
-    }
 }

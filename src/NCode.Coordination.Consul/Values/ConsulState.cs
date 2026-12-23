@@ -7,10 +7,10 @@ namespace NCode.Coordination.Consul.Values;
 
 /// <summary>
 /// The value that the provider keeps under each key of a primitive: the key it belongs to and the primitive's state,
-/// such as a count, a set's member, a record's value or a grant's owner. A key's deadline is its flags, not part of its
-/// value.
+/// such as a count, a set's member, a record's value, a grant's owner, a leader's value, a topic's recent messages or a
+/// group member's node. A key's deadline is its flags, not part of its value.
 /// </summary>
-// ADR-1041 rules 3 and 6.
+// ADR-1041 rules 3 and 6, and ADR-1043 rule 1.
 internal sealed class ConsulState
 {
     /// <summary>
@@ -56,4 +56,37 @@ internal sealed class ConsulState
     /// </summary>
     [JsonPropertyName("owner")]
     public string? Owner { get; init; }
+
+    /// <summary>
+    /// Gets the value that a leader publishes, which a leader's key holds when the value isn't empty, and null for any
+    /// other key.
+    /// </summary>
+    [JsonPropertyName("data")]
+    public byte[]? Data { get; init; }
+
+    /// <summary>
+    /// Gets the payloads of the most recent messages of a topic, oldest first, the last numbered by the topic's count,
+    /// and null for any other key.
+    /// </summary>
+    [JsonPropertyName("messages")]
+    public byte[][]? Messages { get; init; }
+
+    /// <summary>
+    /// Gets the node id of a group's member that the key holds, and null for any other key.
+    /// </summary>
+    [JsonPropertyName("node")]
+    public string? Node { get; init; }
+
+    /// <summary>
+    /// Gets the address of a group's member that the key holds, and null for any other key.
+    /// </summary>
+    [JsonPropertyName("address")]
+    public string? Address { get; init; }
+
+    /// <summary>
+    /// Gets the metadata of a group's member that the key holds, and null for a member without metadata and for any
+    /// other key.
+    /// </summary>
+    [JsonPropertyName("metadata")]
+    public Dictionary<string, string>? Metadata { get; init; }
 }

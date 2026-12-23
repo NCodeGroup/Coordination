@@ -23,6 +23,11 @@ internal sealed class ConsulSettings(Uri address, string keyPrefix)
     public const int DefaultMaxConflictAttempts = 8;
 
     /// <summary>
+    /// The default number of the most recent messages that a topic's key keeps.
+    /// </summary>
+    public const int DefaultMessagesPerTopic = 16;
+
+    /// <summary>
     /// Gets the default time a request may take.
     /// </summary>
     public static TimeSpan DefaultRequestTimeout { get; } = TimeSpan.FromSeconds(10);
@@ -73,6 +78,11 @@ internal sealed class ConsulSettings(Uri address, string keyPrefix)
     /// Gets the number of times an operation that reads, then writes on a condition, tries before it gives up.
     /// </summary>
     public int MaxConflictAttempts { get; init; } = DefaultMaxConflictAttempts;
+
+    /// <summary>
+    /// Gets the number of the most recent messages that a topic's key keeps.
+    /// </summary>
+    public int MessagesPerTopic { get; init; } = DefaultMessagesPerTopic;
 
     /// <summary>
     /// Gets the time a blocking query waits for a change.

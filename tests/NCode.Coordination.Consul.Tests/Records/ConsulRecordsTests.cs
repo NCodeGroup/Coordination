@@ -156,6 +156,46 @@ public sealed class ConsulRecordsTests
         Assert.Equal(expected, revision);
     }
 
+    [Fact]
+    public void RevisionOf_ReadAboveItsKeys_IsTheReadsIndex()
+    {
+        var entry = EntryAt(FirstKey, RecordIndex);
+        var found = new ConsulKvRead([entry], ReadIndex);
+
+        var revision = ConsulRecords.RevisionOf(found);
+
+        Assert.Equal(ReadRevision, revision);
+    }
+
+    [Fact]
+    public void RevisionOf_ReadBelowAKey_IsTheKeysIndex()
+    {
+        var entry = EntryAt(FirstKey, ReadIndex);
+        var found = new ConsulKvRead([entry], RecordIndex);
+
+        var revision = ConsulRecords.RevisionOf(found);
+
+        Assert.Equal(ReadRevision, revision);
+    }
+
+    [Fact]
+    public void RevisionOf_ReadWithNoIndexAndNoKey_IsOne()
+    {
+        var found = new ConsulKvRead([], 0);
+
+        var revision = ConsulRecords.RevisionOf(found);
+
+        Assert.Equal(LowestRevision, revision);
+    }
+
+    [Fact]
+    public void RevisionOf_NullRead_Throws()
+    {
+        var exception = Assert.Throws<ArgumentNullException>(() => ConsulRecords.RevisionOf(null!));
+
+        Assert.Equal("found", exception.ParamName);
+    }
+
     #endregion
 
     #region WrittenAt Tests

@@ -115,21 +115,19 @@ bullet.
   `src/NCode.Coordination.Etcd/EtcdProfiles.cs`, are `etcd-cluster`, the default, whose consistency is
   `consistency.linearizable-across-failover`, and `etcd-single-member`, whose consistency is
   `consistency.linearizable-until-failover`.
-- Consul (`Declare` in `src/NCode.Coordination.Consul/ConsulProvider.cs`): leases, semaphores, claims, records,
-  occurrences and sets declare the profile's consistency and durability and `expiry.caller-clock`, counters also
-  `atomicity.across-partitions`, sessions the profile's consistency and durability and `expiry.server-clock`, and
-  sequences the profile's consistency and durability; transactions are declared unsupported, since Consul's
-  transactions compare no values and have no else branch, and every other primitive until the story of
-  [#77](https://github.com/NCodeGroup/Coordination/issues/77) that builds it lands. Its profiles, named in
+- Consul (`Declare` in `src/NCode.Coordination.Consul/ConsulProvider.cs`): leases, semaphores, elections, claims,
+  records, occurrences and sets declare the profile's consistency and durability and `expiry.caller-clock`, counters
+  also `atomicity.across-partitions`, sessions and membership the profile's consistency and durability and
+  `expiry.server-clock`, sequences the profile's consistency and durability, record watches the profile's consistency
+  and `delivery.at-most-once-with-gap-detection`, and notifications that delivery alone; transactions are declared
+  unsupported, since Consul's transactions compare no values and have no else branch. Its profiles, named in
   `src/NCode.Coordination.Consul/ConsulProfiles.cs`, are `consul-cluster`, the default, whose consistency is
   `consistency.linearizable-across-failover`, and `consul-single-server`, whose consistency is
   `consistency.linearizable-until-failover`; both declare `durability.durable`.
 
-The etcd provider's primitives, under the `etcd-cluster` profile, and the Consul provider's sessions, leases,
-semaphores, claims, records, occurrences, sets, counters and sequences, under the `consul-cluster` profile, declare
-`consistency.linearizable-across-failover`; the Consul provider's other primitives arrive with the stories of
-[#77](https://github.com/NCodeGroup/Coordination/issues/77). Each new provider adds its bullet to this list; the
-[providers](providers.md) page describes how a provider is written.
+The etcd provider's primitives, under the `etcd-cluster` profile, and the Consul provider's primitives, under the
+`consul-cluster` profile, declare `consistency.linearizable-across-failover` where they declare a consistency. Each new
+provider adds its bullet to this list; the [providers](providers.md) page describes how a provider is written.
 
 ## Related Decisions
 

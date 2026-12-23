@@ -38,6 +38,12 @@ internal sealed record ConsulScriptedAnswer(HttpStatusCode Status, string Body)
     public static ConsulScriptedAnswer NotFound { get; } = new(HttpStatusCode.NotFound, "");
 
     /// <summary>
+    /// Gets the answer of a server that has no leader, which fails a request as unavailable.
+    /// </summary>
+    public static ConsulScriptedAnswer Unavailable { get; } =
+        new(HttpStatusCode.InternalServerError, "No cluster leader");
+
+    /// <summary>
     /// Gets the answer to a request that the token may not make.
     /// </summary>
     public static ConsulScriptedAnswer Forbidden { get; } =
@@ -100,4 +106,9 @@ internal sealed record ConsulScriptedAnswer(HttpStatusCode Status, string Body)
     /// Gets a value indicating whether the handler holds the request until it is canceled, in place of the answer.
     /// </summary>
     public bool Held { get; init; }
+
+    /// <summary>
+    /// Gets the index that the answer reports in its <c>X-Consul-Index</c> header, or null for an answer without one.
+    /// </summary>
+    public ulong? Index { get; init; }
 }

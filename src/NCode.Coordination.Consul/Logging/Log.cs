@@ -71,4 +71,17 @@ internal static partial class Log
         Message = "The expiry sweep found a set's key holding a value the provider didn't write; it deletes the set's expired members without lowering its count."
     )]
     public static partial void SweepCountUnreadable(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that a watch's blocking read failed as unavailable, and that the watch reads again from the last index it
+    /// delivered after a pause.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.WatchReadFailed,
+        Level = LogLevel.Warning,
+        Message = "A watch's blocking read failed; the watch reads again from the last index it delivered after a pause."
+    )]
+    public static partial void WatchReadFailed(this ILogger logger, Exception exception);
 }
