@@ -20,6 +20,10 @@
     <ProjectReference Include="../../src/NCode.Coordination.Testing/NCode.Coordination.Testing.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../Faults/*.cs" LinkBase="Faults" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="NCode.Coordination.Tests.Faults" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>
