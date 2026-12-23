@@ -8,9 +8,9 @@ namespace NCode.Coordination.Consul.Watches;
 
 /// <summary>
 /// The one loop of blocking reads of a key, or of the keys under a prefix, that every watch of it in the provider
-/// shares: while a watch waits, it reads from the index of its last answer, paced by a token bucket, until an answer's
-/// index differs, and keeps that answer for every watch to take. A read that fails as unavailable is made again from
-/// the same index after a pause, so the loop resumes where it was.
+/// shares: while a watch that has seen its last answer waits, it reads from the index of that answer, paced by a token
+/// bucket, until an answer's index differs, and keeps that answer for every watch to take. A read that fails as
+/// unavailable is made again from the same index after a pause, so the loop resumes where it was.
 /// </summary>
 /// <param name="watches">What the watches of the provider share.</param>
 /// <param name="path">The path of the key or of the prefix.</param>

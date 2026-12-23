@@ -8,9 +8,9 @@ namespace NCode.Coordination.Consul.Watches;
 
 /// <summary>
 /// The reads of one watch of a key, or of the keys under a prefix: a consistent read, then the answers of the one loop
-/// of blocking reads that every watch of the key or prefix shares, whose index differs from the last answer the watch
-/// took. A deadline on the caller's clock may cut a wait for an answer short, and the loop's read goes on for the
-/// other watches.
+/// of blocking reads that every watch of the key or prefix shares, which the watch takes when its index is above the
+/// watch's own or went backwards. A deadline on the caller's clock may cut a wait for an answer short, and the loop's
+/// read goes on for the other watches.
 /// </summary>
 /// <param name="watches">What the watches of the provider share.</param>
 /// <param name="path">The path of the key or of the prefix.</param>
@@ -63,7 +63,8 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
     private ConsulKvRead? Ahead { get; set; }
 
     /// <summary>
-    /// Gets the index of the last answer, which the next answer differs from, or 0 before the first read.
+    /// Gets the index of the last answer the watch took, or of its first read before it took one, or 0 before the
+    /// first read, which the watch's next answer is above unless the loop's index went backwards.
     /// </summary>
     public ulong Index { get; private set; }
 
@@ -97,7 +98,8 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
     }
 
     /// <summary>
-    /// Waits for the loop's next answer whose index differs from the last answer the watch took.
+    /// Waits for the loop's next answer that the watch takes: one whose index is above the watch's own or went
+    /// backwards.
     /// </summary>
     /// <param name="cancellationToken">The token that cancels the wait.</param>
     /// <returns>The answer.</returns>
@@ -121,8 +123,8 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
     }
 
     /// <summary>
-    /// Waits for the loop's next answer whose index differs from the last answer the watch took, until a deadline
-    /// passes on the caller's clock.
+    /// Waits for the loop's next answer that the watch takes, as <see cref="NextAsync"/> does, until a deadline passes
+    /// on the caller's clock.
     /// </summary>
     /// <param name="deadline">The deadline, as Unix milliseconds, or 0 for none.</param>
     /// <param name="cancellationToken">The token that cancels the wait.</param>

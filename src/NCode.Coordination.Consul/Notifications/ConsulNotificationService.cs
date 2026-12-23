@@ -12,7 +12,8 @@ namespace NCode.Coordination.Consul.Notifications;
 
 /// <summary>
 /// The notifications of the Consul provider: a topic is a key that holds the number of its last message and its most
-/// recent messages, which a publish writes again in a check-and-set, and a subscription reads in blocking reads.
+/// recent messages, which a publish writes again in a check-and-set, and a subscription takes the answers of the
+/// blocking reads that the provider's subscriptions of its topic share.
 /// </summary>
 /// <param name="store">What the services of the primitives share.</param>
 /// <param name="watches">What the watches of the provider share.</param>
@@ -93,11 +94,11 @@ internal sealed class ConsulNotificationService(ConsulStore store, ConsulWatches
 
     /// <inheritdoc />
     /// <remarks>
-    /// The subscription reads the topic's key consistently and resyncs, then reads it in blocking reads from each
-    /// answer's index and delivers the kept messages after the last number it read, in order. It resyncs when the
-    /// oldest kept message is past the next number, when the topic's number goes backwards, and when Consul's index
-    /// does, and then goes on from the topic's number. A read that fails as unavailable is made again from the same
-    /// index, which misses nothing that the topic keeps.
+    /// The subscription reads the topic's key consistently and resyncs, then takes the answers of the blocking reads
+    /// that the provider's subscriptions of the topic share and delivers the kept messages after the last number it
+    /// read, in order. It resyncs when the oldest kept message is past the next number, when the topic's number goes
+    /// backwards, and when Consul's index does, and then goes on from the topic's number. A read that fails as
+    /// unavailable is made again from the same index, which misses nothing that the topic keeps.
     /// </remarks>
     public IAsyncEnumerable<Notification> SubscribeAsync(
         CoordinationKey topic,
