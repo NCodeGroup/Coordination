@@ -467,9 +467,11 @@ index is its fencing token.
 
 ### D41. Consul notifications
 
-A topic's key holds its number and recent messages, and each subscription and watch diffs blocking reads of its own,
-resyncs on a gap or an index that goes backwards, and reads again from the last index after a failed request.
-[ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
+A topic's key holds its number and recent messages, and each subscription and watch diffs the answers of the one loop
+of blocking reads that the watches of its key or prefix share, resyncs on a gap or an index that goes backwards, and
+reads again from the last index after a failed request.
+[ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md),
+[ADR-1059](../decisions/1059-the-watches-of-one-consul-key-or-prefix-share-one-loop-of-blocking-reads.md)
 
 ### D42. Benchmarks
 

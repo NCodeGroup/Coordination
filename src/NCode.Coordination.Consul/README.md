@@ -114,13 +114,14 @@ each other but sequences, record watches and notifications `expiry.caller-clock`
   with the next message in a transaction that holds only while no other publisher changed it. A subscriber more than
   `MessagesPerTopic` messages behind resyncs.
 - **Watches**: a subscription, a record watch, a membership watch and an election watch each start from one
-  consistent read, then read their key or prefix in blocking reads of their own, paced to 2 in a burst and then one
-  each 250 ms when values churn, and deliver what each answer changed. A read that fails waits a second and is made
-  again from the last index, at the same `Address`, which misses nothing, since each answer holds the state; an index
-  that goes backwards resyncs. A record watch delivers each written record at its own revision, and a deletion at the
-  answer's index, or one resync when an answer's changes can't be ordered so; a record, or a leader, past its deadline
-  leaves the watch's view at that deadline on the host's clock. Each watch costs Consul a waiting read, so a key with
-  many watchers is read as many times on each change.
+  consistent read, then take the answers of the one loop of blocking reads that the provider's watches of their key or
+  prefix share, paced to 2 in a burst and then one each 250 ms when values churn, and deliver what each answer changed.
+  A read that fails waits a second and is made again from the last index, at the same `Address`, which misses nothing,
+  since each answer holds the state; an index that goes backwards resyncs each watch of the loop. A record watch
+  delivers each written record at its own revision, and a deletion at the answer's index, or one resync when an
+  answer's changes can't be ordered so; a record, or a leader, past its deadline leaves the watch's view at that
+  deadline on the host's clock. The watches of one key or prefix cost Consul one waiting read however many they are, a
+  watch that reads slowly takes the latest answer when it next waits, and the read ends with the loop's last watch.
 
 An operation that reads, then writes, tries again when another writer changed what it read, up to
 `MaxConflictAttempts` times, 8 by default, each time after a random delay of up to 10 ms, doubled after each try, at

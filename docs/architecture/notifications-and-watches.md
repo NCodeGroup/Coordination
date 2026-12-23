@@ -68,13 +68,13 @@ PostgreSQL also resyncs when its log no longer holds an entry a subscriber needs
 `LogRetention`, 5 minutes by default. The [RESP provider](../../src/NCode.Coordination.Resp/README.md) and the
 [PostgreSQL provider](../../src/NCode.Coordination.PostgreSql/README.md) list every condition for their own servers.
 
-The Consul provider keeps no log: each subscription and watch reads its key or prefix in blocking reads of its own and
-delivers what each answer changed. It resyncs when a topic's numbers or Consul's index go backwards, when a gap outruns
-the messages a topic keeps, `MessagesPerTopic`, 16 by default, and when a record watch's answer holds changes it can't
-deliver in revision order. A read that fails is made again from the last index, at the same address, which misses
-nothing, since each answer holds the whole state. It runs no periodic check: a change raises Consul's index, so the
-blocking read that waits on it answers at once; the [Consul provider](../../src/NCode.Coordination.Consul/README.md)
-lists its conditions.
+The Consul provider keeps no log: the subscriptions and watches of one key or prefix share one loop of blocking reads,
+and each delivers what each answer it takes changed. It resyncs when a topic's numbers or Consul's index go backwards,
+when a gap outruns the messages a topic keeps, `MessagesPerTopic`, 16 by default, and when a record watch's answer holds
+changes it can't deliver in revision order. A read that fails is made again from the last index, at the same address,
+which misses nothing, since each answer holds the whole state. It runs no periodic check: a change raises Consul's
+index, so the blocking read that waits on it answers at once; the
+[Consul provider](../../src/NCode.Coordination.Consul/README.md) lists its conditions.
 
 ## Membership and Election Watches
 
