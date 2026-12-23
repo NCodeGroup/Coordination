@@ -4,6 +4,7 @@
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Tallies;
 using NCode.Coordination.Etcd.Values;
 using NCode.Coordination.Etcd.Wire;
 
@@ -52,6 +53,11 @@ internal class EtcdCounterService(
     /// </summary>
     public static string BatchSizeMessage { get; } =
         $"A batch has 1 to {CoordinationLimits.MaxBatchIncrements} increments.";
+
+    /// <summary>
+    /// Gets the kind of the counters' tallies.
+    /// </summary>
+    public static EtcdTallyKind Kind { get; } = new(EtcdKeys.Counters, OverflowMessage);
 
     /// <summary>
     /// Gets the seam to etcd.

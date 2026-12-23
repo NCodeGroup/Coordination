@@ -87,6 +87,29 @@ internal sealed class EtcdTestScope : IDisposable
     }
 
     /// <summary>
+    /// Creates the counters or sequences of a service under test.
+    /// </summary>
+    /// <param name="server">The seam that they are kept in.</param>
+    /// <param name="leases">The lease layer over the seam.</param>
+    /// <param name="conflicts">The loop over the attempts of a write.</param>
+    /// <param name="kind">The primitive whose counts they hold.</param>
+    /// <param name="maxRequestBytes">The most bytes of keys and values that a request may carry.</param>
+    /// <returns>The counters or sequences.</returns>
+    public static EtcdTallies CreateTallies(
+        EtcdServer server,
+        EtcdLeases leases,
+        EtcdConflicts conflicts,
+        EtcdTallyKind kind,
+        long maxRequestBytes = EtcdSettings.DefaultMaxRequestBytes
+    )
+    {
+        var store = CreateTallyStore(server, leases, conflicts);
+        var keys = CreateKeys();
+
+        return new EtcdTallies(store, keys, kind, maxRequestBytes);
+    }
+
+    /// <summary>
     /// Gets the disposables that the scope disposes, in the order it took them.
     /// </summary>
     private List<IDisposable> Owned { get; } = [];
