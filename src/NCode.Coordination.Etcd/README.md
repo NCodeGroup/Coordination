@@ -157,11 +157,14 @@ at a higher cost.
 
 ## Logging
 
-The provider logs, at `Warning`, each failure that its watches go on from, with an event id from its band of 5000 to
-5999, as
+The provider logs, at `Warning`, each failure that it goes on from, with an event id from its band of 5000 to 5999, as
 [ADR-1035](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
-says: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, 5003 when a
-stream falls behind its check, 5004 when a stream carries a response longer than `MaxResponseBytes`, and 5005 when a
-stream carries a change without its key, which makes the watch read its keys again and resync. Each entry but 5003
-and 5005 carries the failure as its exception, whose message can name the endpoint that failed; no entry names a key
-or a topic, since they can name a tenant.
+and
+[ADR-1061](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1061-the-etcd-provider-logs-a-cleanup-that-fails-with-ids-from-its-band.md)
+say: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, 5003 when a
+stream falls behind its check, 5004 when a stream carries a response longer than `MaxResponseBytes`, 5005 when a
+stream carries a change without its key, which makes the watch read its keys again and resync, 5006 when the lease of a
+session that failed to open can't be revoked, so it lasts until its time to live passes, and 5007 when a turn to write
+a counter or a sequence can't be given up, so the writers that wait for it go on when its lease ends. Each entry but
+5003 and 5005 carries the failure as its exception, whose message can name the endpoint that failed; no entry names a
+key or a topic, since they can name a tenant.
