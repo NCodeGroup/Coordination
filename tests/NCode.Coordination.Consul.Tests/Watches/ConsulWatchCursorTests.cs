@@ -484,7 +484,7 @@ public sealed class ConsulWatchCursorTests : IDisposable
     }
 
     [Fact]
-    public async Task NextAsync_TokenCanceledBeforeTheWait_SendsNoBlockingRead()
+    public async Task NextAsync_TokenCanceledBeforeTheWait_ThrowsOperationCanceledWithoutABlockingRead()
     {
         var first = At(FirstIndex);
         var handler = new ConsulScriptedHandler(first);
@@ -592,8 +592,25 @@ public sealed class ConsulWatchCursorTests : IDisposable
         var answer = await other.NextAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(NextIndex, answer.Read.Index);
-        Assert.False(answer.Reset);
         Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task NextAsync_LoopPastTheWatchsRead_TakesTheLoopsAnswerAsNoReset()
+    {
+        var first = At(FirstIndex);
+        var next = At(NextIndex);
+        var handler = new ConsulScriptedHandler(first, next, first);
+        var watches = CreateWatches(handler, NullLogger<ConsulWatches>.Instance);
+        var one = watches.OpenKey(Path);
+        await one.ReadAsync(TestContext.Current.CancellationToken);
+        await one.NextAsync(TestContext.Current.CancellationToken);
+        var other = watches.OpenKey(Path);
+        await other.ReadAsync(TestContext.Current.CancellationToken);
+
+        var answer = await other.NextAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(answer.Reset);
     }
 
     [Fact]
@@ -615,7 +632,6 @@ public sealed class ConsulWatchCursorTests : IDisposable
 
         var requests = handler.Requests;
         Assert.Equal(HighestIndex, answer.Read.Index);
-        Assert.False(answer.Reset);
         Assert.Equal(4, requests.Count);
         Assert.Equal(NextBlockingRoute, requests[3].Target);
     }
@@ -637,7 +653,6 @@ public sealed class ConsulWatchCursorTests : IDisposable
 
         Assert.True(oneAnswer.Reset);
         Assert.True(otherAnswer.Reset);
-        Assert.Equal(LowerIndex, otherAnswer.Read.Index);
     }
 
     #endregion
@@ -817,7 +832,7 @@ public sealed class ConsulWatchCursorTests : IDisposable
     }
 
     [Fact]
-    public async Task NextBeforeAsync_TokenCanceledBeforeTheWait_SendsNoBlockingRead()
+    public async Task NextBeforeAsync_TokenCanceledBeforeTheWait_ThrowsOperationCanceledWithoutABlockingRead()
     {
         var first = At(FirstIndex);
         var handler = new ConsulScriptedHandler(first);

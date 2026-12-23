@@ -592,7 +592,32 @@ public sealed class ConsulNotificationServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task SubscribeAsync_TwoSubscriptionsOfOneTopic_DeliverTheMessageOfOneBlockingRead()
+    public async Task SubscribeAsync_TwoSubscriptionsOfOneTopic_SendOneBlockingRead()
+    {
+        var stored = Stored();
+        var next = Published();
+        var handler = new ConsulScriptedHandler(stored, stored, next);
+        var service = CreateService(handler);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var one = service
+            .SubscribeAsync(Topic, null, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        await using var other = service
+            .SubscribeAsync(Topic, null, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        await ConsulStreams.NextAsync(one, cancellationToken);
+        await ConsulStreams.NextAsync(other, cancellationToken);
+
+        await ConsulStreams.NextAsync(one, cancellationToken);
+        await ConsulStreams.NextAsync(other, cancellationToken);
+
+        var requests = handler.Requests;
+        Assert.Equal(3, requests.Count);
+        Assert.Equal(BlockingRoute, requests[2].Target);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_TwoSubscriptionsOfOneTopic_EachDeliversTheMessageOfThatRead()
     {
         var stored = Stored();
         var next = Published();
@@ -611,11 +636,8 @@ public sealed class ConsulNotificationServiceTests : IDisposable
         var oneMessage = await ConsulStreams.NextAsync(one, cancellationToken);
         var otherMessage = await ConsulStreams.NextAsync(other, cancellationToken);
 
-        var requests = handler.Requests;
         Assert.Equal(NextCount, oneMessage.Sequence);
         Assert.Equal(NextCount, otherMessage.Sequence);
-        Assert.Equal(3, requests.Count);
-        Assert.Equal(BlockingRoute, requests[2].Target);
     }
 
     #endregion
