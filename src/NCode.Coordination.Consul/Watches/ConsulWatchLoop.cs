@@ -140,8 +140,8 @@ internal sealed class ConsulWatchLoop(
     /// Cancels the read in flight, once the last watch has left the loop.
     /// </summary>
     /// <remarks>
-    /// It cancels synchronously, since the last watch leaves the loop as it is disposed, which can't await: once the
-    /// watch has left, the read is canceled, and no read outlives the loop's last watch.
+    /// It cancels synchronously, since the last watch leaves the loop as it is disposed, which can't await. The read
+    /// is canceled once the watch has left, though it may still be ending as the call returns.
     /// </remarks>
     public void Stop() => StopSource.Cancel();
 
