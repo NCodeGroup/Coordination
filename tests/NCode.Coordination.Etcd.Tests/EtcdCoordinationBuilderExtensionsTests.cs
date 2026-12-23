@@ -430,6 +430,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         [
             "NCode.Coordination.Etcd.Watches.EtcdWatches",
             "NCode.Coordination.Etcd.Tallies.EtcdTurns",
+            "NCode.Coordination.Etcd.Sessions.EtcdSessionService",
         ];
         var loggerFactory = Mocks.Create<ILoggerFactory>();
         foreach (var category in categories)

@@ -1,8 +1,10 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Logging;
 using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Logging;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Values;
 using NCode.Coordination.Etcd.Watches;
@@ -18,13 +20,17 @@ namespace NCode.Coordination.Etcd.Sessions;
 /// <param name="leases">The lease layer over the seam.</param>
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <param name="watches">The watches that a wait follows until the session has ended.</param>
-/// <exception cref="ArgumentNullException">The server, the leases, the keys or the watches are null.</exception>
-// ADR-1013 rule 1, ADR-1050 rules 1 and 2, and ADR-1051 rule 8.
+/// <param name="logger">The logger of a revoke that failed after an opening did.</param>
+/// <exception cref="ArgumentNullException">
+/// The server, the leases, the keys, the watches or the logger is null.
+/// </exception>
+// ADR-1013 rule 1, ADR-1050 rules 1 and 2, ADR-1051 rule 8 and ADR-1061.
 internal class EtcdSessionService(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,
-    EtcdWatches watches
+    EtcdWatches watches,
+    ILogger<EtcdSessionService> logger
 ) : ISessionService
 {
     /// <summary>
@@ -53,6 +59,12 @@ internal class EtcdSessionService(
     /// </summary>
     private EtcdWatches Watches { get; } =
         watches ?? throw new ArgumentNullException(nameof(watches));
+
+    /// <summary>
+    /// Gets the logger of a revoke that failed after an opening did.
+    /// </summary>
+    private ILogger<EtcdSessionService> Logger { get; } =
+        logger ?? throw new ArgumentNullException(nameof(logger));
 
     /// <inheritdoc />
     /// <remarks>
@@ -231,7 +243,7 @@ internal class EtcdSessionService(
 
     /// <summary>
     /// Revokes the lease of a session that failed to open, so its marker never outlives the failure. A revoke that
-    /// fails leaves the lease to end with its time to live.
+    /// fails is logged, and leaves the lease to end with its time to live.
     /// </summary>
     /// <param name="lease">The ID of the lease.</param>
     /// <param name="cancellationToken">
@@ -243,10 +255,10 @@ internal class EtcdSessionService(
         {
             await Leases.RevokeAsync(lease, cancellationToken).ConfigureAwait(false);
         }
-        catch (CoordinationException)
+        catch (CoordinationException exception)
         {
-            // The failure that ended the opening is the one to report; etcd ends the lease when its time to live
-            // passes.
+            // The caller gets the failure that ended the opening, so this one is only logged.
+            Logger.SessionLeaseRevokeFailed(exception);
         }
     }
 }

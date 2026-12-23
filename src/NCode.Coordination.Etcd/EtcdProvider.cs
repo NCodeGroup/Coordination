@@ -248,6 +248,7 @@ internal class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
         var maxRequestBytes = Server.Settings.MaxRequestBytes;
         var counters = new EtcdTallies(store, Keys, EtcdCounterService.Kind, maxRequestBytes);
         var sequences = new EtcdTallies(store, Keys, EtcdSequenceService.Kind, maxRequestBytes);
+        var sessionLogger = Host.LoggerFactory.CreateLogger<EtcdSessionService>();
 
         var services = new Dictionary<Type, object>
         {
@@ -258,7 +259,13 @@ internal class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
             [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
             [typeof(ICounterService)] = new EtcdCounterService(Server, Keys, counters),
             [typeof(ISequenceService)] = new EtcdSequenceService(sequences),
-            [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Watches),
+            [typeof(ISessionService)] = new EtcdSessionService(
+                Server,
+                Leases,
+                Keys,
+                Watches,
+                sessionLogger
+            ),
             [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Watches),
             [typeof(ISemaphoreService)] = new EtcdSemaphoreService(Grants, Keys, Tokens, Watches),
             [typeof(IElectionService)] = new EtcdElectionService(Grants, Keys, Tokens, Watches),
