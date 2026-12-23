@@ -39,11 +39,6 @@ internal sealed class ConsulWatches(
         logger ?? throw new ArgumentNullException(nameof(logger));
 
     /// <summary>
-    /// Gets the reads that a deadline cuts short.
-    /// </summary>
-    public ConsulTimedRead Reads { get; } = new(store);
-
-    /// <summary>
     /// Gets the lock that guards the loops and the count of the watches that read each.
     /// </summary>
     private Lock Gate { get; } = new();
