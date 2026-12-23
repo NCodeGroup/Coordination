@@ -68,13 +68,13 @@ public abstract class OccurrenceContractTests : ProviderContractTests
         var key = CreateKey("a");
         var first = await Occurrences.TryRecordAsync(
             key,
-            ShortTimeToLive,
+            CheckedTimeToLive,
             null,
             TestCancellationToken
         );
         Assert.Equal(OccurrenceStatus.Recorded, first);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(CheckedStillAlive, TestCancellationToken);
 
         var status = await Occurrences.TryRecordAsync(
             key,

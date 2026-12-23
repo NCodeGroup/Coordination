@@ -153,13 +153,13 @@ public abstract class ClaimContractTests : ProviderContractTests
         var first = await Claims.TryClaimAsync(
             name,
             FirstWindow,
-            ShortTimeToLive,
+            CheckedTimeToLive,
             null,
             TestCancellationToken
         );
         Assert.Equal(ClaimStatus.Claimed, first);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(CheckedStillAlive, TestCancellationToken);
 
         var status = await Claims.TryClaimAsync(
             name,

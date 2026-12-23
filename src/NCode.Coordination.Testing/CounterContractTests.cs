@@ -108,8 +108,8 @@ public abstract class CounterContractTests : ProviderContractTests
     public async Task IncrementAsync_WhenCounterExists_KeepsTheTimeToLiveThatCreatedIt()
     {
         var key = CreateKey("c");
-        await Counters.IncrementAsync(key, 1, ShortTimeToLive, null, TestCancellationToken);
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await Counters.IncrementAsync(key, 1, CheckedTimeToLive, null, TestCancellationToken);
+        await AdvanceClockAsync(CheckedStillAlive, TestCancellationToken);
         var count = await Counters.IncrementAsync(
             key,
             1,
@@ -119,7 +119,7 @@ public abstract class CounterContractTests : ProviderContractTests
         );
         Assert.Equal(2, count);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(CheckedPastExpiry, TestCancellationToken);
 
         var stored = await Counters.ReadAsync(key, null, TestCancellationToken);
         Assert.Equal(0, stored);
