@@ -48,7 +48,9 @@ clock.**
    and 1.5 seconds to check it before its renewed end. A test that renews a session times it the same way, unless its
    server ends sessions on a clock that the target can't advance. A test that swaps a record that carries a time to
    live, to show that the swap measures it from itself, times the record the same way. A test that adds a set member
-   again, to show that the second add replaces its expiry, times the member the same way.
+   again, to show that the second add replaces its expiry, times the member the same way. A test that reads a record
+   while its time to live runs and then lets it expire uses a time to live of 4 seconds, reads it 2 seconds in and
+   checks it gone 3 seconds after that, so a machine under load has 2 seconds to write and read it.
 6. **Names.** The kit's tests are named `Method_State_Expected`, as the project's tests are, so the kit's folder turns
    off CA1707 and CA1861 in `.editorconfig`.
 7. **First consumer.** The in-process provider in `NCode.Coordination` runs every suite in `tests/`.

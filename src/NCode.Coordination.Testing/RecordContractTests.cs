@@ -174,15 +174,15 @@ public abstract class RecordContractTests : ProviderContractTests
         var key = CreateKey("a");
         var one = "one"u8.ToArray();
         var two = "two"u8.ToArray();
-        var lifetime = RecordLifetime.ForTimeToLive(ShortTimeToLive);
+        var lifetime = RecordLifetime.ForTimeToLive(ReadRecordTimeToLive);
         await ContractRecords.CreateAsync(Records, key, one, lifetime, TestCancellationToken);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(ReadRecordStillAlive, TestCancellationToken);
 
         var alive = await Records.ReadAsync(key, null, TestCancellationToken);
         Assert.NotNull(alive);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(ReadRecordPastExpiry, TestCancellationToken);
 
         var expired = await Records.ReadAsync(key, null, TestCancellationToken);
         Assert.Null(expired);

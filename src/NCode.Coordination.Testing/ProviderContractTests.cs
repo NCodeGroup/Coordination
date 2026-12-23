@@ -68,6 +68,29 @@ public abstract class ProviderContractTests : IAsyncLifetime
     private protected static TimeSpan PastRenewedEnd { get; } = TimeSpan.FromSeconds(2.5);
 
     /// <summary>
+    /// Gets the duration of <see cref="ReadRecordTimeToLive"/>, 4 seconds.
+    /// </summary>
+    private static TimeSpan ReadRecordDuration { get; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Gets the time to live of a record that a test reads while it lives and then lets expire, 4 seconds: long
+    /// enough that a loaded machine writes and reads the record a second or more before it ends.
+    /// </summary>
+    private protected static TimeToLive ReadRecordTimeToLive { get; } = new(ReadRecordDuration);
+
+    /// <summary>
+    /// Gets how far a test advances the clock to show that a record of <see cref="ReadRecordTimeToLive"/> has not
+    /// ended, 2 seconds.
+    /// </summary>
+    private protected static TimeSpan ReadRecordStillAlive { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets how far a test advances the clock, after <see cref="ReadRecordStillAlive"/>, to show that a record of
+    /// <see cref="ReadRecordTimeToLive"/> has ended, 3 seconds.
+    /// </summary>
+    private protected static TimeSpan ReadRecordPastExpiry { get; } = TimeSpan.FromSeconds(3);
+
+    /// <summary>
     /// Gets the duration of <see cref="LongTimeToLive"/>, 30 seconds.
     /// </summary>
     private static TimeSpan LongDuration { get; } = TimeSpan.FromSeconds(30);
