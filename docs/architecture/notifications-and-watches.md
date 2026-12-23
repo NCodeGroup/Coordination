@@ -71,9 +71,10 @@ PostgreSQL also resyncs when its log no longer holds an entry a subscriber needs
 The Consul provider keeps no log: each subscription and watch reads its key or prefix in blocking reads of its own and
 delivers what each answer changed. It resyncs when a topic's numbers or Consul's index go backwards, when a gap outruns
 the messages a topic keeps, `MessagesPerTopic`, 16 by default, and when a record watch's answer holds changes it can't
-deliver in revision order. A read that fails is made again from the last index, which misses nothing, since each answer
-holds the whole state. Every answer comes within a blocking read's wait, 50 seconds by default, which bounds staleness;
-the [Consul provider](../../src/NCode.Coordination.Consul/README.md) lists its conditions.
+deliver in revision order. A read that fails is made again from the last index, at the same address, which misses
+nothing, since each answer holds the whole state. It runs no periodic check: a change raises Consul's index, so the
+blocking read that waits on it answers at once; the [Consul provider](../../src/NCode.Coordination.Consul/README.md)
+lists its conditions.
 
 ## Membership and Election Watches
 

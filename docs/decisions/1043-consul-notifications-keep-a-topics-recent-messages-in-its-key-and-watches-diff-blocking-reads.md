@@ -86,7 +86,9 @@ is made again from the last index.**
    default mode. The loop starts again at once after a change, and a token bucket with a burst of 2, refilled one token
    each 250 milliseconds, bounds it when values churn. An answer at the index the loop holds changes nothing and is
    read again. A read that fails as `unavailable` is logged, and the loop waits a second and reads again from the same
-   index: Consul keeps the state, not its history, so the next answer holds every change the failure hid. A watch that
+   index, at the same address: the provider calls only its one `Address`, so where several servers serve it, the agent
+   or balancer at that address chooses the one that answers. Consul keeps the state, not its history, so the next
+   answer holds every change the failure hid, and a failed read never resyncs a subscriber by itself. A watch that
    holds a deadline reads no later than it, and at the deadline reads the last answer again on its clock.
    - *One loop each, not one per key.* A loop per subscription needs no shared state or background task, and N
      subscribers to one key make N reads of each change. Sharing one loop per key is left to a later change.
@@ -110,8 +112,10 @@ is made again from the last index.**
 6. **Election watches.** A role's watch emits its leader or none first, then each change of term or of presence, a
    leader past its deadline on the watcher's clock counting as none from that deadline (rule 2).
 7. **Session waits.** A wait on a session is a blocking read of its info (ADR-1042 rule 2).
-8. **The periodic check.** Every blocking read answers within its wait and a sixteenth, and the subscriber compares the
-   answer with what it holds, so a missed change is found within one wait, 50 seconds by default.
+8. **No periodic check.** A change raises the index past the one a loop holds, so the blocking read that waits on it
+   answers at once, and a read made again after a failure answers every change since the last index (rule 2). A wait
+   that ends with no change, 50 seconds and up to a sixteenth more by default, delivers nothing, since its answer holds
+   what the subscriber already holds, and no read is made only to look for a change that a loop missed.
 9. **Declared delivery.** Notifications and record watches declare `delivery.at-most-once-with-gap-detection`: a gap
    the topic fills is never seen, and one it can't is a resync.
 
@@ -123,7 +127,7 @@ is made again from the last index.**
 | F2 latency | A blocking read answers on the write | The same | The same | Gossip's delay |
 | F3 server load | One write per publish; a read of one key per answer | One small write | A write per message, deletes, and a list read per answer | Gossip traffic |
 | F4 convergence | Watches diff each answer, whatever the topic | The same | The same | The same |
-| F5 bounded staleness | The periodic check of rule 8 | The same | The same | An agent's list of 256 and no check |
+| F5 bounded staleness | A blocking read answers each change, rule 8 | The same | The same | An agent's list of 256 and no check |
 
 - **A topic key with recent messages.** Chosen: one write per publish, a blocking read answers it at once, and the
   messages a subscriber missed between two answers are in the key, up to the limit, so a gap it fills is never seen
