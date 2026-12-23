@@ -65,7 +65,7 @@
 
   <!-- The RESP provider (NCode.Coordination.Resp): StackExchange.Redis, its only client (ADR-1022). -->
   <ItemGroup>
-    <PackageVersion Include="StackExchange.Redis" Version="3.5.0" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
 
   <!-- The RESP, etcd and Consul providers' tests and the RESP and etcd benchmarks: Testcontainers, which starts the
@@ -86,7 +86,7 @@
 
   <!-- The PostgreSQL provider's tests: Roslyn's C# syntax API, which parses the provider's source to check its readability rules. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
   </ItemGroup>
 
   <!-- The composition's tests: the real container, metrics and host, the metric collector, the fake clock, and Moq. -->

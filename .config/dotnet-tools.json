@@ -3,14 +3,14 @@
   "isRoot": true,
   "tools": {
     "csharpier": {
-      "version": "1.4.2",
+      "version": "1.4.3",
       "commands": [
         "csharpier"
       ],
       "rollForward": false
     },
     "nuget-license": {
-      "version": "4.0.20",
+      "version": "4.0.21",
       "commands": [
         "nuget-license"
       ],
