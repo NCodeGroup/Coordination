@@ -1,9 +1,11 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Watches;
 
 namespace NCode.Coordination.Consul.Tests.Servers;
 
@@ -69,6 +71,19 @@ internal static class ConsulScriptedServers
             Time = time,
             Conflicts = conflicts,
         };
+    }
+
+    /// <summary>
+    /// Creates what the watches share over a store, whose pauses take no time and whose failures go to no log.
+    /// </summary>
+    /// <param name="store">The store.</param>
+    /// <returns>What the watches share.</returns>
+    public static ConsulWatches CreateWatches(ConsulStore store)
+    {
+        var pauses = new ImmediateTimeProvider();
+        var logger = NullLogger<ConsulWatches>.Instance;
+
+        return new ConsulWatches(store, pauses, logger);
     }
 
     /// <summary>
