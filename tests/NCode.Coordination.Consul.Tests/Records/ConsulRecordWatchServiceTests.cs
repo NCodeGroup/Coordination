@@ -200,11 +200,18 @@ public sealed class ConsulRecordWatchServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WatchKeyAsync_RecordWritten_YieldsAWriteOfTheKey()
+    public async Task WatchKeyAsync_RecordWritten_YieldsAWrittenChange()
     {
         var change = await WrittenChangeAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(RecordChangeKind.Written, change.Kind);
+    }
+
+    [Fact]
+    public async Task WatchKeyAsync_RecordWritten_YieldsAChangeOfTheKey()
+    {
+        var change = await WrittenChangeAsync(TestContext.Current.CancellationToken);
+
         Assert.Equal(Key, change.Key);
     }
 
