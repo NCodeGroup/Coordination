@@ -241,6 +241,27 @@ public sealed class ConsulRecordWatchServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WatchKeyAsync_TokenCanceledWhileTheNextReadWaits_EndsWithACancellation()
+    {
+        var stored = RecordAt(StoredIndex, NoDeadline);
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Unanswered);
+        var service = CreateService(handler);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        await using var stream = service
+            .WatchKeyAsync(Key, null, null, source.Token)
+            .GetAsyncEnumerator(source.Token);
+        await ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken);
+        var next = ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken).AsTask();
+        await handler.Holding;
+
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
+    }
+
+    [Fact]
     public async Task WatchKeyAsync_IndexGoesBackwards_YieldsAResyncAtTheAnswersRevision()
     {
         var stored = RecordAt(StoredIndex, NoDeadline);

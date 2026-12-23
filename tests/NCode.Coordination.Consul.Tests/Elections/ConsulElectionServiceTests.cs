@@ -969,6 +969,27 @@ public sealed class ConsulElectionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WatchAsync_TokenCanceledWhileTheNextReadWaits_EndsWithACancellation()
+    {
+        var live = LeaderAt(StoredIndex, NoDeadline);
+        var handler = new ConsulScriptedHandler(live, ConsulScriptedAnswer.Unanswered);
+        var service = CreateService(handler);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        await using var stream = service
+            .WatchAsync(Role, null, source.Token)
+            .GetAsyncEnumerator(source.Token);
+        await ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken);
+        var next = ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken).AsTask();
+        await handler.Holding;
+
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
+    }
+
+    [Fact]
     public async Task WatchAsync_KeyTheProviderDidNotWrite_ThrowsUnavailable()
     {
         var foreign = Foreigner();

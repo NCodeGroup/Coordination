@@ -869,6 +869,24 @@ public sealed class ConsulMembershipServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task WatchAsync_TokenCanceledWhileTheNextReadWaits_EndsWithACancellation()
+    {
+        var joined = GroupAt(StoredIndex, Node);
+        var handler = new ConsulScriptedHandler(joined, ConsulScriptedAnswer.Unanswered);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        await using var stream = Watch(handler, source.Token);
+        await ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken);
+        var next = ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken).AsTask();
+        await handler.Holding;
+
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
+    }
+
+    [Fact]
     public async Task WatchAsync_AnswerWithTheSameMembers_YieldsNothingForIt()
     {
         var joined = GroupAt(StoredIndex, Node);

@@ -530,6 +530,27 @@ public sealed class ConsulNotificationServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task SubscribeAsync_TokenCanceledWhileTheNextReadWaits_EndsWithACancellation()
+    {
+        var stored = Stored();
+        var handler = new ConsulScriptedHandler(stored, ConsulScriptedAnswer.Unanswered);
+        var service = CreateService(handler);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        await using var stream = service
+            .SubscribeAsync(Topic, null, source.Token)
+            .GetAsyncEnumerator(source.Token);
+        await ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken);
+        var next = ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken).AsTask();
+        await handler.Holding;
+
+        await source.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => next);
+    }
+
+    [Fact]
     public async Task SubscribeAsync_TopicTheProviderDidNotWrite_ThrowsUnavailable()
     {
         var entry = new ConsulKvEntry
