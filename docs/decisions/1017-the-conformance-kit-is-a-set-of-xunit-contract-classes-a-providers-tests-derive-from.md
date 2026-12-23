@@ -45,7 +45,8 @@ clock.**
    seconds after that, so a server that keeps whole seconds passes. A test that renews a grant uses a time to live of
    4 seconds and renews it 2 seconds in. It checks that the grant still holds 2.5 seconds after the renewal, past its
    first end, and that it has ended 2.5 seconds after that. So a machine under load has 2 seconds to renew the grant
-   and 1.5 seconds to check it before its renewed end.
+   and 1.5 seconds to check it before its renewed end. A test that renews a session times it the same way, unless its
+   server ends sessions on a clock that the target can't advance.
 6. **Names.** The kit's tests are named `Method_State_Expected`, as the project's tests are, so the kit's folder turns
    off CA1707 and CA1861 in `.editorconfig`.
 7. **First consumer.** The in-process provider in `NCode.Coordination` runs every suite in `tests/`.
