@@ -46,6 +46,11 @@ internal sealed class ConsulConnections
     public Func<ConsulConnections, CancellationToken, ValueTask>? Fault { get; init; }
 
     /// <summary>
+    /// Gets the count of the connections that the handler opened and <see cref="Drop"/> hasn't closed.
+    /// </summary>
+    public int OpenCount => Opened.Count;
+
+    /// <summary>
     /// Gets the sockets of the connections that the handler opened and <see cref="Drop"/> hasn't closed.
     /// </summary>
     private ConcurrentDictionary<Socket, bool> Opened { get; } = new();
@@ -72,10 +77,8 @@ internal sealed class ConsulConnections
     /// <summary>
     /// Shuts down and disposes each tracked connection's socket, as a network that cuts it does.
     /// </summary>
-    /// <returns>The count of the connections that were open.</returns>
-    public int Drop()
+    public void Drop()
     {
-        var closed = 0;
         foreach (var socket in Opened.Keys)
         {
             if (!Opened.TryRemove(socket, out _))
@@ -86,7 +89,6 @@ internal sealed class ConsulConnections
             try
             {
                 socket.Shutdown(SocketShutdown.Both);
-                closed++;
             }
             catch (SocketException)
             {
@@ -99,8 +101,6 @@ internal sealed class ConsulConnections
 
             socket.Dispose();
         }
-
-        return closed;
     }
 
     /// <summary>
@@ -128,12 +128,13 @@ internal sealed class ConsulConnections
         {
             // The kit's fault has begun once this returns its task, which comes before the fault takes the server.
             Hold();
-            _ = Drop();
+            Drop();
             return fault(this, cancellationToken);
         }
 
-        var closed = Drop();
-        Assert.True(closed > 0, "The drop found no connection of the provider to close.");
+        var open = OpenCount;
+        Drop();
+        Assert.True(open > 0, "The drop found no connection of the provider to close.");
 
         return ValueTask.CompletedTask;
     }

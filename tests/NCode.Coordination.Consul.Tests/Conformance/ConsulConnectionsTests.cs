@@ -42,20 +42,10 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
 
     #region Drop Tests
 
-    [Fact]
-    public void Drop_BeforeAnyConnection_ClosesNone()
-    {
-        var connections = new ConsulConnections();
-
-        var closed = connections.Drop();
-
-        Assert.Equal(0, closed);
-    }
-
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
     [InlineData(ConsulImages.Release20)]
-    public async Task Drop_AfterARequest_ClosesItsOneConnection(string release)
+    public async Task Drop_AfterARequest_LeavesNoConnectionOpen(string release)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var connections = new ConsulConnections();
@@ -63,9 +53,9 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
         var key = NewKey(Area);
         _ = await server.PutAsync(key, Value, cancellationToken);
 
-        var closed = connections.Drop();
+        connections.Drop();
 
-        Assert.Equal(1, closed);
+        Assert.Equal(0, connections.OpenCount);
     }
 
     [ConsulServerTheory]
@@ -78,13 +68,12 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
         var server = CreateSingleServer(connections, release);
         var key = NewKey(Area);
         _ = await server.PutAsync(key, Value, cancellationToken);
-        _ = connections.Drop();
+        connections.Drop();
 
         var answered = await server.PutAsync(key, Value, cancellationToken);
-        var closed = connections.Drop();
 
         Assert.True(answered);
-        Assert.Equal(1, closed);
+        Assert.Equal(1, connections.OpenCount);
     }
 
     #endregion
@@ -102,10 +91,10 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
         var key = NewKey(Area);
         _ = await server.PutAsync(key, Value, cancellationToken);
         connections.Hold();
-        _ = connections.Drop();
+        connections.Drop();
 
         var putting = server.PutAsync(key, Value, cancellationToken).AsTask();
-        var whileHeld = connections.Drop();
+        var whileHeld = connections.OpenCount;
         connections.Release();
         var answered = await putting;
 
@@ -183,7 +172,7 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
         {
             Fault = (held, _) =>
             {
-                openAtTheFault = held.Drop();
+                openAtTheFault = held.OpenCount;
                 return ValueTask.CompletedTask;
             },
         };
@@ -194,6 +183,36 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
         await connections.DropAsync(cancellationToken);
 
         Assert.Equal(0, openAtTheFault);
+    }
+
+    #endregion
+
+    #region OpenCount Property Tests
+
+    [Fact]
+    public void OpenCount_BeforeAnyConnection_IsZero()
+    {
+        var connections = new ConsulConnections();
+
+        var open = connections.OpenCount;
+
+        Assert.Equal(0, open);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task OpenCount_AfterARequest_CountsItsOneConnection(string release)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var connections = new ConsulConnections();
+        var server = CreateSingleServer(connections, release);
+        var key = NewKey(Area);
+        _ = await server.PutAsync(key, Value, cancellationToken);
+
+        var open = connections.OpenCount;
+
+        Assert.Equal(1, open);
     }
 
     #endregion
