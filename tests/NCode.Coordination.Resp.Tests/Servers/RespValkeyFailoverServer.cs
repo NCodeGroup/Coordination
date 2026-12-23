@@ -64,9 +64,9 @@ internal sealed class RespValkeyFailoverServer(
         {
             await container.StartAsync(cancellationToken);
         }
-        catch
+        catch (Exception exception)
         {
-            await container.DisposeAsync();
+            await RespDisposal.DisposeEachAsync([container], exception, TimeProvider.System);
             throw;
         }
 
@@ -145,5 +145,6 @@ internal sealed class RespValkeyFailoverServer(
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync() => await Container.DisposeAsync();
+    public ValueTask DisposeAsync() =>
+        RespDisposal.DisposeEachAsync([Container], null, TimeProvider.System);
 }
