@@ -540,12 +540,25 @@ public sealed class ConsulWatchCursorTests : IDisposable
         var handler = new ConsulScriptedHandler(first, ConsulScriptedAnswer.Unavailable, next);
         var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
 
-        var answer = await cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken);
+        await cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken);
 
         var requests = handler.Requests;
+        Assert.Equal(3, requests.Count);
+        Assert.Equal(BlockingRoute, requests[2].Target);
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_ReadUnavailable_ReturnsTheAnswerOfTheReadMadeAgain()
+    {
+        var first = At(FirstIndex);
+        var next = At(NextIndex);
+        var handler = new ConsulScriptedHandler(first, ConsulScriptedAnswer.Unavailable, next);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+
+        var answer = await cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken);
+
         Assert.NotNull(answer);
         Assert.Equal(NextIndex, answer.Read.Index);
-        Assert.Equal(BlockingRoute, requests[2].Target);
     }
 
     #endregion

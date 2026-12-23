@@ -99,6 +99,17 @@ public sealed class ConsulRecordWatchServiceTests : IDisposable
             .GetAsyncEnumerator(TestContext.Current.CancellationToken);
     }
 
+    private async ValueTask<RecordChange> WrittenChangeAsync(CancellationToken cancellationToken)
+    {
+        var absent = AbsentAt(LowerIndex);
+        var written = RecordAt(NextIndex, NoDeadline);
+        var handler = new ConsulScriptedHandler(absent, written);
+        await using var stream = WatchKey(handler);
+        await ConsulStreams.NextAsync(stream, cancellationToken);
+
+        return await ConsulStreams.NextAsync(stream, cancellationToken);
+    }
+
     #region Constructor Tests
 
     [Fact]
@@ -189,20 +200,28 @@ public sealed class ConsulRecordWatchServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task WatchKeyAsync_RecordWritten_YieldsTheWriteAtItsRevision()
+    public async Task WatchKeyAsync_RecordWritten_YieldsAWriteOfTheKey()
     {
-        var absent = AbsentAt(LowerIndex);
-        var written = RecordAt(NextIndex, NoDeadline);
-        var handler = new ConsulScriptedHandler(absent, written);
-        await using var stream = WatchKey(handler);
-        await ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken);
+        var change = await WrittenChangeAsync(TestContext.Current.CancellationToken);
 
-        var change = await ConsulStreams.NextAsync(stream, TestContext.Current.CancellationToken);
-
-        var value = change.Record?.Value.ToArray();
         Assert.Equal(RecordChangeKind.Written, change.Kind);
         Assert.Equal(Key, change.Key);
+    }
+
+    [Fact]
+    public async Task WatchKeyAsync_RecordWritten_YieldsTheWriteAtItsRevision()
+    {
+        var change = await WrittenChangeAsync(TestContext.Current.CancellationToken);
+
         Assert.Equal(NextRevision, change.Revision);
+    }
+
+    [Fact]
+    public async Task WatchKeyAsync_RecordWritten_YieldsTheRecordsValue()
+    {
+        var change = await WrittenChangeAsync(TestContext.Current.CancellationToken);
+
+        var value = change.Record?.Value.ToArray();
         Assert.Equal(Data, value);
     }
 
