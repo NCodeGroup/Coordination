@@ -3,7 +3,6 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
-using Microsoft.Extensions.Hosting;
 using NCode.Coordination.Benchmarks.Reporting;
 
 namespace NCode.Coordination.Benchmarks;
@@ -87,12 +86,7 @@ public static class BenchmarkCommand
 
             foreach (var (definition, server) in started)
             {
-                var builder = Host.CreateEmptyApplicationBuilder(
-                    new HostApplicationBuilderSettings()
-                );
-                builder.Services.AddCoordination(server.Configure);
-
-                using var host = builder.Build();
+                using var host = BenchmarkHost.Create(server);
                 await host.StartAsync(cancellationToken);
 
                 try
