@@ -3,15 +3,15 @@
 - **Status:** Accepted
 - **Date:** 2026-12-23
 - **Deciders:** NCode Group
+- **Supersedes:** project-template ADR-0156 rules 6 and 7
 
 ## Context
 
 The project template's
-[ADR-0156](project-template/0156-byte-arrays-are-the-exception-and-secrets-live-in-pinned-pooled-buffers.md) keeps
-secrets out of memory that the garbage collector can copy: its rule 6 encodes secret text once, at the boundary,
-into a sensitive buffer and never keeps it as a `string`, and its rule 7 holds a secret in a field only in a sealed
-disposable type that owns one sensitive buffer. A .NET `string` can't be zeroed, so a secret kept as one stays in
-memory until the garbage collector reuses it.
+[ADR-0156](project-template/0156-byte-arrays-are-the-exception-and-secrets-live-in-pinned-pooled-buffers.md) rules 6
+and 7 keep secret text out of a `string` and hold a secret in a field only in a sealed disposable type that owns one
+sensitive buffer. A .NET `string` can't be zeroed, so a secret kept as one stays in memory until the garbage
+collector reuses it.
 
 Each provider takes its server's credentials from its options, which a host binds from its configuration as
 strings: `EtcdProviderOptions.Password`, `ConsulProviderOptions.Token`, the password inside
@@ -49,6 +49,9 @@ once used.
 - A dump of a host's memory can hold a provider's password or token, as ADR-0156 rule 9 says of any secret in a
   process, here also in memory that the garbage collector moves.
 - A review reads a credential kept as a string as this decided limit, not a defect.
+- The override is listed in `AGENTS.md` beside [ADR-1054](1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md)'s,
+  as the template's [ADR-0001](project-template/0001-conventions-and-lessons-live-in-the-repository.md) asks of a
+  project that decides against a template record.
 - You chose wrong if a provider's client comes to take a credential in a buffer of its own and the provider still
   passes it a string.
 
