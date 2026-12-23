@@ -16,7 +16,7 @@ namespace NCode.Coordination.PostgreSql.Records;
 /// <param name="server">The seam to the server.</param>
 /// <param name="keyspaces">The keyspaces' ids.</param>
 /// <param name="settings">The settings of the provider.</param>
-internal sealed class PgRecordTable(PgServer server, PgKeyspaces keyspaces, PgSettings settings)
+internal class PgRecordTable(PgServer server, PgKeyspaces keyspaces, PgSettings settings)
 {
     /// <summary>
     /// The template of the statement that locks the keyspace's row and reads its revision.

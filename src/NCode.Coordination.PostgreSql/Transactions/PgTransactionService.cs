@@ -14,7 +14,7 @@ namespace NCode.Coordination.PostgreSql.Transactions;
 /// </summary>
 /// <param name="table">The record table that the record service shares.</param>
 /// <exception cref="ArgumentNullException">The table is null.</exception>
-internal sealed class PgTransactionService(PgRecordTable table) : ITransactionService
+internal class PgTransactionService(PgRecordTable table) : ITransactionService
 {
     /// <summary>
     /// Tells whether a write's session has ended, was never opened in the transaction's keyspace, or was ended by

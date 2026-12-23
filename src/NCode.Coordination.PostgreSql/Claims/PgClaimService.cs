@@ -16,7 +16,7 @@ namespace NCode.Coordination.PostgreSql.Claims;
 /// <param name="keyspaces">The resolver of keyspace ids.</param>
 /// <param name="schema">The schema that holds the claims table.</param>
 /// <exception cref="ArgumentNullException">The server or the keyspaces are null.</exception>
-internal sealed class PgClaimService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
+internal class PgClaimService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
     : IClaimService
 {
     /// <summary>

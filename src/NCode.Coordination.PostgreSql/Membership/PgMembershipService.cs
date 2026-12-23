@@ -24,7 +24,7 @@ namespace NCode.Coordination.PostgreSql.Membership;
 /// <param name="changeLog">The reader of a keyspace's change log.</param>
 /// <param name="hub">The owner of the provider's listening connection and logs' fanouts.</param>
 /// <exception cref="ArgumentNullException">An argument is null.</exception>
-internal sealed class PgMembershipService(PgRecordTable table, PgChangeLog changeLog, PgLogHub hub)
+internal class PgMembershipService(PgRecordTable table, PgChangeLog changeLog, PgLogHub hub)
     : IMembershipService
 {
     /// <summary>

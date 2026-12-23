@@ -13,7 +13,7 @@ namespace NCode.Coordination.PostgreSql.Subscriptions;
 /// read.
 /// </param>
 /// <exception cref="ArgumentNullException">The read function is null.</exception>
-internal sealed class PgLogFanout<TEntry>(
+internal class PgLogFanout<TEntry>(
     Func<long, int, CancellationToken, ValueTask<PgLogRead<TEntry>>> read
 ) : IPgLogPump
     where TEntry : IPgLogEntry

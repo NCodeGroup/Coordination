@@ -12,11 +12,7 @@ namespace NCode.Coordination.PostgreSql.Server;
 /// <param name="server">The server that created the transaction.</param>
 /// <param name="connection">The open connection, which the server disposes.</param>
 /// <param name="isolation">The isolation of the transaction.</param>
-internal sealed class PgTransaction(
-    PgServer server,
-    NpgsqlConnection connection,
-    PgIsolation isolation
-)
+internal class PgTransaction(PgServer server, NpgsqlConnection connection, PgIsolation isolation)
 {
     /// <summary>
     /// Gets the statement that commits the transaction.

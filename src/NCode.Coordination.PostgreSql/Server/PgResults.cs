@@ -10,7 +10,7 @@ namespace NCode.Coordination.PostgreSql.Server;
 /// Reads the results of one batch in order, which are those of its statements that return rows.
 /// </summary>
 /// <param name="reader">The reader of the batch.</param>
-internal sealed class PgResults(NpgsqlDataReader reader)
+internal class PgResults(NpgsqlDataReader reader)
 {
     /// <summary>
     /// The message of the failure that a read of a result carries when the batch has none left.

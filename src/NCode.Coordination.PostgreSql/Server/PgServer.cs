@@ -12,7 +12,7 @@ namespace NCode.Coordination.PostgreSql.Server;
 /// </summary>
 /// <param name="source">The source of the connections.</param>
 /// <param name="settings">The settings, whose timeouts every call sends.</param>
-internal sealed class PgServer(PgSource source, PgSettings settings)
+internal class PgServer(PgSource source, PgSettings settings)
 {
     /// <summary>
     /// The statement that sets the timeouts of the current transaction.

@@ -27,7 +27,7 @@ namespace NCode.Coordination.PostgreSql;
 /// <summary>
 /// The provider that keeps every primitive in the tables of one PostgreSQL schema, through Npgsql.
 /// </summary>
-internal sealed class PostgreSqlProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
+internal class PostgreSqlProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
 {
     /// <summary>
     /// Returns the primitives that the provider serves on a server of a profile. The server keeps every one of them in

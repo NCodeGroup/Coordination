@@ -11,7 +11,7 @@ namespace NCode.Coordination.PostgreSql.Subscriptions;
 /// <typeparam name="TEntry">The type of the log's entries.</typeparam>
 /// <param name="cursor">The number of the last entry the subscriber has been handed.</param>
 /// <param name="resyncFirst">True when the subscriber starts with a resync.</param>
-internal sealed class PgLogSubscriber<TEntry>(long cursor, bool resyncFirst)
+internal class PgLogSubscriber<TEntry>(long cursor, bool resyncFirst)
 {
     /// <summary>
     /// The capacity of a subscriber's queue.

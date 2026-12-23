@@ -20,7 +20,7 @@ namespace NCode.Coordination.PostgreSql.Sweep;
 /// <param name="table">The record table, which commits the deletion of expired records as a change.</param>
 /// <param name="logger">The logger that reports the failures the sweep ignores.</param>
 /// <exception cref="ArgumentNullException">The server, the settings, the table or the logger are null.</exception>
-internal sealed class PgSweeps(
+internal class PgSweeps(
     PgServer server,
     PgSettings settings,
     PgRecordTable table,

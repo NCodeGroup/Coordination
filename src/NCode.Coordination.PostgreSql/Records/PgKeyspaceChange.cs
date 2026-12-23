@@ -15,7 +15,7 @@ namespace NCode.Coordination.PostgreSql.Records;
 /// </summary>
 /// <param name="settings">The settings that name the schema that holds the tables and how long a log entry is kept.</param>
 /// <param name="origin">The keyspace, the revision its first entry follows and the instant the transaction read.</param>
-internal sealed class PgKeyspaceChange(PgSettings settings, PgChangeOrigin origin)
+internal class PgKeyspaceChange(PgSettings settings, PgChangeOrigin origin)
 {
     /// <summary>
     /// The template of the statement that writes a record, replacing the row that holds its key.
