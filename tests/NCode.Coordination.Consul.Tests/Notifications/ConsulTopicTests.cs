@@ -171,7 +171,7 @@ public sealed class ConsulTopicTests
     [Fact]
     public void Read_TopicThatKeepsNoMessage_ReadsNone()
     {
-        var stored = StoredText("""{"v":1,"key":[{"t":"topic"}],"count":3}""");
+        var stored = Stored(PairCount);
 
         var topic = ConsulTopic.Read(stored);
 
@@ -201,9 +201,19 @@ public sealed class ConsulTopicTests
         AssertUnreadable(exception);
     }
 
+    [Fact]
+    public void Read_ValueWithoutMessages_ThrowsUnavailableNotAppliedWithTheUnreadableMessage()
+    {
+        var stored = StoredText("""{"v":1,"key":[{"t":"topic"}],"count":3}""");
+
+        var exception = Assert.Throws<CoordinationException>(() => ConsulTopic.Read(stored));
+
+        AssertUnreadable(exception);
+    }
+
     [Theory]
     [InlineData("""{"v":1,"key":[{"t":"topic"}],"count":1,"messages":["AQ==","Ag=="]}""")]
-    [InlineData("""{"v":1,"key":[{"t":"topic"}],"count":-1}""")]
+    [InlineData("""{"v":1,"key":[{"t":"topic"}],"count":-1,"messages":[]}""")]
     [InlineData("""{"v":1,"key":[{"t":"topic"}],"count":1,"messages":[null]}""")]
     [InlineData("""{"v":2,"key":[{"t":"topic"}],"count":1}""")]
     public void Read_ValueWithoutAValidTopic_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(

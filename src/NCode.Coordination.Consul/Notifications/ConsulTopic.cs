@@ -71,9 +71,9 @@ internal sealed class ConsulTopic
     /// <param name="stored">The key as a read found it, or null when it is absent.</param>
     /// <returns>The topic, or <see cref="Empty"/> when the key is absent.</returns>
     /// <exception cref="CoordinationException">
-    /// The key's value isn't one the provider wrote, as when it keeps more messages than its count or a payload longer
-    /// than <see cref="CoordinationLimits.MaxPayloadLength"/> bytes, with code <c>unavailable</c> and the outcome
-    /// known.
+    /// The key's value isn't one the provider wrote, as when it holds no list of messages, keeps more messages than its
+    /// count or a payload longer than <see cref="CoordinationLimits.MaxPayloadLength"/> bytes, with code
+    /// <c>unavailable</c> and the outcome known.
     /// </exception>
     public static ConsulTopic Read(ConsulKvEntry? stored)
     {
@@ -83,8 +83,7 @@ internal sealed class ConsulTopic
         }
 
         var state = ConsulStates.Read(stored.Value);
-        var messages = state.Messages ?? [];
-        if (messages.Length > state.Count)
+        if (state.Messages is not { } messages || messages.Length > state.Count)
         {
             throw ConsulStates.Unreadable(null);
         }
