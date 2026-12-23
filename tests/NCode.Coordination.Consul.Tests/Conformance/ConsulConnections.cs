@@ -46,12 +46,14 @@ internal sealed class ConsulConnections
     public Func<ConsulConnections, CancellationToken, ValueTask>? Fault { get; init; }
 
     /// <summary>
-    /// Gets the count of the connections that the handler opened and <see cref="Drop"/> hasn't closed.
+    /// Gets the count of the connections that the handler opened and that neither <see cref="Drop"/> nor the handler
+    /// has closed.
     /// </summary>
     public int OpenCount => Opened.Count;
 
     /// <summary>
-    /// Gets the sockets of the connections that the handler opened and <see cref="Drop"/> hasn't closed.
+    /// Gets the sockets of the connections that the handler opened and that neither <see cref="Drop"/> nor the handler
+    /// has closed.
     /// </summary>
     private ConcurrentDictionary<Socket, bool> Opened { get; } = new();
 
@@ -145,7 +147,7 @@ internal sealed class ConsulConnections
     /// </summary>
     /// <param name="context">The context that names the endpoint.</param>
     /// <param name="cancellationToken">The token that cancels the connection.</param>
-    /// <returns>The stream over the connected socket, which owns the socket.</returns>
+    /// <returns>The stream over the connected socket, which owns it and stops tracking it as it closes.</returns>
     private async ValueTask<Stream> ConnectAsync(
         SocketsHttpConnectionContext context,
         CancellationToken cancellationToken
@@ -168,6 +170,6 @@ internal sealed class ConsulConnections
 
         Opened[socket] = true;
 
-        return new NetworkStream(socket, ownsSocket: true);
+        return new ConsulTrackedStream(socket, Opened);
     }
 }

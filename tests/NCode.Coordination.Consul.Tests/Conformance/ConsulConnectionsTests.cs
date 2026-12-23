@@ -215,6 +215,30 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
         Assert.Equal(1, open);
     }
 
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task OpenCount_AfterTheHandlerClosesItsConnection_CountsNone(string release)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var connections = new ConsulConnections();
+        var single = servers.Single(release);
+        var settings = new ConsulSettings(single.Address, KeyPrefix)
+        {
+            Token = ConsulCluster.Token,
+        };
+        var handler = connections.CreateHandler();
+        var transport = ConsulTransport.Create(handler);
+        Scope.Own(transport);
+        var server = new ConsulServer(transport, settings);
+        var key = NewKey(Area);
+        _ = await server.PutAsync(key, Value, cancellationToken);
+
+        transport.Dispose();
+
+        Assert.Equal(0, connections.OpenCount);
+    }
+
     #endregion
 
     #region Route Property Tests
