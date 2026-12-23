@@ -12,6 +12,10 @@ namespace NCode.Coordination.Resp.Records.Tests;
 
 public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
 {
+    // Long enough that a loaded machine writes every record before the first one expires: each script that writes a
+    // record first deletes the records whose deadline has passed, so a record that expires early is never counted.
+    private const int ExpiringLifetimeMilliseconds = 5_000;
+
     private static RespServer CreateUnreachableServer()
     {
         var failure = new InvalidOperationException("The test reaches no server.");
@@ -326,7 +330,7 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
         var service = CreateService(multiplexer, profile);
         var keyspace = CreateKeyspace();
         var value = "v"u8.ToArray();
-        var lifetime = ForMilliseconds(1_000);
+        var lifetime = ForMilliseconds(ExpiringLifetimeMilliseconds);
         const int count = 200;
         var creates = new List<Task<RecordWriteResult>>(count);
         for (var index = 0; index < count; index++)
@@ -362,7 +366,7 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
         var service = CreateService(multiplexer, profile);
         var keyspace = CreateKeyspace();
         var value = "v"u8.ToArray();
-        var lifetime = ForMilliseconds(1_000);
+        var lifetime = ForMilliseconds(ExpiringLifetimeMilliseconds);
         const int count = 200;
         var creates = new List<Task<RecordWriteResult>>(count);
         for (var index = 0; index < count; index++)
@@ -419,7 +423,7 @@ public sealed class RespRecordServiceTests(RespServers servers) : IDisposable
         var service = CreateService(multiplexer, profile);
         var keyspace = CreateKeyspace();
         var value = "v"u8.ToArray();
-        var lifetime = ForMilliseconds(1_000);
+        var lifetime = ForMilliseconds(ExpiringLifetimeMilliseconds);
         for (var index = 0; index < 65; index++)
         {
             var key = keyspace.CreateKey("e", index);
