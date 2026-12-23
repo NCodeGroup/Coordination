@@ -73,7 +73,8 @@ public sealed class ConsulGrantorTests : IDisposable
 
     private static FencingToken Token { get; } = new((long)StoredIndex);
 
-    private static byte[] Value { get; } = ConsulStates.WriteGrant(Resource, Owner);
+    private static byte[] Value { get; } =
+        ConsulStates.WriteGrant(Resource, Owner, ReadOnlyMemory<byte>.Empty);
 
     private static byte[] Data { get; } = "node-a"u8.ToArray();
 
@@ -124,7 +125,7 @@ public sealed class ConsulGrantorTests : IDisposable
 
     private static ConsulScriptedAnswer StoredFor(string session, OwnerToken owner)
     {
-        var value = ConsulStates.WriteGrant(Resource, owner);
+        var value = ConsulStates.WriteGrant(Resource, owner, ReadOnlyMemory<byte>.Empty);
         var entry = new ConsulKvEntry
         {
             Key = GrantPath,
@@ -844,7 +845,7 @@ public sealed class ConsulGrantorTests : IDisposable
     [Fact]
     public async Task RenewAsync_KeyOfAnotherOwner_ReturnsFalse()
     {
-        var value = ConsulStates.WriteGrant(Resource, OtherOwner);
+        var value = ConsulStates.WriteGrant(Resource, OtherOwner, ReadOnlyMemory<byte>.Empty);
         var other = Stored(LiveDeadline, value);
         var handler = new ConsulScriptedHandler(other);
         var grantor = CreateGrantor(handler);

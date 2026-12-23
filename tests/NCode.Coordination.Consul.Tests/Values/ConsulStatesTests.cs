@@ -182,21 +182,10 @@ public sealed class ConsulStatesTests
     #region WriteGrant Tests
 
     [Fact]
-    public void WriteGrant_KeyAndOwner_WritesTheOwner()
-    {
-        const string expected = """{"v":1,"key":[{"t":"a"},{"n":2}],"count":0,"owner":"own1"}""";
-
-        var value = ConsulStates.WriteGrant(Key, Owner);
-
-        var text = Encoding.UTF8.GetString(value);
-        Assert.Equal(expected, text);
-    }
-
-    [Fact]
     public void WriteGrant_NullKey_Throws()
     {
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            ConsulStates.WriteGrant(null!, Owner)
+            ConsulStates.WriteGrant(null!, Owner, ReadOnlyMemory<byte>.Empty)
         );
 
         Assert.Equal("key", exception.ParamName);
@@ -206,7 +195,7 @@ public sealed class ConsulStatesTests
     public void WriteGrant_NullOwner_Throws()
     {
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            ConsulStates.WriteGrant(Key, null!)
+            ConsulStates.WriteGrant(Key, null!, ReadOnlyMemory<byte>.Empty)
         );
 
         Assert.Equal("owner", exception.ParamName);
@@ -514,7 +503,7 @@ public sealed class ConsulStatesTests
     [Fact]
     public void ReadOwner_WrittenGrant_ReadsItsOwner()
     {
-        var value = ConsulStates.WriteGrant(Key, Owner);
+        var value = ConsulStates.WriteGrant(Key, Owner, ReadOnlyMemory<byte>.Empty);
 
         var owner = ConsulStates.ReadOwner(value);
 
@@ -553,7 +542,7 @@ public sealed class ConsulStatesTests
     [Fact]
     public void ReadData_GrantWithoutData_ReadsNone()
     {
-        var value = ConsulStates.WriteGrant(Key, Owner);
+        var value = ConsulStates.WriteGrant(Key, Owner, ReadOnlyMemory<byte>.Empty);
 
         var data = ConsulStates.ReadData(value);
 

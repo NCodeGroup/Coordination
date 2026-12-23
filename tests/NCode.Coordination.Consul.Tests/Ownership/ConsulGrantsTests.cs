@@ -25,7 +25,8 @@ public sealed class ConsulGrantsTests
 
     private static FencingToken Token { get; } = new((long)CreateIndex);
 
-    private static byte[] Value { get; } = ConsulStates.WriteGrant(Resource, Owner);
+    private static byte[] Value { get; } =
+        ConsulStates.WriteGrant(Resource, Owner, ReadOnlyMemory<byte>.Empty);
 
     private static byte[] Foreign { get; } = "not json"u8.ToArray();
 
