@@ -44,6 +44,9 @@ internal class RecordingTimeProvider : FakeTimeProvider
     /// Returns the due time after which the fake clock fires a timer.
     /// </summary>
     /// <param name="dueTime">The due time the timer is created with.</param>
-    /// <returns>The due time the timer is created with.</returns>
+    /// <returns>
+    /// The due time after which the fake clock fires the timer, which is the timer's own due time unless an override
+    /// changes it.
+    /// </returns>
     protected virtual TimeSpan FireAfter(TimeSpan dueTime) => dueTime;
 }
