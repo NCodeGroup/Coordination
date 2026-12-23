@@ -241,19 +241,6 @@ internal sealed class ConsulElectionService(
     }
 
     /// <summary>
-    /// Returns the live key that a read of a role's key found, at an instant on the provider's clock.
-    /// </summary>
-    /// <param name="found">The read.</param>
-    /// <param name="now">The instant, as Unix milliseconds.</param>
-    /// <returns>The key, or null when it is absent or past its deadline.</returns>
-    private static ConsulKvEntry? LiveOf(ConsulKvRead found, long now)
-    {
-        var stored = found.Entries.IsEmpty ? null : found.Entries[0];
-
-        return ConsulStore.LiveOf(stored, now);
-    }
-
-    /// <summary>
     /// Streams the views of a watch: the role at the start, then each view whose term or presence differs from the last
     /// view's.
     /// </summary>
@@ -269,7 +256,7 @@ internal sealed class ConsulElectionService(
         var cursor = Watches.OpenKey(path);
         var latest = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var started = ConsulDeadline.Now(Time);
-        var holder = LiveOf(latest, started);
+        var holder = ConsulStore.LiveOf(latest.First, started);
         var last = ToView(role, holder);
 
         yield return last;
@@ -283,7 +270,7 @@ internal sealed class ConsulElectionService(
                 .ConfigureAwait(false);
             latest = answer?.Read ?? latest;
             var now = ConsulDeadline.Now(Time);
-            holder = LiveOf(latest, now);
+            holder = ConsulStore.LiveOf(latest.First, now);
             var view = ToView(role, holder);
             if (view.Leader?.Term != last.Leader?.Term)
             {

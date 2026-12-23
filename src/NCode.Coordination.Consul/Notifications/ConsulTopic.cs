@@ -60,9 +60,7 @@ internal sealed class ConsulTopic
     {
         ArgumentNullException.ThrowIfNull(found);
 
-        var stored = found.Entries.IsEmpty ? null : found.Entries[0];
-
-        return Read(stored);
+        return Read(found.First);
     }
 
     /// <summary>

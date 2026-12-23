@@ -204,7 +204,7 @@ internal sealed class ConsulStore
         var read = new ConsulRead { Consistent = true };
         var found = await Server.ReadAsync(path, read, cancellationToken).ConfigureAwait(false);
 
-        return found.Entries.IsEmpty ? null : found.Entries[0];
+        return found.First;
     }
 
     /// <summary>

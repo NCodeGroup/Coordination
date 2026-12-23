@@ -12,4 +12,10 @@ namespace NCode.Coordination.Consul.Server;
 /// <param name="Entries">The entries the read found, which are none when the key does not exist.</param>
 /// <param name="Index">The index Consul reported for the read, or 0 when it reported none.</param>
 // ADR-1039 rules 3 and 5.
-internal sealed record ConsulKvRead(ImmutableArray<ConsulKvEntry> Entries, ulong Index);
+internal sealed record ConsulKvRead(ImmutableArray<ConsulKvEntry> Entries, ulong Index)
+{
+    /// <summary>
+    /// Gets the first entry the read found, which is the key itself for a read of one key, or null when it found none.
+    /// </summary>
+    public ConsulKvEntry? First => Entries.IsEmpty ? null : Entries[0];
+}
