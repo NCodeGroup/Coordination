@@ -112,17 +112,8 @@ internal static class ConsulStates
     }
 
     /// <summary>
-    /// Writes the value of a grant's key, such as a lease's or a semaphore slot's.
-    /// </summary>
-    /// <param name="key">The key of the resource that the grant holds.</param>
-    /// <param name="owner">The owner token of the grant.</param>
-    /// <returns>The value's UTF-8 JSON.</returns>
-    /// <exception cref="ArgumentNullException">The key or the owner token is null.</exception>
-    public static byte[] WriteGrant(CoordinationKey key, OwnerToken owner) =>
-        WriteGrant(key, owner, ReadOnlyMemory<byte>.Empty);
-
-    /// <summary>
-    /// Writes the value of a grant's key with the value that its holder publishes, such as a leader's.
+    /// Writes the value of a grant's key, such as a lease's, a semaphore slot's or a leader's, with the value that its
+    /// holder publishes.
     /// </summary>
     /// <param name="key">The key of the resource that the grant holds.</param>
     /// <param name="owner">The owner token of the grant.</param>
