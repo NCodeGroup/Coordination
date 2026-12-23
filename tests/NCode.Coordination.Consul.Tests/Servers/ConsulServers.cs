@@ -165,6 +165,6 @@ public sealed class ConsulServers : IAsyncLifetime
         Cluster20 = null;
         var started = clusters.OfType<ConsulCluster>();
 
-        await ConsulDisposal.DisposeEachAsync(started, failure);
+        await ConsulDisposal.DisposeEachAsync(started, failure, TimeProvider.System);
     }
 }
