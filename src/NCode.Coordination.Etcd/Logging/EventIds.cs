@@ -6,7 +6,7 @@ namespace NCode.Coordination.Etcd.Logging;
 /// <summary>
 /// Names the event ids of the etcd provider's log messages, which are append-only.
 /// </summary>
-// ADR-1035 rule 2 and ADR-1047 rule 11.
+// ADR-1035 rule 2, ADR-1047 rule 11 and ADR-1061 rule 2.
 internal static class EventIds
 {
     /// <summary>
@@ -39,4 +39,15 @@ internal static class EventIds
     /// A watch's stream carried a change without its key, so the watch reads its keys again and resyncs.
     /// </summary>
     public const int WatchEventUnreadable = Base + 5;
+
+    /// <summary>
+    /// The lease of a session that failed to open could not be revoked, and etcd ends it when its time to live passes.
+    /// </summary>
+    public const int SessionLeaseRevokeFailed = Base + 6;
+
+    /// <summary>
+    /// A turn to write counters or sequences that no write used could not be deleted, and etcd deletes it when its
+    /// lease ends.
+    /// </summary>
+    public const int TurnReleaseFailed = Base + 7;
 }
