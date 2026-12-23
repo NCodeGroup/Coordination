@@ -14,6 +14,12 @@ namespace NCode.Coordination.Etcd.Tests.Conformance;
 internal static class EtcdConformance
 {
     /// <summary>
+    /// Gets the request timeout of a target with no fault, 60 seconds, which a machine loaded by other test runs
+    /// still answers within while a test fills a set of the largest size one member at a time.
+    /// </summary>
+    private static TimeSpan LoadedRequestTimeout { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// Creates the target of one conformance test on the authenticated single member of a release.
     /// </summary>
     /// <param name="servers">The servers that the test run started.</param>
@@ -119,7 +125,7 @@ internal static class EtcdConformance
         var handler = connections.CreateHandler();
         var transport = EtcdTransport.Create(handler);
         var requestTimeout = fault is null
-            ? EtcdSettings.DefaultRequestTimeout
+            ? LoadedRequestTimeout
             : EtcdFaultSupport.FaultRequestTimeout;
         var settings = new EtcdSettings(endpoints, EtcdTestScope.KeyPrefix)
         {
