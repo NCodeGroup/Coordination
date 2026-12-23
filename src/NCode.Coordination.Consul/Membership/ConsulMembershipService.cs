@@ -142,8 +142,9 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
 
     /// <inheritdoc />
     /// <remarks>
-    /// The watch reads the group's members consistently and yields that view, then reads them in blocking reads from
-    /// each answer's index and yields the view of each answer whose members differ from the last view's.
+    /// The watch reads the group's members consistently and yields that view, then takes the answers of the blocking
+    /// reads that the provider's watches of them share and yields the view of each answer whose members differ from
+    /// the last view's.
     /// </remarks>
     public IAsyncEnumerable<MembershipView> WatchAsync(
         CoordinationKey group,
@@ -410,7 +411,7 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
     )
     {
         var prefix = Keys.ForMembers(group, ConsulKeys.Groups);
-        var cursor = Watches.OpenPrefix(prefix);
+        using var cursor = Watches.OpenPrefix(prefix);
         var found = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var last = ToView(group, found);
 

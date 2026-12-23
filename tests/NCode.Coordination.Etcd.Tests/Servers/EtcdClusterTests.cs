@@ -44,7 +44,7 @@ public sealed class EtcdClusterTests : IDisposable
         var leader = await cluster.WaitForLeaderAsync(EtcdCluster.NoMember, cancellationToken);
 
         await cluster.PauseAsync(leader, cancellationToken);
-        var next = await EtcdFaultSupport.RunThenRepairAsync(
+        var next = await FaultSupport.RunThenRepairAsync(
             token => cluster.WaitForLeaderAsync(leader, token),
             token => cluster.UnpauseAsync(leader, token),
             cancellationToken

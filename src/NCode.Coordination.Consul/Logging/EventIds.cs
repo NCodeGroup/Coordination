@@ -40,7 +40,7 @@ internal static class EventIds
     public const int SweepCountUnreadable = Base + 5;
 
     /// <summary>
-    /// A watch's blocking read failed as unavailable, and the watch reads again from the last index it delivered.
+    /// A loop's blocking read failed as unavailable, and the loop reads again from the index of its last answer.
     /// </summary>
     public const int WatchReadFailed = Base + 6;
 }

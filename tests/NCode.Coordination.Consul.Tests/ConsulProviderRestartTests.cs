@@ -47,7 +47,7 @@ public sealed class ConsulProviderRestartTests
             ServerCount,
             cancellationToken
         );
-        var keyspace = ConsulFaultSupport.CreateKeyspace();
+        var keyspace = FaultSupport.CreateKeyspace();
         var expected = Value.ToArray();
         List<CoordinationKey> keys = [];
         await using (
@@ -58,7 +58,7 @@ public sealed class ConsulProviderRestartTests
             )
         )
         {
-            var records = ConsulFaultSupport.GetService<IRecordService>(provider);
+            var records = FaultSupport.GetService<IRecordService>(provider);
             for (var index = 0; index < Writes; index++)
             {
                 var key = keyspace.CreateKey("w", index);
@@ -81,10 +81,10 @@ public sealed class ConsulProviderRestartTests
             ConsulProfiles.SingleServer,
             cancellationToken
         );
-        var restartedRecords = ConsulFaultSupport.GetService<IRecordService>(restarted);
+        var restartedRecords = FaultSupport.GetService<IRecordService>(restarted);
         foreach (var key in keys)
         {
-            var stored = await ConsulFaultSupport.WaitUntilAnsweredAsync(
+            var stored = await FaultSupport.WaitUntilAnsweredAsync(
                 token => restartedRecords.ReadAsync(key, null, token),
                 cancellationToken
             );

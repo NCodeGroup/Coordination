@@ -10,8 +10,9 @@ using NCode.Coordination.Consul.Watches;
 namespace NCode.Coordination.Consul.Records;
 
 /// <summary>
-/// The record watches of the Consul provider: a watch reads its record's key, or the records under its prefix, in
-/// blocking reads, and delivers what each answer changed; Consul keeps no history, so every watch starts with a resync.
+/// The record watches of the Consul provider: a watch takes the answers of the blocking reads that the provider's
+/// watches of its record's key, or of the records under its prefix, share, and delivers what each answer changed;
+/// Consul keeps no history, so every watch starts with a resync.
 /// </summary>
 /// <param name="store">What the services of the primitives share.</param>
 /// <param name="watches">What the watches of the provider share.</param>
@@ -44,8 +45,9 @@ internal sealed class ConsulRecordWatchService(ConsulStore store, ConsulWatches 
     /// <inheritdoc />
     /// <remarks>
     /// Consul keeps no history, so the watch starts with a resync at a consistent read of the record's key whatever
-    /// revision it is given. It then reads the key in blocking reads from each answer's index, and once the record's
-    /// deadline passes on the provider's clock, so a record that expires is delivered as a deletion.
+    /// revision it is given. It then takes the answers of the blocking reads that the provider's watches of the key
+    /// share, and goes on once the record's deadline passes on the provider's clock, so a record that expires is
+    /// delivered as a deletion.
     /// </remarks>
     public IAsyncEnumerable<RecordChange> WatchKeyAsync(
         CoordinationKey key,
@@ -66,9 +68,9 @@ internal sealed class ConsulRecordWatchService(ConsulStore store, ConsulWatches 
     /// <inheritdoc />
     /// <remarks>
     /// The watch covers the records that a listing of the prefix reads. Consul keeps no history, so the watch starts
-    /// with a resync at a consistent read of them whatever revision it is given. It then reads them in blocking reads
-    /// from each answer's index, and once the earliest of their deadlines passes on the provider's clock, so a record
-    /// that expires is delivered as a deletion.
+    /// with a resync at a consistent read of them whatever revision it is given. It then takes the answers of the
+    /// blocking reads that the provider's watches of the prefix share, and goes on once the earliest of their
+    /// deadlines passes on the provider's clock, so a record that expires is delivered as a deletion.
     /// </remarks>
     public IAsyncEnumerable<RecordChange> WatchPrefixAsync(
         CoordinationKey prefix,
@@ -103,6 +105,8 @@ internal sealed class ConsulRecordWatchService(ConsulStore store, ConsulWatches 
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
+        // The stream leaves the loop of its key or prefix once it ends.
+        using var disposal = cursor;
         var view = new ConsulRecordView(keyspace);
         var latest = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var started = ConsulDeadline.Now(Time);

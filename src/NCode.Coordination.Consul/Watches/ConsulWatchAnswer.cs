@@ -6,7 +6,7 @@ using NCode.Coordination.Consul.Server;
 namespace NCode.Coordination.Consul.Watches;
 
 /// <summary>
-/// An answer of a watch's blocking read whose index differs from the last answer's.
+/// An answer of the loop of blocking reads that a watch takes, whose index differs from the last answer's.
 /// </summary>
 /// <param name="Read">The answer.</param>
 /// <param name="Reset">

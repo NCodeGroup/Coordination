@@ -29,7 +29,7 @@ public sealed class EtcdProviderRestartTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var image = EtcdImages.Of(release);
         await using var cluster = await EtcdCluster.StartOnDiskAsync(image, 1, cancellationToken);
-        var keyspace = EtcdFaultSupport.CreateKeyspace();
+        var keyspace = FaultSupport.CreateKeyspace();
         var value = "v"u8.ToArray();
         List<CoordinationKey> keys = [];
         await using (
@@ -41,7 +41,7 @@ public sealed class EtcdProviderRestartTests
             )
         )
         {
-            var records = EtcdFaultSupport.GetService<IRecordService>(provider);
+            var records = FaultSupport.GetService<IRecordService>(provider);
             for (var index = 0; index < Writes; index++)
             {
                 var key = keyspace.CreateKey("w", index);
@@ -65,10 +65,10 @@ public sealed class EtcdProviderRestartTests
             EtcdSettings.DefaultRequestTimeout,
             cancellationToken
         );
-        var restartedRecords = EtcdFaultSupport.GetService<IRecordService>(restarted);
+        var restartedRecords = FaultSupport.GetService<IRecordService>(restarted);
         foreach (var key in keys)
         {
-            var stored = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+            var stored = await FaultSupport.WaitUntilAnsweredAsync(
                 token => restartedRecords.ReadAsync(key, null, token),
                 cancellationToken
             );

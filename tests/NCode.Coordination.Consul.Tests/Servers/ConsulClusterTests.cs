@@ -33,6 +33,19 @@ public sealed class ConsulClusterTests : IDisposable
 
     private const string CleanupProperty = "CleanupDeadServers";
 
+    private const string EveryServersNode = """[{"Node":"c0"},{"Node":"c1"},{"Node":"c2"}]""";
+
+    private const string SecondServersNodeMissing = """[{"Node":"c0"},{"Node":"c2"}]""";
+
+    private const string NoNode = "[]";
+
+    private const string NoArray = "null";
+
+    private const string NodeWithoutAName =
+        """[{"ID":"40e4a748-2192-161a-0510-9bf59fe950b5"},{"Node":"c0"}]""";
+
+    private const string NodeNamedByANumber = """[{"Node":0}]""";
+
     private static IReadOnlyList<string> Own { get; } = [FirstAddress, SecondAddress, ThirdAddress];
 
     private static Uri Unreachable { get; } = new("http://127.0.0.1:1/");
@@ -116,6 +129,58 @@ public sealed class ConsulClusterTests : IDisposable
 
     #endregion
 
+    #region NamesEveryServer Tests
+
+    [Fact]
+    public void NamesEveryServer_WhenTheCatalogNamesEachServersNode_ReturnsTrue()
+    {
+        var named = ConsulCluster.NamesEveryServer(EveryServersNode, ServerCount);
+
+        Assert.True(named);
+    }
+
+    [Fact]
+    public void NamesEveryServer_WhenAServersNodeIsMissing_ReturnsFalse()
+    {
+        var named = ConsulCluster.NamesEveryServer(SecondServersNodeMissing, ServerCount);
+
+        Assert.False(named);
+    }
+
+    [Fact]
+    public void NamesEveryServer_WhenTheCatalogHoldsNoNode_ReturnsFalse()
+    {
+        var named = ConsulCluster.NamesEveryServer(NoNode, SingleServerCount);
+
+        Assert.False(named);
+    }
+
+    [Fact]
+    public void NamesEveryServer_WhenTheBodyIsNoArray_ReturnsFalse()
+    {
+        var named = ConsulCluster.NamesEveryServer(NoArray, SingleServerCount);
+
+        Assert.False(named);
+    }
+
+    [Fact]
+    public void NamesEveryServer_WhenANodeHasNoName_ReadsTheOthers()
+    {
+        var named = ConsulCluster.NamesEveryServer(NodeWithoutAName, SingleServerCount);
+
+        Assert.True(named);
+    }
+
+    [Fact]
+    public void NamesEveryServer_WhenANodesNameIsNoString_ReturnsFalse()
+    {
+        var named = ConsulCluster.NamesEveryServer(NodeNamedByANumber, SingleServerCount);
+
+        Assert.False(named);
+    }
+
+    #endregion
+
     #region ReadLeaderAsync Tests
 
     [Fact]
@@ -147,7 +212,7 @@ public sealed class ConsulClusterTests : IDisposable
         var leader = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
 
         await cluster.PauseAsync(leader, cancellationToken);
-        var next = await ConsulFaultSupport.RunThenRepairAsync(
+        var next = await FaultSupport.RunThenRepairAsync(
             token => cluster.WaitForLeaderAsync(leader, token),
             token => cluster.UnpauseAsync(leader, token),
             cancellationToken

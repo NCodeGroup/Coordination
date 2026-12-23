@@ -121,7 +121,7 @@ internal static class EtcdConformance
         var cluster = fault.Cluster;
         _ = await cluster.WaitForLeaderAsync(EtcdCluster.NoMember, cancellationToken);
         var endpoints = cluster.Endpoints;
-        return await EtcdFaultSupport.WaitUntilAnsweredAsync(
+        return await FaultSupport.WaitUntilAnsweredAsync(
             token => CreateTargetAsync(endpoints, EtcdProfiles.Cluster, null, fault, token),
             cancellationToken
         );
@@ -236,7 +236,7 @@ internal static class EtcdConformance
             connections.Release();
         }
 
-        _ = await EtcdFaultSupport.RunThenRepairAsync(
+        _ = await FaultSupport.RunThenRepairAsync(
             token => cluster.WaitForLeaderAsync(leader, token),
             token => cluster.UnpauseAsync(leader, token),
             cancellationToken
@@ -270,7 +270,7 @@ internal static class EtcdConformance
             connections.Release();
         }
 
-        _ = await EtcdFaultSupport.RunThenRepairAsync(
+        _ = await FaultSupport.RunThenRepairAsync(
             token => cluster.WaitForLeaderAsync(leader, token),
             token => cluster.StartAgainAsync(leader, token),
             cancellationToken

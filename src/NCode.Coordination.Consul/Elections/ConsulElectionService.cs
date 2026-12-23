@@ -177,9 +177,9 @@ internal sealed class ConsulElectionService(
 
     /// <inheritdoc />
     /// <remarks>
-    /// The watch reads the role's key consistently and yields that view, then reads the key in blocking reads from each
-    /// answer's index, and once the leader's deadline passes on the provider's clock, and yields each view whose term
-    /// or presence differs from the last view's; a leader past its deadline is none.
+    /// The watch reads the role's key consistently and yields that view, then takes the answers of the blocking reads
+    /// that the provider's watches of the key share, goes on once the leader's deadline passes on the provider's clock,
+    /// and yields each view whose term or presence differs from the last view's; a leader past its deadline is none.
     /// </remarks>
     public IAsyncEnumerable<ElectionView> WatchAsync(
         CoordinationKey role,
@@ -253,7 +253,7 @@ internal sealed class ConsulElectionService(
     )
     {
         var path = Keys.ForKey(role, ConsulKeys.Elections);
-        var cursor = Watches.OpenKey(path);
+        using var cursor = Watches.OpenKey(path);
         var latest = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var started = ConsulDeadline.Now(Time);
         var holder = ConsulStore.LiveOf(latest.First, started);

@@ -4,8 +4,8 @@
 namespace NCode.Coordination.Consul.Watches;
 
 /// <summary>
-/// Paces the blocking reads of one watch with a token bucket: a burst of two reads, then one more each quarter of a
-/// second, so a watch of values that churn doesn't read in a tight loop.
+/// Paces the blocking reads of one loop with a token bucket: a burst of two reads, then one more each quarter of a
+/// second, so a key whose values churn isn't read in a tight loop.
 /// </summary>
 /// <param name="time">The clock that the pauses wait on.</param>
 /// <exception cref="ArgumentNullException">The clock is null.</exception>

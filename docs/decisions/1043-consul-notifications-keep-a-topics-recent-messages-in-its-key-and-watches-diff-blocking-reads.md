@@ -1,6 +1,6 @@
 # 1043. Consul notifications keep a topic's recent messages in its key, and watches diff blocking reads
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1059)
 - **Date:** 2026-11-29
 - **Deciders:** NCode Group
 

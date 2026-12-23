@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
@@ -67,6 +68,32 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     private const string PolicyName = "coordinator";
 
     /// <summary>
+    /// The header that carries a request's ACL token.
+    /// </summary>
+    private const string TokenHeader = "X-Consul-Token";
+
+    /// <summary>
+    /// The path of the catalog's list of nodes, relative to a server's address.
+    /// </summary>
+    private const string NodesPath = "v1/catalog/nodes";
+
+    /// <summary>
+    /// The property of a node in the catalog's list that holds its name.
+    /// </summary>
+    private const string NodeProperty = "Node";
+
+    /// <summary>
+    /// What a failed wait for the catalog's nodes reports when no read answered.
+    /// </summary>
+    private const string NoAnswer = "none";
+
+    /// <summary>
+    /// What a failed wait for the catalog's nodes reports when the last read answered a list that lacks a server's
+    /// node.
+    /// </summary>
+    private const string MissingNode = "a list that lacks a server's node";
+
+    /// <summary>
     /// Gets how long a read of a server's leader waits for its answer before the wait counts the server as not
     /// agreeing.
     /// </summary>
@@ -82,6 +109,17 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     /// Gets how long a wait for the servers to agree on a leader pauses between its rounds of reads.
     /// </summary>
     private static TimeSpan LeaderPause { get; } = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// Gets how long a wait for the catalog to name every server's node goes on before it fails, 60 seconds: room for a
+    /// leader that registers the servers' nodes on a machine that other test runs load.
+    /// </summary>
+    private static TimeSpan NodeLimit { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Gets how long a wait for the catalog to name every server's node pauses between its reads.
+    /// </summary>
+    private static TimeSpan NodePause { get; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// Gets the secret of the initial management token of a server with ACLs, drawn once per test run.
@@ -189,7 +227,12 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
 
             await Task.WhenAll(starts);
 
-            return new ConsulCluster(network, servers);
+            // A server's start waits only until the status endpoint names a leader, which registers the servers' nodes
+            // some time later, and a session created on a server whose node isn't in the catalog yet fails.
+            var cluster = new ConsulCluster(network, servers);
+            await cluster.WaitForNodesAsync(shape.WithAcls, cancellationToken);
+
+            return cluster;
         }
         catch (Exception exception)
         {
@@ -209,7 +252,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     private static IContainer CreateServer(ConsulClusterShape shape, INetwork network, int index)
     {
         var serverCount = shape.ServerCount;
-        var name = string.Create(CultureInfo.InvariantCulture, $"c{index}");
+        var name = NodeNameOf(index);
         var bootstrapExpect = string.Create(
             CultureInfo.InvariantCulture,
             $"-bootstrap-expect={serverCount}"
@@ -273,6 +316,54 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
             .WithCommand([.. command])
             .WithWaitStrategy(waitStrategy)
             .Build();
+    }
+
+    /// <summary>
+    /// Gets the name of a server's node, <c>c0</c>, <c>c1</c> and so on, which is also its name on the network.
+    /// </summary>
+    /// <param name="index">The index of the server.</param>
+    /// <returns>The name.</returns>
+    private static string NodeNameOf(int index) =>
+        string.Create(CultureInfo.InvariantCulture, $"c{index}");
+
+    /// <summary>
+    /// Tells whether the catalog's list of nodes, as a server answers it, names the node of every server of a cluster.
+    /// </summary>
+    /// <param name="body">The body of the answer.</param>
+    /// <param name="serverCount">The number of servers.</param>
+    /// <returns>True when the body is a JSON array that holds a node named for each server.</returns>
+    internal static bool NamesEveryServer(string body, int serverCount)
+    {
+        var nodes = JsonSerializer.Deserialize<JsonElement>(body);
+        if (nodes.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        var named = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var node in nodes.EnumerateArray())
+        {
+            if (
+                node.ValueKind == JsonValueKind.Object
+                && node.TryGetProperty(NodeProperty, out var name)
+                && name.ValueKind == JsonValueKind.String
+                && name.GetString() is { } text
+            )
+            {
+                named.Add(text);
+            }
+        }
+
+        for (var index = 0; index < serverCount; index++)
+        {
+            var expected = NodeNameOf(index);
+            if (!named.Contains(expected))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -511,6 +602,60 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     }
 
     /// <summary>
+    /// Waits until the catalog names the node of every server, which the leader registers after the servers agree on
+    /// it, so a session that a test creates on any server finds its node.
+    /// </summary>
+    /// <param name="withAcls">True when the servers turn ACLs on, so the read goes as the initial management token.</param>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>A task that completes when the catalog names every server's node.</returns>
+    private async ValueTask WaitForNodesAsync(bool withAcls, CancellationToken cancellationToken)
+    {
+        using var client = new HttpClient();
+        var requestUri = new Uri(Address, NodesPath);
+
+        // The limit bounds the whole wait, a read that hangs included, which the client's own timeout, 100 seconds,
+        // would end after the limit.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(NodeLimit);
+        var last = NoAnswer;
+        try
+        {
+            while (true)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
+                if (withAcls)
+                {
+                    request.Headers.Add(TokenHeader, ManagementToken);
+                }
+
+                using var response = await client.SendAsync(request, limit.Token);
+                last = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"status {(int)response.StatusCode}"
+                );
+                if (response.StatusCode == HttpStatusCode.OK)
+                {
+                    var body = await response.Content.ReadAsStringAsync(limit.Token);
+                    if (NamesEveryServer(body, Servers.Length))
+                    {
+                        return;
+                    }
+
+                    last = MissingNode;
+                }
+
+                await Task.Delay(NodePause, limit.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Assert.Fail(
+                $"The catalog did not name every server's node within {NodeLimit}; its last answer was {last}."
+            );
+        }
+    }
+
+    /// <summary>
     /// Gets the address by which the servers name a server among them, its address on their network and the port it
     /// serves them on.
     /// </summary>
@@ -562,7 +707,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
         var requestUri = new Uri(Address, path);
         using var request = new HttpRequestMessage(HttpMethod.Put, requestUri);
-        request.Headers.Add("X-Consul-Token", ManagementToken);
+        request.Headers.Add(TokenHeader, ManagementToken);
         request.Content = content;
 
         using var response = await client.SendAsync(request, cancellationToken);
