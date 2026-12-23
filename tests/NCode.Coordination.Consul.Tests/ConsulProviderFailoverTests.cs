@@ -321,6 +321,10 @@ public sealed class ConsulProviderFailoverTests(
         );
 
         Assert.NotNull(stored);
+        var expected = Value.ToArray();
+        var actual = stored.Value.ToArray();
+        Assert.Equal(key, stored.Key);
+        Assert.Equal(expected, actual);
     }
 
     #endregion
