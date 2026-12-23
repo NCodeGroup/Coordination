@@ -78,7 +78,8 @@ internal static class EtcdStates
     }
 
     /// <summary>
-    /// Writes the value of a session's marker key, which holds no key and no state.
+    /// Writes the value of a key that marks something by being present, such as a session's marker, and so holds no
+    /// key and no state.
     /// </summary>
     /// <returns>The value's UTF-8 JSON.</returns>
     public static byte[] WriteMarker()
