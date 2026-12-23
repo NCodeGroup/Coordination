@@ -20,7 +20,7 @@ namespace NCode.Coordination.Etcd.Transactions;
 /// <param name="leases">The leases that the puts with a time to live attach their keys to.</param>
 /// <param name="keys">The names of the etcd keys.</param>
 // ADR-1014 rules 5 and 6, ADR-1048 rules 3, 7 and 8, and ADR-1050 rule 3.
-internal sealed class EtcdTransactionService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
+internal class EtcdTransactionService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
     : ITransactionService
 {
     /// <summary>

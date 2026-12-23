@@ -21,7 +21,7 @@ namespace NCode.Coordination.Consul.Membership;
 /// <param name="watches">What the watches of the provider share.</param>
 /// <exception cref="ArgumentNullException">The store or what the watches share is null.</exception>
 // ADR-1013 rule 2, ADR-1040 rules 2 to 4, ADR-1042 rule 3 and ADR-1043 rules 2, 5 and 8.
-internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches watches)
+internal class ConsulMembershipService(ConsulStore store, ConsulWatches watches)
     : IMembershipService
 {
     /// <summary>

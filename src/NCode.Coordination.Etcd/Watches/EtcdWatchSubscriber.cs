@@ -10,7 +10,7 @@ namespace NCode.Coordination.Etcd.Watches;
 /// One watch's place in a shared stream: the batches the stream hands it, queued until the watch reads them, and the
 /// failure that ended the stream, if one did.
 /// </summary>
-internal sealed class EtcdWatchSubscriber
+internal class EtcdWatchSubscriber
 {
     /// <summary>
     /// The number of batches a watch may leave unread before the stream lets it go, so a slow reader never holds back

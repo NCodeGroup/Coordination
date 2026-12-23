@@ -12,11 +12,7 @@ namespace NCode.Coordination.Etcd.Watches;
 /// <param name="ended">Takes the share out of the registry, called once, when the share stops.</param>
 /// <exception cref="ArgumentNullException">The cursor, the key or the callback is null.</exception>
 // ADR-1056.
-internal sealed class EtcdWatchShare(
-    EtcdWatchCursor cursor,
-    string key,
-    Action<EtcdWatchShare> ended
-)
+internal class EtcdWatchShare(EtcdWatchCursor cursor, string key, Action<EtcdWatchShare> ended)
 {
     /// <summary>
     /// Gets the cursor of the stream.

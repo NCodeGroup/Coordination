@@ -19,7 +19,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// <param name="settings">The settings, whose endpoints, timeout and size limit every request uses.</param>
 /// <param name="credentials">The user the provider authenticates with, or null when etcd needs none.</param>
 // ADR-1047 rules 3 to 7 and ADR-1048 rule 3.
-internal sealed class EtcdServer(
+internal class EtcdServer(
     EtcdTransport transport,
     EtcdSettings settings,
     EtcdCredentials? credentials

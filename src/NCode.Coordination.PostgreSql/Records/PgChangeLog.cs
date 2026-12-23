@@ -17,7 +17,7 @@ namespace NCode.Coordination.PostgreSql.Records;
 /// <param name="server">The seam to the server.</param>
 /// <param name="schema">The schema that holds the tables.</param>
 /// <exception cref="ArgumentNullException">The server is null.</exception>
-internal sealed class PgChangeLog(PgServer server, PgSchemaName schema)
+internal class PgChangeLog(PgServer server, PgSchemaName schema)
 {
     /// <summary>
     /// The most keys that one page of an ended session's keys holds.

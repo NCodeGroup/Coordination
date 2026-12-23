@@ -14,7 +14,7 @@ namespace NCode.Coordination.PostgreSql.Sweep;
 /// <param name="time">The clock that times the interval.</param>
 /// <param name="logger">The logger that reports a failed sweep.</param>
 /// <exception cref="ArgumentNullException">The sweep, the clock or the logger are null.</exception>
-internal sealed class PgSweeper(
+internal class PgSweeper(
     Func<CancellationToken, ValueTask> sweep,
     TimeSpan interval,
     TimeProvider time,

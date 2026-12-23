@@ -9,7 +9,7 @@ namespace NCode.Coordination.PostgreSql.Server;
 /// </summary>
 /// <param name="time">The clock that the waits between two checks run on.</param>
 /// <exception cref="ArgumentNullException">The clock is null.</exception>
-internal sealed class PgPolling(TimeProvider time)
+internal class PgPolling(TimeProvider time)
 {
     /// <summary>
     /// Gets the time between two checks.

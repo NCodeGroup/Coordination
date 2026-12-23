@@ -11,7 +11,7 @@ namespace NCode.Coordination.Resp.Server;
 /// </summary>
 /// <param name="connection">The connection of the provider to its server.</param>
 /// <exception cref="ArgumentNullException">The connection is null.</exception>
-internal sealed class RespServer(RespConnection connection)
+internal class RespServer(RespConnection connection)
 {
     /// <summary>
     /// Parses the text of an <c>INFO</c> reply.

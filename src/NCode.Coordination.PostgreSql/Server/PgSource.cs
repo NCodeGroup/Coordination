@@ -9,7 +9,7 @@ namespace NCode.Coordination.PostgreSql.Server;
 /// <summary>
 /// Owns or borrows the Npgsql data source that every PostgreSQL connection of the provider comes from.
 /// </summary>
-internal sealed class PgSource : IAsyncDisposable, IDisposable
+internal class PgSource : IAsyncDisposable, IDisposable
 {
     /// <summary>
     /// The keep-alive, in seconds, that a data source the provider builds gets when its connection string leaves it at

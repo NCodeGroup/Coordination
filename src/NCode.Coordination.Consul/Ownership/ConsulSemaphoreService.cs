@@ -19,8 +19,7 @@ namespace NCode.Coordination.Consul.Ownership;
 /// <param name="tokens">The source of the owner tokens.</param>
 /// <exception cref="ArgumentNullException">The store or the source of the tokens is null.</exception>
 // ADR-1013 rules 3 and 5, ADR-1040 rules 2 to 4 and 9, and ADR-1042 rules 3, 4 and 6.
-internal sealed class ConsulSemaphoreService(ConsulStore store, IConsulTokens tokens)
-    : ISemaphoreService
+internal class ConsulSemaphoreService(ConsulStore store, IConsulTokens tokens) : ISemaphoreService
 {
     /// <summary>
     /// Gets the message of the failure when a capacity is out of its range.

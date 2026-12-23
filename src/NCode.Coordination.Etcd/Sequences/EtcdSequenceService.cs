@@ -16,7 +16,7 @@ namespace NCode.Coordination.Etcd.Sequences;
 /// <param name="conflicts">The loop that repeats an attempt that another writer's change stopped.</param>
 /// <exception cref="ArgumentNullException">The server, the keys or the conflicts are null.</exception>
 // ADR-1015 rule 5 and ADR-1048 rule 4.
-internal sealed class EtcdSequenceService(EtcdServer server, EtcdKeys keys, EtcdConflicts conflicts)
+internal class EtcdSequenceService(EtcdServer server, EtcdKeys keys, EtcdConflicts conflicts)
     : ISequenceService
 {
     /// <summary>

@@ -394,14 +394,14 @@ public abstract class SemaphoreContractTests : ProviderContractTests
     public async Task TryAcquireAsync_WhenAGrantExpires_FreesItsSlot()
     {
         var resource = CreateKey("resource");
-        await AcquireAsync(resource, 1, ShortTimeToLive, TestCancellationToken);
+        await AcquireAsync(resource, 1, CheckedTimeToLive, TestCancellationToken);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(CheckedStillAlive, TestCancellationToken);
 
         var before = await TryAcquireAsync(resource, 1, ShortTimeToLive, TestCancellationToken);
         Assert.Equal(SemaphoreAcquireStatus.Full, before.Status);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(CheckedPastExpiry, TestCancellationToken);
 
         var after = await TryAcquireAsync(resource, 1, ShortTimeToLive, TestCancellationToken);
         Assert.Equal(SemaphoreAcquireStatus.Acquired, after.Status);

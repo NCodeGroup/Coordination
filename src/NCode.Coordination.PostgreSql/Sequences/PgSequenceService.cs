@@ -15,7 +15,7 @@ namespace NCode.Coordination.PostgreSql.Sequences;
 /// <param name="keyspaces">The resolver of keyspace ids.</param>
 /// <param name="schema">The schema that holds the sequences table.</param>
 /// <exception cref="ArgumentNullException">The server or the keyspaces are null.</exception>
-internal sealed class PgSequenceService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
+internal class PgSequenceService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
     : ISequenceService
 {
     /// <summary>

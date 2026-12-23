@@ -22,7 +22,7 @@ namespace NCode.Coordination.Consul.Server;
 /// <param name="transport">The transport whose client sends the requests, which this class never disposes.</param>
 /// <param name="settings">The settings, whose address, token, timeouts and size limit every request uses.</param>
 // ADR-1039 rules 3 to 6.
-internal sealed class ConsulServer(ConsulTransport transport, ConsulSettings settings)
+internal class ConsulServer(ConsulTransport transport, ConsulSettings settings)
 {
     /// <summary>
     /// The header that carries the ACL token.

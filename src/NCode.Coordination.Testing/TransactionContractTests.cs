@@ -362,17 +362,17 @@ public abstract class TransactionContractTests : ProviderContractTests
     {
         var key = CreateKey("k1");
         var one = "one"u8.ToArray();
-        var lifetime = RecordLifetime.ForTimeToLive(ShortTimeToLive);
+        var lifetime = RecordLifetime.ForTimeToLive(CheckedTimeToLive);
         var putOne = RecordWrite.Put(key, one, lifetime);
         var transaction = new RecordTransaction([], [putOne]);
         var result = await Transactions.ExecuteAsync(transaction, null, TestCancellationToken);
         Assert.True(result.Succeeded);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(CheckedStillAlive, TestCancellationToken);
         var alive = await ReadValueAsync(key, TestCancellationToken);
         Assert.Equal(one, alive);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(CheckedPastExpiry, TestCancellationToken);
         var expired = await ReadValueAsync(key, TestCancellationToken);
         Assert.Null(expired);
     }

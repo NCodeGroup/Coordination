@@ -15,7 +15,7 @@ namespace NCode.Coordination.PostgreSql.Records;
 /// </summary>
 /// <param name="table">The record table that the operations share.</param>
 /// <exception cref="ArgumentNullException">The table is null.</exception>
-internal sealed class PgRecordService(PgRecordTable table) : IRecordService
+internal class PgRecordService(PgRecordTable table) : IRecordService
 {
     /// <summary>
     /// The template of the statement that lists the rows under a prefix after a position.

@@ -41,16 +41,17 @@ clock.**
    with the reason. A test that needs time to pass is skipped when the target cannot advance its clock. A test whose
    expected outcome depends on a declared guarantee, such as atomicity across partitions, checks the outcome that the
    declaration promises. A primitive that the provider declares supported but serves no service for fails the test.
-5. **Expiry tests.** An expiry test uses a time to live of 2 seconds, checks the state is alive 1 second in and gone 2
-   seconds after that, so a server that keeps whole seconds passes. A test that renews a grant uses a time to live of
-   4 seconds and renews it 2 seconds in. It checks that the grant still holds 2.5 seconds after the renewal, past its
-   first end, and that it has ended 2.5 seconds after that. So a machine under load has 2 seconds to renew the grant
-   and 1.5 seconds to check it before its renewed end. A test that renews a session times it the same way, unless its
-   server ends sessions on a clock that the target can't advance. A test that swaps a record that carries a time to
-   live, to show that the swap measures it from itself, times the record the same way. A test that adds a set member
-   again, to show that the second add replaces its expiry, times the member the same way. A test that reads a record
-   while its time to live runs and then lets it expire uses a time to live of 4 seconds, reads it 2 seconds in and
-   checks it gone 3 seconds after that, so a machine under load has 2 seconds to write and read it.
+5. **Expiry tests.** An expiry test that checks only that a state has ended uses a time to live of 2 seconds and checks
+   it gone 3 seconds after it is written, so a server that keeps whole seconds passes. A test that renews a grant uses a
+   time to live of 4 seconds and renews it 2 seconds in. It checks that the grant still holds 2.5 seconds after the
+   renewal, past its first end, and that it has ended 2.5 seconds after that. So a machine under load has 2 seconds to
+   renew the grant and 1.5 seconds to check it before its renewed end. A test that renews a session times it the same
+   way, unless its server ends sessions on a clock that the target can't advance. A test that swaps a record that
+   carries a time to live, to show that the swap measures it from itself, times the record the same way. A test that
+   adds a set member again, to show that the second add replaces its expiry, times the member the same way. A test that
+   checks a state alive while its time to live runs and then lets it expire, such as a record it reads, a grant it finds
+   still held or a claim it finds still taken, uses a time to live of 4 seconds, checks it alive 2 seconds in and gone 3
+   seconds after that, so a machine under load has 2 seconds to write and check it.
 6. **Names.** The kit's tests are named `Method_State_Expected`, as the project's tests are, so the kit's folder turns
    off CA1707 and CA1861 in `.editorconfig`.
 7. **First consumer.** The in-process provider in `NCode.Coordination` runs every suite in `tests/`.

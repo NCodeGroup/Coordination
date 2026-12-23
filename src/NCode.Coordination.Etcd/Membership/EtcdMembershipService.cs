@@ -24,7 +24,7 @@ namespace NCode.Coordination.Etcd.Membership;
 /// <param name="watches">The watches that a membership watch reads.</param>
 /// <exception cref="ArgumentNullException">The server, the keys, the conflicts or the watches is null.</exception>
 // ADR-1013 rule 2, ADR-1048 rule 4, ADR-1050 rules 3 and 8, and ADR-1051 rule 6.
-internal sealed class EtcdMembershipService(
+internal class EtcdMembershipService(
     EtcdServer server,
     EtcdKeys keys,
     EtcdConflicts conflicts,

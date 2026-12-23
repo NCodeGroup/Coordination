@@ -18,7 +18,7 @@ namespace NCode.Coordination.Consul.Records;
 /// <param name="watches">What the watches of the provider share.</param>
 /// <exception cref="ArgumentNullException">The store or what the watches share is null.</exception>
 // ADR-1014 rule 4 and ADR-1043 rules 2, 4, 8 and 9.
-internal sealed class ConsulRecordWatchService(ConsulStore store, ConsulWatches watches)
+internal class ConsulRecordWatchService(ConsulStore store, ConsulWatches watches)
     : IRecordWatchService
 {
     /// <summary>

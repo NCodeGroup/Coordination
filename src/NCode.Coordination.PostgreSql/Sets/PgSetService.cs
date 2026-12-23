@@ -17,7 +17,7 @@ namespace NCode.Coordination.PostgreSql.Sets;
 /// <param name="keyspaces">The resolver of keyspace ids.</param>
 /// <param name="schema">The schema that holds the sets tables.</param>
 /// <exception cref="ArgumentNullException">The server or the keyspaces are null.</exception>
-internal sealed class PgSetService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
+internal class PgSetService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
     : ISetService
 {
     /// <summary>

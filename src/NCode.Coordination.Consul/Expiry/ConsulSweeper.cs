@@ -16,7 +16,7 @@ namespace NCode.Coordination.Consul.Expiry;
 /// <param name="logger">The logger that reports a failed sweep.</param>
 /// <exception cref="ArgumentNullException">The sweep, the clock or the logger are null.</exception>
 // ADR-1041 rule 7.
-internal sealed class ConsulSweeper(
+internal class ConsulSweeper(
     Func<CancellationToken, ValueTask> sweep,
     ConsulSweepSchedule schedule,
     TimeProvider time,

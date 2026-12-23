@@ -9,7 +9,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// Holds the <see cref="HttpClient"/> the etcd seam sends its requests with, and disposes it only when it owns it.
 /// </summary>
 // ADR-1047 rule 2.
-internal sealed class EtcdTransport : IDisposable
+internal class EtcdTransport : IDisposable
 {
     /// <summary>
     /// Gets how long a pooled connection lives, so a request meets a changed DNS answer.

@@ -18,7 +18,7 @@ namespace NCode.Coordination.PostgreSql.Counters;
 /// <param name="keyspaces">The resolver of keyspace ids.</param>
 /// <param name="schema">The schema that holds the counters table.</param>
 /// <exception cref="ArgumentNullException">The server or the keyspaces are null.</exception>
-internal sealed class PgCounterService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
+internal class PgCounterService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
     : ICounterService
 {
     /// <summary>

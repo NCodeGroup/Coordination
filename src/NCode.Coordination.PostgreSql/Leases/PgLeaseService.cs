@@ -17,8 +17,7 @@ namespace NCode.Coordination.PostgreSql.Leases;
 /// <param name="tokens">The source of owner tokens.</param>
 /// <param name="polling">The poll that a wait for a release runs on the provider's clock.</param>
 /// <exception cref="ArgumentNullException">The grants, the tokens or the polling are null.</exception>
-internal sealed class PgLeaseService(PgGrants grants, IPgTokens tokens, PgPolling polling)
-    : ILeaseService
+internal class PgLeaseService(PgGrants grants, IPgTokens tokens, PgPolling polling) : ILeaseService
 {
     /// <summary>
     /// Builds the grant that a lease's grant stands for, as the grants' writes name it.

@@ -11,7 +11,7 @@ namespace NCode.Coordination.Testing.Runs;
 /// Reads a subscription in the background during a run, and stamps each item it reads on the history's clock.
 /// </summary>
 /// <typeparam name="T">The type of the subscription's items.</typeparam>
-internal sealed class RunSubscriber<T> : IAsyncDisposable
+internal class RunSubscriber<T> : IAsyncDisposable
 {
     /// <summary>
     /// Reads the subscription until it ends or the token cancels, writing each item to the channel with its stamp, and

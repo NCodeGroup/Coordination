@@ -12,7 +12,7 @@ namespace NCode.Coordination.Resp.Records;
 /// </summary>
 /// <param name="keyspace">The keyspace of the watch.</param>
 /// <param name="matches">Tells whether the watch covers a record's key.</param>
-internal sealed class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bool> matches)
+internal class RespWatchBatch(Keyspace keyspace, Func<CoordinationKey, bool> matches)
 {
     /// <summary>
     /// The most messages a batch takes, the number of signals a subscription's queue holds.

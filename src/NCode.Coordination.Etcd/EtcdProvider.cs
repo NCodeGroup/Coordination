@@ -27,7 +27,7 @@ namespace NCode.Coordination.Etcd;
 /// The provider that keeps primitives in etcd, through its JSON gateway. It serves every primitive.
 /// </summary>
 // ADR-1046 rule 1.
-internal sealed class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
+internal class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
 {
     /// <summary>
     /// The name that the provider declares.

@@ -18,8 +18,7 @@ namespace NCode.Coordination.Etcd.Claims;
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <exception cref="ArgumentNullException">The server, the leases or the keys are null.</exception>
 // ADR-1013 rule 7, ADR-1015 rule 3 and ADR-1050 rule 9.
-internal sealed class EtcdClaimService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
-    : IClaimService
+internal class EtcdClaimService(EtcdServer server, EtcdLeases leases, EtcdKeys keys) : IClaimService
 {
     /// <summary>
     /// Gets the seam to etcd.

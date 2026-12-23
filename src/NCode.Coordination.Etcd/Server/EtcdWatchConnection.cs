@@ -15,7 +15,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// <param name="maxResponseBytes">The most bytes of one response of the stream.</param>
 /// <exception cref="ArgumentNullException">The answer or its body is null.</exception>
 // ADR-1047 rule 3 and ADR-1051 rule 2.
-internal sealed class EtcdWatchConnection(
+internal class EtcdWatchConnection(
     HttpResponseMessage response,
     Stream body,
     int endpoint,

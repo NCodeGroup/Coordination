@@ -13,7 +13,7 @@ namespace NCode.Coordination.Consul.Watches;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1042 rules 5 and 6, and ADR-1043 rules 4 and 6.
-internal sealed class ConsulTimedRead(ConsulStore store)
+internal class ConsulTimedRead(ConsulStore store)
 {
     /// <summary>
     /// The longest that one timer of a read runs, 24 days, well within the longest delay that a timer takes,

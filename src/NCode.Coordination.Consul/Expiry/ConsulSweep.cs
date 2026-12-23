@@ -22,7 +22,7 @@ namespace NCode.Coordination.Consul.Expiry;
 /// <param name="time">The clock of the deadlines.</param>
 /// <param name="logger">The logger that reports the failed pass of a keyspace.</param>
 // ADR-1040 rule 9 and ADR-1041 rule 7.
-internal sealed class ConsulSweep(
+internal class ConsulSweep(
     ConsulServer server,
     ConsulKeys keys,
     TimeProvider time,

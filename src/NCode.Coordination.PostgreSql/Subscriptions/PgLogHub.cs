@@ -13,7 +13,7 @@ namespace NCode.Coordination.PostgreSql.Subscriptions;
 /// Owns the provider's listening connection and one fanout per log, and routes wake-ups, periodic checks and
 /// reconnects to the fanouts.
 /// </summary>
-internal sealed class PgLogHub : IAsyncDisposable, IDisposable
+internal class PgLogHub : IAsyncDisposable, IDisposable
 {
     /// <summary>
     /// Finds the log that a notification wakes.

@@ -9,7 +9,7 @@ namespace NCode.Coordination.Consul.Server;
 /// Holds the <see cref="HttpClient"/> the Consul seam sends its requests with, and disposes it only when it owns it.
 /// </summary>
 // ADR-1039 rule 6.
-internal sealed class ConsulTransport : IDisposable
+internal class ConsulTransport : IDisposable
 {
     /// <summary>
     /// Gets how long a pooled connection lives, so a request meets a changed DNS answer.

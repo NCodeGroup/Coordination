@@ -7,7 +7,7 @@ namespace NCode.Coordination.Resp.Records;
 /// <summary>
 /// The records a watch read at a later revision than their event's, each kept until the watch reaches its revision.
 /// </summary>
-internal sealed class RespHeldRecords
+internal class RespHeldRecords
 {
     /// <summary>
     /// Gets the held records by their keys.

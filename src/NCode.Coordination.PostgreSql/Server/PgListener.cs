@@ -16,7 +16,7 @@ namespace NCode.Coordination.PostgreSql.Server;
 /// <param name="events">What the listener calls with each notification, after each reconnect and when the server's start time changed.</param>
 /// <param name="time">The clock that times the pings and the waits before a new connection.</param>
 /// <param name="logger">The logger that reports a failed connection and a failed disposal of one.</param>
-internal sealed class PgListener(
+internal class PgListener(
     PgSource source,
     PgListenerEvents events,
     TimeProvider time,

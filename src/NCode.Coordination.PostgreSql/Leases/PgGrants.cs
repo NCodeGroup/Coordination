@@ -18,7 +18,7 @@ namespace NCode.Coordination.PostgreSql.Leases;
 /// </summary>
 /// <param name="table">The record table, whose keyspaces' ids, transactions and changes the grants share.</param>
 /// <exception cref="ArgumentNullException">The table is null.</exception>
-internal sealed class PgGrants(PgRecordTable table)
+internal class PgGrants(PgRecordTable table)
 {
     /// <summary>
     /// The template of the statement that reads a resource's grant rows beside the deadlines of their sessions.

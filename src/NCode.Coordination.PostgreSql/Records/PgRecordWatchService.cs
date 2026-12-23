@@ -17,7 +17,7 @@ namespace NCode.Coordination.PostgreSql.Records;
 /// <param name="log">The reader of a keyspace's change log.</param>
 /// <param name="hub">The owner of the provider's listening connection and logs' fanouts.</param>
 /// <exception cref="ArgumentNullException">An argument is null.</exception>
-internal sealed class PgRecordWatchService(PgKeyspaces keyspaces, PgChangeLog log, PgLogHub hub)
+internal class PgRecordWatchService(PgKeyspaces keyspaces, PgChangeLog log, PgLogHub hub)
     : IRecordWatchService
 {
     /// <summary>

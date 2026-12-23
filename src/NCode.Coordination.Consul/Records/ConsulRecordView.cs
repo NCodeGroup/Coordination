@@ -15,7 +15,7 @@ namespace NCode.Coordination.Consul.Records;
 /// <param name="keyspace">The keyspace of the records.</param>
 /// <exception cref="ArgumentNullException">The keyspace is null.</exception>
 // ADR-1014 rule 4 and ADR-1043 rule 4.
-internal sealed class ConsulRecordView(Keyspace keyspace)
+internal class ConsulRecordView(Keyspace keyspace)
 {
     /// <summary>
     /// Gets the keyspace of the records.

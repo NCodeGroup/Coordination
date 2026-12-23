@@ -140,7 +140,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         catch (Exception exception)
         {
             IAsyncDisposable[] owned = [.. containers, network];
-            await EtcdDisposal.DisposeEachAsync(owned, exception);
+            await EtcdDisposal.DisposeEachAsync(owned, exception, TimeProvider.System);
             throw;
         }
     }
@@ -166,7 +166,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
         }
         catch (Exception exception)
         {
-            await EtcdDisposal.DisposeEachAsync([cluster], exception);
+            await EtcdDisposal.DisposeEachAsync([cluster], exception, TimeProvider.System);
             throw;
         }
     }
@@ -340,7 +340,7 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     public ValueTask DisposeAsync()
     {
         IAsyncDisposable[] owned = [.. Members, Network];
-        return EtcdDisposal.DisposeEachAsync(owned, null);
+        return EtcdDisposal.DisposeEachAsync(owned, null, TimeProvider.System);
     }
 
     /// <summary>

@@ -17,11 +17,7 @@ namespace NCode.Coordination.Consul.Watches;
 /// <param name="opened">The consistent read of the watch that opened the loop, its first answer.</param>
 /// <exception cref="ArgumentNullException">What the watches share or the first answer is null.</exception>
 // ADR-1043 rules 2 and 8, and ADR-1059.
-internal sealed class ConsulWatchLoop(
-    ConsulWatches watches,
-    ConsulWatchTarget target,
-    ConsulKvRead opened
-)
+internal class ConsulWatchLoop(ConsulWatches watches, ConsulWatchTarget target, ConsulKvRead opened)
 {
     /// <summary>
     /// Gets the pause before a read that failed as unavailable is made again.

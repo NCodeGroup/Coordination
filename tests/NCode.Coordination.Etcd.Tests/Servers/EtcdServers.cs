@@ -150,6 +150,6 @@ public sealed class EtcdServers : IAsyncLifetime
         Cluster35 = null;
         var started = clusters.OfType<EtcdCluster>();
 
-        await EtcdDisposal.DisposeEachAsync(started, failure);
+        await EtcdDisposal.DisposeEachAsync(started, failure, TimeProvider.System);
     }
 }

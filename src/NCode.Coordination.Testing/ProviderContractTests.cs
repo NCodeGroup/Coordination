@@ -68,27 +68,28 @@ public abstract class ProviderContractTests : IAsyncLifetime
     private protected static TimeSpan PastRenewedEnd { get; } = TimeSpan.FromSeconds(2.5);
 
     /// <summary>
-    /// Gets the duration of <see cref="ReadRecordTimeToLive"/>, 4 seconds.
+    /// Gets the duration of <see cref="CheckedTimeToLive"/>, 4 seconds.
     /// </summary>
-    private static TimeSpan ReadRecordDuration { get; } = TimeSpan.FromSeconds(4);
+    private static TimeSpan CheckedDuration { get; } = TimeSpan.FromSeconds(4);
 
     /// <summary>
-    /// Gets the time to live of a record that a test reads while it lives and then lets expire, 4 seconds: long
-    /// enough that a loaded machine writes and reads the record a second or more before it ends.
+    /// Gets the time to live of a state that a test checks while it lives and then lets expire, such as a record it
+    /// reads or a grant it finds still held, 4 seconds: long enough that a loaded machine writes and checks the state
+    /// a second or more before it ends.
     /// </summary>
-    private protected static TimeToLive ReadRecordTimeToLive { get; } = new(ReadRecordDuration);
+    private protected static TimeToLive CheckedTimeToLive { get; } = new(CheckedDuration);
 
     /// <summary>
-    /// Gets how far a test advances the clock to show that a record of <see cref="ReadRecordTimeToLive"/> has not
-    /// ended, 2 seconds.
+    /// Gets how far a test advances the clock to show that a state of <see cref="CheckedTimeToLive"/> has not ended,
+    /// 2 seconds.
     /// </summary>
-    private protected static TimeSpan ReadRecordStillAlive { get; } = TimeSpan.FromSeconds(2);
+    private protected static TimeSpan CheckedStillAlive { get; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// Gets how far a test advances the clock, after <see cref="ReadRecordStillAlive"/>, to show that a record of
-    /// <see cref="ReadRecordTimeToLive"/> has ended, 3 seconds.
+    /// Gets how far a test advances the clock, after <see cref="CheckedStillAlive"/>, to show that a state of
+    /// <see cref="CheckedTimeToLive"/> has ended, 3 seconds.
     /// </summary>
-    private protected static TimeSpan ReadRecordPastExpiry { get; } = TimeSpan.FromSeconds(3);
+    private protected static TimeSpan CheckedPastExpiry { get; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// Gets the duration of <see cref="LongTimeToLive"/>, 30 seconds.

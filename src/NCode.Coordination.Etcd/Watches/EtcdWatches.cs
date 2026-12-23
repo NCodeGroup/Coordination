@@ -19,7 +19,7 @@ namespace NCode.Coordination.Etcd.Watches;
 /// <param name="logger">The logger of the failures the watches go on from.</param>
 /// <exception cref="ArgumentNullException">The server, the clock or the logger is null.</exception>
 // ADR-1051 rules 2, 5 and 9, and ADR-1056.
-internal sealed class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<EtcdWatches> logger)
+internal class EtcdWatches(EtcdServer server, TimeProvider time, ILogger<EtcdWatches> logger)
 {
     /// <summary>
     /// Gets the seam to etcd.

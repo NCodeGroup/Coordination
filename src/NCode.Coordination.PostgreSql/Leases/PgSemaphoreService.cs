@@ -19,7 +19,7 @@ namespace NCode.Coordination.PostgreSql.Leases;
 /// <param name="tokens">The source of owner tokens.</param>
 /// <param name="polling">The poll that a wait for a release runs on the provider's clock.</param>
 /// <exception cref="ArgumentNullException">The grants, the tokens or the polling are null.</exception>
-internal sealed class PgSemaphoreService(PgGrants grants, IPgTokens tokens, PgPolling polling)
+internal class PgSemaphoreService(PgGrants grants, IPgTokens tokens, PgPolling polling)
     : ISemaphoreService
 {
     /// <summary>

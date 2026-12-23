@@ -16,11 +16,8 @@ namespace NCode.Coordination.PostgreSql.Occurrences;
 /// <param name="keyspaces">The resolver of keyspace ids.</param>
 /// <param name="schema">The schema that holds the occurrences table.</param>
 /// <exception cref="ArgumentNullException">The server or the keyspaces are null.</exception>
-internal sealed class PgOccurrenceService(
-    PgServer server,
-    PgKeyspaces keyspaces,
-    PgSchemaName schema
-) : IOccurrenceService
+internal class PgOccurrenceService(PgServer server, PgKeyspaces keyspaces, PgSchemaName schema)
+    : IOccurrenceService
 {
     /// <summary>
     /// The statement that records an occurrence unless an unexpired one exists.

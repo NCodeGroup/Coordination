@@ -16,7 +16,7 @@ namespace NCode.Coordination.Consul.Claims;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1013 rule 7, ADR-1015 rule 3, ADR-1040 rule 4 and ADR-1042 rule 9.
-internal sealed class ConsulClaimService(ConsulStore store) : IClaimService
+internal class ConsulClaimService(ConsulStore store) : IClaimService
 {
     /// <summary>
     /// Gets what the services of the primitives share.

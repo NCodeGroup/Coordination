@@ -19,7 +19,7 @@ namespace NCode.Coordination.PostgreSql.Notifications;
 /// <param name="settings">The settings of the provider.</param>
 /// <param name="hub">The owner of the provider's listening connection and logs' fanouts.</param>
 /// <exception cref="ArgumentNullException">An argument is null.</exception>
-internal sealed class PgNotificationService(
+internal class PgNotificationService(
     PgServer server,
     PgKeyspaces keyspaces,
     PgSettings settings,

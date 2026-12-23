@@ -16,7 +16,7 @@ namespace NCode.Coordination.PostgreSql.Keys;
 /// <param name="schema">The schema that holds the keyspaces' table.</param>
 /// <param name="tokens">The source of the keyspace ids.</param>
 /// <exception cref="ArgumentNullException">The server or the tokens are null.</exception>
-internal sealed class PgKeyspaces(PgServer server, PgSchemaName schema, IPgTokens tokens)
+internal class PgKeyspaces(PgServer server, PgSchemaName schema, IPgTokens tokens)
 {
     /// <summary>
     /// The most times that <see cref="ResolveAsync"/> draws an id before it gives up.

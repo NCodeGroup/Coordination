@@ -15,7 +15,7 @@ namespace NCode.Coordination.Consul.Ownership;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1042 rules 5 and 6.
-internal sealed class ConsulReleaseWait(ConsulStore store)
+internal class ConsulReleaseWait(ConsulStore store)
 {
     /// <summary>
     /// Gets what the services of the primitives share.

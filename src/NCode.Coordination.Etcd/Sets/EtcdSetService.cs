@@ -20,7 +20,7 @@ namespace NCode.Coordination.Etcd.Sets;
 /// <param name="conflicts">The loop that repeats an attempt that another writer's change stopped.</param>
 /// <exception cref="ArgumentNullException">The server, the leases, the keys or the conflicts are null.</exception>
 // ADR-1015 rule 2 and ADR-1048 rules 1, 4 and 9.
-internal sealed class EtcdSetService(
+internal class EtcdSetService(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,

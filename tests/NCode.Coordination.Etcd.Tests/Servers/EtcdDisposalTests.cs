@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Time.Testing;
+
 namespace NCode.Coordination.Etcd.Tests.Servers;
 
 public sealed class EtcdDisposalTests
@@ -15,7 +17,7 @@ public sealed class EtcdDisposalTests
         var after = new Disposable(null);
 
         await Assert.ThrowsAsync<AggregateException>(() =>
-            EtcdDisposal.DisposeEachAsync([failing, after], null).AsTask()
+            EtcdDisposal.DisposeEachAsync([failing, after], null, TimeProvider.System).AsTask()
         );
 
         Assert.True(after.Disposed);
@@ -29,7 +31,7 @@ public sealed class EtcdDisposalTests
         var failing = new Disposable(fault);
 
         var exception = await Assert.ThrowsAsync<AggregateException>(() =>
-            EtcdDisposal.DisposeEachAsync([failing], failure).AsTask()
+            EtcdDisposal.DisposeEachAsync([failing], failure, TimeProvider.System).AsTask()
         );
 
         Assert.Equal<Exception>([failure, fault], exception.InnerExceptions);
@@ -41,9 +43,52 @@ public sealed class EtcdDisposalTests
         var failure = new InvalidOperationException("start");
         var disposable = new Disposable(null);
 
-        await EtcdDisposal.DisposeEachAsync([disposable], failure);
+        await EtcdDisposal.DisposeEachAsync([disposable], failure, TimeProvider.System);
 
         Assert.True(disposable.Disposed);
+    }
+
+    [Fact]
+    public async Task DisposeEachAsync_WhenADisposalRunsForTheTimeout_ThrowsATimeoutException()
+    {
+        var time = new FakeTimeProvider();
+        var hanging = new HangingDisposable();
+        var disposal = EtcdDisposal.DisposeEachAsync([hanging], null, time).AsTask();
+
+        time.Advance(EtcdDisposal.DisposalTimeout);
+
+        var exception = await Assert.ThrowsAsync<AggregateException>(() => disposal);
+        var inner = Assert.Single(exception.InnerExceptions);
+        Assert.IsType<TimeoutException>(inner);
+    }
+
+    [Fact]
+    public async Task DisposeEachAsync_WhenADisposalRunsForTheTimeout_DisposesTheNext()
+    {
+        var time = new FakeTimeProvider();
+        var hanging = new HangingDisposable();
+        var after = new Disposable(null);
+        var disposal = EtcdDisposal.DisposeEachAsync([hanging, after], null, time).AsTask();
+
+        time.Advance(EtcdDisposal.DisposalTimeout);
+
+        await Assert.ThrowsAsync<AggregateException>(() => disposal);
+        Assert.True(after.Disposed);
+    }
+
+    [Fact]
+    public async Task DisposeEachAsync_WhenADisposalEndsJustBeforeTheTimeout_ThrowsNothing()
+    {
+        var time = new FakeTimeProvider();
+        var hanging = new HangingDisposable();
+        var disposal = EtcdDisposal.DisposeEachAsync([hanging], null, time).AsTask();
+        var justBefore = EtcdDisposal.DisposalTimeout - TimeSpan.FromTicks(1);
+
+        time.Advance(justBefore);
+        hanging.Release();
+
+        await disposal;
+        Assert.True(disposal.IsCompletedSuccessfully);
     }
 
     #endregion
@@ -57,5 +102,16 @@ public sealed class EtcdDisposalTests
             Disposed = true;
             return fault is null ? ValueTask.CompletedTask : ValueTask.FromException(fault);
         }
+    }
+
+    private sealed class HangingDisposable : IAsyncDisposable
+    {
+        private readonly TaskCompletionSource _released = new(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+
+        public void Release() => _released.SetResult();
+
+        public ValueTask DisposeAsync() => new(_released.Task);
     }
 }

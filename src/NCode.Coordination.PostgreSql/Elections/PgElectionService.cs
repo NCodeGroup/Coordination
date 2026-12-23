@@ -21,7 +21,7 @@ namespace NCode.Coordination.PostgreSql.Elections;
 /// <param name="tokens">The source of owner tokens.</param>
 /// <param name="polling">The poll that a watch runs on the provider's clock.</param>
 /// <exception cref="ArgumentNullException">The grants, the tokens or the polling are null.</exception>
-internal sealed class PgElectionService(PgGrants grants, IPgTokens tokens, PgPolling polling)
+internal class PgElectionService(PgGrants grants, IPgTokens tokens, PgPolling polling)
     : IElectionService
 {
     /// <summary>

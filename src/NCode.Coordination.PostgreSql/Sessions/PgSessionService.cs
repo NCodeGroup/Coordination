@@ -18,7 +18,7 @@ namespace NCode.Coordination.PostgreSql.Sessions;
 /// <param name="tokens">The source of session ids.</param>
 /// <param name="polling">The poll that a wait for a session's end runs on the provider's clock.</param>
 /// <exception cref="ArgumentNullException">The table, the tokens or the polling are null.</exception>
-internal sealed class PgSessionService(PgRecordTable table, IPgTokens tokens, PgPolling polling)
+internal class PgSessionService(PgRecordTable table, IPgTokens tokens, PgPolling polling)
     : ISessionService
 {
     /// <summary>

@@ -14,7 +14,7 @@ namespace NCode.Coordination.Consul.Expiry;
 /// </summary>
 /// <param name="keys">The encoding of the key paths.</param>
 // ADR-1041 rule 7.
-internal sealed class ConsulExpiryIndex(ConsulKeys keys)
+internal class ConsulExpiryIndex(ConsulKeys keys)
 {
     /// <summary>
     /// The message that refuses a keyspace's path outside the key prefix.

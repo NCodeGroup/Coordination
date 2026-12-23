@@ -10,7 +10,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// disposed.
 /// </summary>
 // ADR-0156 rule 1 and ADR-0112: a transient buffer that holds no secret is rented from the shared pool.
-internal sealed class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
+internal class EtcdPooledBuffer : IBufferWriter<byte>, IDisposable
 {
     /// <summary>
     /// The bytes that the buffer rents first.

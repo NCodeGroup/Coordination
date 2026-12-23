@@ -10,7 +10,7 @@ namespace NCode.Coordination.Composition;
 /// <summary>
 /// The providers an application registered, created once and found by name.
 /// </summary>
-internal sealed class ProviderCatalog
+internal class ProviderCatalog
 {
     /// <summary>
     /// Creates the providers from their factories, recording a failure for each one that cannot be accepted. A factory

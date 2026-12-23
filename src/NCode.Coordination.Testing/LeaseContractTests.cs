@@ -303,14 +303,14 @@ public abstract class LeaseContractTests : ProviderContractTests
     public async Task TryAcquireAsync_AfterExpiry_GivesAGreaterFencingToken()
     {
         var resource = CreateKey("resource");
-        var earlier = await AcquireAsync(resource, ShortTimeToLive, TestCancellationToken);
+        var earlier = await AcquireAsync(resource, CheckedTimeToLive, TestCancellationToken);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(CheckedStillAlive, TestCancellationToken);
 
         var before = await TryAcquireAsync(resource, ShortTimeToLive, TestCancellationToken);
         Assert.Equal(LeaseAcquireStatus.Held, before.Status);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(CheckedPastExpiry, TestCancellationToken);
 
         var later = await AcquireAsync(resource, ShortTimeToLive, TestCancellationToken);
         Assert.True(later.FencingToken > earlier.FencingToken);
@@ -525,14 +525,14 @@ public abstract class LeaseContractTests : ProviderContractTests
     public async Task WaitForReleaseAsync_WhenTheGrantExpires_Completes()
     {
         var resource = CreateKey("resource");
-        await AcquireAsync(resource, ShortTimeToLive, TestCancellationToken);
+        await AcquireAsync(resource, CheckedTimeToLive, TestCancellationToken);
         var wait = Leases.WaitForReleaseAsync(resource, null, TestCancellationToken).AsTask();
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(CheckedStillAlive, TestCancellationToken);
 
         Assert.False(wait.IsCompleted);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(CheckedPastExpiry, TestCancellationToken);
 
         await ContractStreams.CompletesAsync(wait, TestCancellationToken);
     }

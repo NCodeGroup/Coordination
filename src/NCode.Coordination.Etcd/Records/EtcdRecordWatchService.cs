@@ -17,8 +17,7 @@ namespace NCode.Coordination.Etcd.Records;
 /// <param name="watches">The watches that a record watch reads.</param>
 /// <exception cref="ArgumentNullException">The keys or the watches is null.</exception>
 // ADR-1014 rule 4 and ADR-1051 rules 4 and 5.
-internal sealed class EtcdRecordWatchService(EtcdKeys keys, EtcdWatches watches)
-    : IRecordWatchService
+internal class EtcdRecordWatchService(EtcdKeys keys, EtcdWatches watches) : IRecordWatchService
 {
     /// <summary>
     /// Reads the change that one event of a watch of one record reports.

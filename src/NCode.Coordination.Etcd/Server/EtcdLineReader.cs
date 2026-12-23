@@ -14,7 +14,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// <exception cref="ArgumentNullException">The stream is null.</exception>
 /// <exception cref="ArgumentOutOfRangeException">The most bytes of a line is below 1.</exception>
 // ADR-0156 rule 1 and ADR-0112: a transient buffer that holds no secret is rented from the shared pool.
-internal sealed class EtcdLineReader(Stream stream, int maxLineBytes) : IDisposable
+internal class EtcdLineReader(Stream stream, int maxLineBytes) : IDisposable
 {
     /// <summary>
     /// The byte that ends a line.

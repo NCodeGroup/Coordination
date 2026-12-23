@@ -24,11 +24,8 @@ namespace NCode.Coordination.Consul.Elections;
 /// The store, the source of the tokens or what the watches share is null.
 /// </exception>
 // ADR-1013 rules 3 to 6, ADR-1040 rules 2 to 4, ADR-1042 rules 3 to 5 and ADR-1043 rules 2, 6 and 8.
-internal sealed class ConsulElectionService(
-    ConsulStore store,
-    IConsulTokens tokens,
-    ConsulWatches watches
-) : IElectionService
+internal class ConsulElectionService(ConsulStore store, IConsulTokens tokens, ConsulWatches watches)
+    : IElectionService
 {
     /// <summary>
     /// Gets what the services of the primitives share.

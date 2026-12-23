@@ -18,7 +18,7 @@ namespace NCode.Coordination.Consul.Records;
 /// <param name="store">What the services of the primitives share.</param>
 /// <exception cref="ArgumentNullException">The store is null.</exception>
 // ADR-1014 rules 1 to 3, ADR-1040 rules 1 to 4, ADR-1041 rules 3 to 8 and ADR-1042 rule 3.
-internal sealed class ConsulRecordService(ConsulStore store) : IRecordService
+internal class ConsulRecordService(ConsulStore store) : IRecordService
 {
     /// <summary>
     /// The most operations of a record's write: the session's check, the key's check, the release of another

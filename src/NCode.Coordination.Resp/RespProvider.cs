@@ -25,7 +25,7 @@ namespace NCode.Coordination.Resp;
 /// <summary>
 /// The provider that keeps every primitive on a RESP server, Valkey or Garnet, through StackExchange.Redis.
 /// </summary>
-internal sealed class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
+internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposable
 {
     /// <summary>
     /// Gets the primitives that the provider serves. The server keeps every one of them in memory and its clock

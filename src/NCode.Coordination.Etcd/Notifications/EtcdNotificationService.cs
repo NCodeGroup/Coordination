@@ -20,7 +20,7 @@ namespace NCode.Coordination.Etcd.Notifications;
 /// <param name="watches">The watches that subscriptions read.</param>
 /// <exception cref="ArgumentNullException">The server, the keys or the watches is null.</exception>
 // ADR-1015 rule 6 and ADR-1051 rules 1 and 3.
-internal sealed class EtcdNotificationService(EtcdServer server, EtcdKeys keys, EtcdWatches watches)
+internal class EtcdNotificationService(EtcdServer server, EtcdKeys keys, EtcdWatches watches)
     : INotificationService
 {
     /// <summary>

@@ -9,7 +9,7 @@ namespace NCode.Coordination.Resp.Server;
 /// <summary>
 /// Writes a signal for each failure and each restore of the client's connections, until disposed.
 /// </summary>
-internal sealed class RespConnectionSignals : IDisposable
+internal class RespConnectionSignals : IDisposable
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="RespConnectionSignals" /> class.

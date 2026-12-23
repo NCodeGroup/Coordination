@@ -14,7 +14,7 @@ namespace NCode.Coordination.PostgreSql.Schema;
 /// <param name="source">The source of the connections, whose connection string is checked.</param>
 /// <param name="profile">The profile whose requirements the server must meet.</param>
 /// <param name="settings">The settings of the provider.</param>
-internal sealed class PgProbe(
+internal class PgProbe(
     PgServer server,
     PgSource source,
     PostgreSqlProfile profile,

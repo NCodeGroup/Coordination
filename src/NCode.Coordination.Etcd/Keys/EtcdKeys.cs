@@ -22,7 +22,7 @@ namespace NCode.Coordination.Etcd.Keys;
 /// range.
 /// </remarks>
 // ADR-1049 rules 1 and 2.
-internal sealed partial class EtcdKeys
+internal partial class EtcdKeys
 {
     /// <summary>
     /// The key prefix when the options set none.

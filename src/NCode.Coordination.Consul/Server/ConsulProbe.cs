@@ -16,7 +16,7 @@ namespace NCode.Coordination.Consul.Server;
 /// <param name="profile">The profile whose requirements the datacenter must meet.</param>
 /// <param name="tokens">The source of the token that names the probe's key.</param>
 // ADR-1039 rules 2, 7 and 9.
-internal sealed class ConsulProbe(
+internal class ConsulProbe(
     ConsulServer server,
     ConsulKeys keys,
     ConsulProfile profile,

@@ -11,7 +11,7 @@ namespace NCode.Coordination.Etcd.Leases;
 /// <param name="server">The seam that sends the requests to etcd.</param>
 /// <param name="time">The time provider that times each grant and each lease's remaining term.</param>
 // ADR-1049 rule 6 and ADR-1050 rules 1 and 2.
-internal sealed class EtcdLeases(EtcdServer server, TimeProvider time)
+internal class EtcdLeases(EtcdServer server, TimeProvider time)
 {
     /// <summary>
     /// The message of the failure of a write whose lease ended twice before the write reached it.

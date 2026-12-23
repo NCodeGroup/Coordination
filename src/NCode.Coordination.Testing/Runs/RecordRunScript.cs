@@ -22,7 +22,7 @@ namespace NCode.Coordination.Testing.Runs;
 /// The prefix that lists every key of the run, or null for a run that keeps each key in a partition of its own and
 /// never lists.
 /// </param>
-internal sealed class RecordRunScript(
+internal class RecordRunScript(
     IRecordService records,
     HistoryRecorder recorder,
     ImmutableArray<CoordinationKey> keys,

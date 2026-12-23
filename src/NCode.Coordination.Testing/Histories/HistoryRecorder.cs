@@ -10,7 +10,7 @@ namespace NCode.Coordination.Testing.Histories;
 /// atomically, so no two stamps tie.
 /// </summary>
 /// <param name="callTimeout">How long a call may take before it is recorded as indeterminate.</param>
-internal sealed class HistoryRecorder(TimeSpan callTimeout)
+internal class HistoryRecorder(TimeSpan callTimeout)
 {
     /// <summary>
     /// The counter that <see cref="Stamp"/> increments atomically, the history's clock.

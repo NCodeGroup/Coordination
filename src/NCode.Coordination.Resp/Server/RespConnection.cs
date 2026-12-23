@@ -12,7 +12,7 @@ namespace NCode.Coordination.Resp.Server;
 /// <param name="connect">Opens the connection.</param>
 /// <param name="owned">True when this instance disposes the connection, false when the host owns it.</param>
 /// <exception cref="ArgumentNullException">The factory is null.</exception>
-internal sealed class RespConnection(
+internal class RespConnection(
     Func<CancellationToken, ValueTask<IConnectionMultiplexer>> connect,
     bool owned
 ) : IAsyncDisposable, IDisposable

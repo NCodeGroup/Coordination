@@ -10,7 +10,7 @@ namespace NCode.Coordination.Consul.Server;
 /// disposed.
 /// </summary>
 // ADR-0156 rule 1 and ADR-0112: a transient buffer that holds no secret is rented from the shared pool.
-internal sealed class ConsulPooledBuffer : IBufferWriter<byte>, IDisposable
+internal class ConsulPooledBuffer : IBufferWriter<byte>, IDisposable
 {
     /// <summary>
     /// The bytes that the buffer rents first.
