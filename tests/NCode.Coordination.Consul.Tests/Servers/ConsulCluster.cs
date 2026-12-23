@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
+using NCode.Coordination.Consul.Server;
 
 namespace NCode.Coordination.Consul.Tests.Servers;
 
@@ -20,21 +22,57 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     : IAsyncDisposable
 {
     /// <summary>
+    /// The index that names no server, for a wait that asks every server.
+    /// </summary>
+    public const int NoServer = -1;
+
+    /// <summary>
     /// The port on which a server serves its HTTP API inside its container.
     /// </summary>
     private const ushort HttpPort = 8500;
 
-    // As the PostgreSQL servers' is, each server's data directory is in memory, so each commit's fsync costs a memory
-    // write instead of a disk write; no test restarts a server.
     /// <summary>
-    /// The data directory of each server, which an in-memory mount holds.
+    /// The port on which a server serves the other servers inside its container, which the status endpoint names the
+    /// leader by.
+    /// </summary>
+    private const ushort ServerPort = 8300;
+
+    // As the PostgreSQL servers' is, the data directory of each server of the shared servers is in memory, so each
+    // commit's fsync costs a memory write instead of a disk write; a cluster whose servers a test restarts keeps it on
+    // disk, since a stop empties an in-memory mount.
+    /// <summary>
+    /// The data directory of each server.
     /// </summary>
     private const string DataPath = "/consul/data";
+
+    // HashiCorp recommends a Raft multiplier of 1 in production, against the default of 5, so that the servers find a
+    // failed leader and elect another in seconds (ADR-1058).
+    /// <summary>
+    /// The configuration that times each server's elections as in production.
+    /// </summary>
+    private const string Elections = "-hcl=performance { raft_multiplier = 1 }";
 
     /// <summary>
     /// The name of the policy that lets the token of the tests read and write the keys of the provider.
     /// </summary>
     private const string PolicyName = "coordinator";
+
+    /// <summary>
+    /// Gets how long a read of a server's leader waits for its answer before the wait counts the server as not
+    /// agreeing.
+    /// </summary>
+    private static TimeSpan StatusTimeout { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets how long a wait for the servers to agree on a leader goes on before it fails, 60 seconds: room for a server
+    /// that starts again, and an election, on a machine that other test runs load.
+    /// </summary>
+    private static TimeSpan LeaderLimit { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// Gets how long a wait for the servers to agree on a leader pauses between its rounds of reads.
+    /// </summary>
+    private static TimeSpan LeaderPause { get; } = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// Gets the secret of the initial management token of a server with ACLs, drawn once per test run.
@@ -47,20 +85,38 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     public static string Token { get; } = Guid.NewGuid().ToString("D");
 
     /// <summary>
-    /// Starts the servers of a cluster without ACLs.
+    /// Starts the servers of a cluster without ACLs, each with its data directory in memory.
     /// </summary>
     /// <param name="image">The image of each server.</param>
     /// <param name="serverCount">The number of servers.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started cluster.</returns>
-    public static async ValueTask<ConsulCluster> StartAsync(
+    public static ValueTask<ConsulCluster> StartAsync(
         string image,
         int serverCount,
         CancellationToken cancellationToken
     )
     {
-        var shape = new ConsulClusterShape(image, serverCount, WithAcls: false);
-        return await StartServersAsync(shape, cancellationToken);
+        var shape = new ConsulClusterShape(image, serverCount);
+        return StartServersAsync(shape, cancellationToken);
+    }
+
+    /// <summary>
+    /// Starts the servers of a cluster without ACLs, each with its data directory on its container's disk, so that a
+    /// stop and a start of a server keep its data.
+    /// </summary>
+    /// <param name="image">The image of each server.</param>
+    /// <param name="serverCount">The number of servers.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>The started cluster.</returns>
+    public static ValueTask<ConsulCluster> StartOnDiskAsync(
+        string image,
+        int serverCount,
+        CancellationToken cancellationToken
+    )
+    {
+        var shape = new ConsulClusterShape(image, serverCount) { OnDisk = true };
+        return StartServersAsync(shape, cancellationToken);
     }
 
     /// <summary>
@@ -75,7 +131,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         CancellationToken cancellationToken
     )
     {
-        var shape = new ConsulClusterShape(image, 1, WithAcls: true);
+        var shape = new ConsulClusterShape(image, 1) { WithAcls = true };
         var cluster = await StartServersAsync(shape, cancellationToken);
         try
         {
@@ -92,7 +148,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     /// <summary>
     /// Creates and starts the servers of a cluster.
     /// </summary>
-    /// <param name="shape">The image, the number of servers and whether ACLs are on.</param>
+    /// <param name="shape">The image, the number of servers, whether ACLs are on and where the data lives.</param>
     /// <param name="cancellationToken">The token that cancels the start.</param>
     /// <returns>The started cluster.</returns>
     private static async ValueTask<ConsulCluster> StartServersAsync(
@@ -137,7 +193,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     /// <summary>
     /// Creates one server, not yet started.
     /// </summary>
-    /// <param name="shape">The image, the number of servers and whether ACLs are on.</param>
+    /// <param name="shape">The image, the number of servers, whether ACLs are on and where the data lives.</param>
     /// <param name="network">The network that the servers share.</param>
     /// <param name="index">The index of the server.</param>
     /// <returns>The container of the server.</returns>
@@ -157,6 +213,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
             $"-node={name}",
             "-client=0.0.0.0",
             $"-data-dir={DataPath}",
+            Elections,
         ];
 
         if (serverCount > 1)
@@ -192,10 +249,15 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
                     .ForResponseMessageMatching(HasLeaderAsync)
             );
 
-        return new ContainerBuilder(shape.Image)
+        var builder = new ContainerBuilder(shape.Image)
             .WithNetwork(network)
-            .WithNetworkAliases(name)
-            .WithTmpfsMount(DataPath)
+            .WithNetworkAliases(name);
+        if (!shape.OnDisk)
+        {
+            builder = builder.WithTmpfsMount(DataPath);
+        }
+
+        return builder
             .WithPortBinding(HttpPort, assignRandomHostPort: true)
             .WithEntrypoint("consul")
             .WithCommand([.. command])
@@ -216,6 +278,19 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     }
 
     /// <summary>
+    /// Gets the address of a server's HTTP API on the host.
+    /// </summary>
+    /// <param name="server">The container of the server.</param>
+    /// <returns>The address.</returns>
+    private static Uri MappedAddress(IContainer server)
+    {
+        var port = server.GetMappedPublicPort(HttpPort);
+        var address = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/");
+
+        return new Uri(address);
+    }
+
+    /// <summary>
     /// Gets the network that the servers share.
     /// </summary>
     private INetwork Network { get; } = network;
@@ -226,22 +301,23 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     public ImmutableArray<IContainer> Servers { get; } = servers;
 
     /// <summary>
-    /// Gets the address of each server's HTTP API, on the host.
+    /// Gets the address of each server's HTTP API on the host now, which a start of a stopped server may have moved to
+    /// another host port.
     /// </summary>
-    public ImmutableArray<Uri> Addresses { get; } =
-    [
-        .. servers.Select(server =>
-        {
-            var port = server.GetMappedPublicPort(HttpPort);
-            var address = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/");
-            return new Uri(address);
-        }),
-    ];
+    public ImmutableArray<Uri> Addresses => [.. Servers.Select(MappedAddress)];
 
     /// <summary>
-    /// Gets the address of the first server's HTTP API, on the host.
+    /// Gets the address of the first server's HTTP API on the host now.
     /// </summary>
-    public Uri Address => Addresses[0];
+    public Uri Address => AddressOf(0);
+
+    /// <summary>
+    /// Gets the address of a server's HTTP API on the host now, which a start of a stopped server may have moved to
+    /// another host port.
+    /// </summary>
+    /// <param name="index">The index of the server.</param>
+    /// <returns>The address of the server.</returns>
+    public Uri AddressOf(int index) => MappedAddress(Servers[index]);
 
     /// <summary>
     /// Pauses a server, so that it answers nothing until <see cref="UnpauseAsync"/>.
@@ -261,11 +337,142 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     public async ValueTask UnpauseAsync(int index, CancellationToken cancellationToken) =>
         await Servers[index].UnpauseAsync(cancellationToken);
 
+    /// <summary>
+    /// Stops a server, as a shutdown of its machine does.
+    /// </summary>
+    /// <param name="index">The index of the server.</param>
+    /// <param name="cancellationToken">The token that cancels the stop.</param>
+    /// <returns>A task that completes when the server is stopped.</returns>
+    public async ValueTask StopAsync(int index, CancellationToken cancellationToken) =>
+        await Servers[index].StopAsync(cancellationToken);
+
+    /// <summary>
+    /// Starts a server that <see cref="StopAsync"/> stopped, with the data that its disk kept.
+    /// </summary>
+    /// <param name="index">The index of the server.</param>
+    /// <param name="cancellationToken">The token that cancels the start.</param>
+    /// <returns>A task that completes when the server names a leader.</returns>
+    public async ValueTask StartAgainAsync(int index, CancellationToken cancellationToken) =>
+        await Servers[index].StartAsync(cancellationToken);
+
+    /// <summary>
+    /// Waits until every server but one agrees on a leader among them, and returns that leader.
+    /// </summary>
+    /// <param name="excluded">The index of the server that the wait doesn't ask, or <see cref="NoServer"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>The index of the server that leads the cluster.</returns>
+    public async ValueTask<int> WaitForLeaderAsync(
+        int excluded,
+        CancellationToken cancellationToken
+    )
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            var leader = await FindAgreedLeaderAsync(excluded, cancellationToken);
+            if (leader != NoServer)
+            {
+                return leader;
+            }
+
+            Assert.True(
+                elapsed.Elapsed < LeaderLimit,
+                $"The servers did not agree on a leader within {LeaderLimit}."
+            );
+            await Task.Delay(LeaderPause, cancellationToken);
+        }
+    }
+
     /// <inheritdoc />
     public ValueTask DisposeAsync()
     {
         IAsyncDisposable[] owned = [.. Servers, Network];
         return ConsulDisposal.DisposeEachAsync(owned, null);
+    }
+
+    /// <summary>
+    /// Reads the leader that every server but one names, and returns it when each answered, they all name the same
+    /// server and that server is one of them.
+    /// </summary>
+    /// <param name="excluded">The index of the server that the read skips, or <see cref="NoServer"/>.</param>
+    /// <param name="cancellationToken">The token that cancels the reads.</param>
+    /// <returns>The index of the agreed leader, or <see cref="NoServer"/> when the servers don't agree yet.</returns>
+    private async ValueTask<int> FindAgreedLeaderAsync(
+        int excluded,
+        CancellationToken cancellationToken
+    )
+    {
+        string? agreed = null;
+        var leader = NoServer;
+        for (var index = 0; index < Servers.Length; index++)
+        {
+            if (index == excluded)
+            {
+                continue;
+            }
+
+            var named = await ReadLeaderAsync(index, cancellationToken);
+            if (string.IsNullOrEmpty(named))
+            {
+                return NoServer;
+            }
+
+            if (agreed is not null && !string.Equals(named, agreed, StringComparison.Ordinal))
+            {
+                return NoServer;
+            }
+
+            agreed = named;
+            var own = ServerAddressOf(index);
+            if (string.Equals(named, own, StringComparison.Ordinal))
+            {
+                leader = index;
+            }
+        }
+
+        return leader;
+    }
+
+    /// <summary>
+    /// Reads the leader that one server names, through a seam of the read's own, as no token.
+    /// </summary>
+    /// <param name="index">The index of the server.</param>
+    /// <param name="cancellationToken">The token that cancels the read.</param>
+    /// <returns>
+    /// The address that the server names its leader by, empty when it names none, or null when the read failed as
+    /// unavailable, as when the server didn't answer.
+    /// </returns>
+    private async ValueTask<string?> ReadLeaderAsync(int index, CancellationToken cancellationToken)
+    {
+        var address = AddressOf(index);
+        var settings = new ConsulSettings(address, ConsulTestScope.KeyPrefix)
+        {
+            RequestTimeout = StatusTimeout,
+        };
+        using var transport = ConsulTransport.Create();
+        var server = new ConsulServer(transport, settings);
+        try
+        {
+            return await server.LeaderAsync(cancellationToken);
+        }
+        catch (CoordinationException exception)
+            when (exception.Code == CoordinationErrorCodes.Unavailable)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Gets the address by which the servers name a server among them, its address on their network and the port it
+    /// serves them on.
+    /// </summary>
+    /// <param name="index">The index of the server.</param>
+    /// <returns>The address, such as <c>172.18.0.2:8300</c>.</returns>
+    private string ServerAddressOf(int index)
+    {
+        var ip = Servers[index].IpAddress;
+
+        return string.Create(CultureInfo.InvariantCulture, $"{ip}:{ServerPort}");
     }
 
     /// <summary>
