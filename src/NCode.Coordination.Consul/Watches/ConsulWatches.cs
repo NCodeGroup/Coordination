@@ -46,7 +46,7 @@ internal sealed class ConsulWatches(
     /// <summary>
     /// Gets the loops that watches read, one per path and kind of read at most.
     /// </summary>
-    private Dictionary<(string Path, ConsulRead Read), ConsulWatchLoop> Loops { get; } = [];
+    private Dictionary<ConsulWatchTarget, ConsulWatchLoop> Loops { get; } = [];
 
     /// <summary>
     /// Opens the cursor of a watch of one key.
@@ -81,22 +81,19 @@ internal sealed class ConsulWatches(
     /// <summary>
     /// Joins a watch to the loop of its key or prefix, which opens one from the watch's first read when there is none.
     /// </summary>
-    /// <param name="path">The path of the key or of the prefix.</param>
-    /// <param name="read">How the reads ask Consul to answer.</param>
+    /// <param name="target">The key or prefix that the watch reads, and how the reads ask Consul to answer.</param>
     /// <param name="opened">The watch's consistent read, the first answer of a loop it opens.</param>
     /// <returns>The loop, which the watch leaves with <see cref="Leave"/>.</returns>
-    /// <exception cref="ArgumentNullException">The path or the first read is null.</exception>
-    public ConsulWatchLoop Join(string path, ConsulRead read, ConsulKvRead opened)
+    /// <exception cref="ArgumentNullException">The first read is null.</exception>
+    public ConsulWatchLoop Join(ConsulWatchTarget target, ConsulKvRead opened)
     {
-        ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(opened);
 
-        var key = (path, read);
         using var scope = Gate.EnterScope();
-        if (!Loops.TryGetValue(key, out var loop))
+        if (!Loops.TryGetValue(target, out var loop))
         {
-            loop = new ConsulWatchLoop(this, path, read, opened);
-            Loops.Add(key, loop);
+            loop = new ConsulWatchLoop(this, target, opened);
+            Loops.Add(target, loop);
         }
 
         loop.Users++;
@@ -122,8 +119,7 @@ internal sealed class ConsulWatches(
                 return;
             }
 
-            var key = (loop.Path, loop.Read);
-            Loops.Remove(key);
+            Loops.Remove(loop.Target);
         }
 
         loop.Stop();

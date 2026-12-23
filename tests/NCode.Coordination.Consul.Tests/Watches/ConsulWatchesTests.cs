@@ -187,30 +187,15 @@ public sealed class ConsulWatchesTests : IDisposable
     #region Join Tests
 
     [Fact]
-    public void Join_NullPath_Throws()
-    {
-        var handler = new ConsulScriptedHandler();
-        var store = CreateStore(handler);
-        var watches = new ConsulWatches(store, Pauses, Logger);
-        var read = new ConsulRead();
-        var opened = new ConsulKvRead([], FirstIndex);
-
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            watches.Join(null!, read, opened)
-        );
-
-        Assert.Equal("path", exception.ParamName);
-    }
-
-    [Fact]
     public void Join_NullOpened_Throws()
     {
         var handler = new ConsulScriptedHandler();
         var store = CreateStore(handler);
         var watches = new ConsulWatches(store, Pauses, Logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
 
-        var exception = Assert.Throws<ArgumentNullException>(() => watches.Join(Path, read, null!));
+        var exception = Assert.Throws<ArgumentNullException>(() => watches.Join(target, null!));
 
         Assert.Equal("opened", exception.ParamName);
     }
@@ -222,9 +207,10 @@ public sealed class ConsulWatchesTests : IDisposable
         var store = CreateStore(handler);
         var watches = new ConsulWatches(store, Pauses, Logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = new ConsulKvRead([], FirstIndex);
 
-        var loop = watches.Join(Path, read, opened);
+        var loop = watches.Join(target, opened);
 
         var (latest, _, _) = loop.Snapshot();
         Assert.Same(opened, latest);
@@ -238,11 +224,12 @@ public sealed class ConsulWatchesTests : IDisposable
         var store = CreateStore(handler);
         var watches = new ConsulWatches(store, Pauses, Logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = new ConsulKvRead([], FirstIndex);
         var later = new ConsulKvRead([], NextIndex);
-        var first = watches.Join(Path, read, opened);
+        var first = watches.Join(target, opened);
 
-        var second = watches.Join(Path, read, later);
+        var second = watches.Join(target, later);
 
         Assert.Same(first, second);
         Assert.Equal(2, second.Users);
@@ -255,11 +242,13 @@ public sealed class ConsulWatchesTests : IDisposable
         var store = CreateStore(handler);
         var watches = new ConsulWatches(store, Pauses, Logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = new ConsulKvRead([], FirstIndex);
         var later = new ConsulKvRead([], NextIndex);
-        watches.Join(Path, read, opened);
+        // Adds the first watch, which opens the loop that the second watch's join returns.
+        _ = watches.Join(target, opened);
 
-        var loop = watches.Join(Path, read, later);
+        var loop = watches.Join(target, later);
 
         var (latest, _, _) = loop.Snapshot();
         Assert.Same(opened, latest);
@@ -273,10 +262,12 @@ public sealed class ConsulWatchesTests : IDisposable
         var watches = new ConsulWatches(store, Pauses, Logger);
         var keyRead = new ConsulRead();
         var prefixRead = new ConsulRead { Recurse = true };
+        var keyTarget = new ConsulWatchTarget(Path, keyRead);
+        var prefixTarget = new ConsulWatchTarget(Path, prefixRead);
         var opened = new ConsulKvRead([], FirstIndex);
-        var key = watches.Join(Path, keyRead, opened);
+        var key = watches.Join(keyTarget, opened);
 
-        var prefix = watches.Join(Path, prefixRead, opened);
+        var prefix = watches.Join(prefixTarget, opened);
 
         Assert.NotSame(key, prefix);
         Assert.Equal(1, prefix.Users);
@@ -305,13 +296,15 @@ public sealed class ConsulWatchesTests : IDisposable
         var store = CreateStore(handler);
         var watches = new ConsulWatches(store, Pauses, Logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = new ConsulKvRead([], FirstIndex);
-        var loop = watches.Join(Path, read, opened);
-        watches.Join(Path, read, opened);
+        var loop = watches.Join(target, opened);
+        // Adds a second watch to the loop, so the loop stays once the first watch leaves.
+        _ = watches.Join(target, opened);
 
         watches.Leave(loop);
 
-        var joined = watches.Join(Path, read, opened);
+        var joined = watches.Join(target, opened);
         Assert.Same(loop, joined);
         Assert.Equal(2, joined.Users);
     }
@@ -323,12 +316,13 @@ public sealed class ConsulWatchesTests : IDisposable
         var store = CreateStore(handler);
         var watches = new ConsulWatches(store, Pauses, Logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = new ConsulKvRead([], FirstIndex);
-        var loop = watches.Join(Path, read, opened);
+        var loop = watches.Join(target, opened);
 
         watches.Leave(loop);
 
-        var joined = watches.Join(Path, read, opened);
+        var joined = watches.Join(target, opened);
         Assert.NotSame(loop, joined);
         Assert.Equal(1, joined.Users);
     }
@@ -340,8 +334,9 @@ public sealed class ConsulWatchesTests : IDisposable
         var store = CreateStore(handler);
         var watches = new ConsulWatches(store, Pauses, Logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = new ConsulKvRead([], FirstIndex);
-        var loop = watches.Join(Path, read, opened);
+        var loop = watches.Join(target, opened);
 
         watches.Leave(loop);
 

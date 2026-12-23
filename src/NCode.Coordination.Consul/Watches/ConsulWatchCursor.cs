@@ -27,14 +27,9 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
         watches ?? throw new ArgumentNullException(nameof(watches));
 
     /// <summary>
-    /// Gets the path of the key or of the prefix.
+    /// Gets the key or prefix that the watch reads, and how the reads ask Consul to answer.
     /// </summary>
-    private string Path { get; } = path ?? throw new ArgumentNullException(nameof(path));
-
-    /// <summary>
-    /// Gets how the reads ask Consul to answer.
-    /// </summary>
-    private ConsulRead Read { get; } = read;
+    private ConsulWatchTarget Target { get; } = new(path, read);
 
     /// <summary>
     /// Gets the seam that sends the requests to Consul.
@@ -82,13 +77,13 @@ internal sealed class ConsulWatchCursor(ConsulWatches watches, string path, Cons
             throw new InvalidOperationException("The watch has read its key already.");
         }
 
-        var consistent = Read with { Consistent = true };
+        var consistent = Target.Read with { Consistent = true };
         var found = await Server
-            .ReadAsync(Path, consistent, cancellationToken)
+            .ReadAsync(Target.Path, consistent, cancellationToken)
             .ConfigureAwait(false);
         Index = found.Index;
 
-        var loop = Watches.Join(Path, Read, found);
+        var loop = Watches.Join(Target, found);
         var (latest, generation, _) = loop.Snapshot();
         Loop = loop;
         Seen = generation;

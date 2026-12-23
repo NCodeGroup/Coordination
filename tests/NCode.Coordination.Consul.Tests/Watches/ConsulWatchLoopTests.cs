@@ -80,9 +80,10 @@ public sealed class ConsulWatchLoopTests : IDisposable
     {
         var logger = NullLogger<ConsulWatches>.Instance;
         var watches = CreateWatches(handler, logger);
+        var target = new ConsulWatchTarget(Path, read);
         var opened = ReadAt(FirstIndex);
 
-        return new ConsulWatchLoop(watches, Path, read, opened);
+        return new ConsulWatchLoop(watches, target, opened);
     }
 
     private ConsulWatchLoop CreateKeyLoop(ConsulScriptedHandler handler)
@@ -98,28 +99,14 @@ public sealed class ConsulWatchLoopTests : IDisposable
     public void Constructor_NullWatches_Throws()
     {
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = ReadAt(FirstIndex);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulWatchLoop(null!, Path, read, opened)
+            new ConsulWatchLoop(null!, target, opened)
         );
 
         Assert.Equal("watches", exception.ParamName);
-    }
-
-    [Fact]
-    public void Constructor_NullPath_Throws()
-    {
-        var handler = new ConsulScriptedHandler();
-        var watches = CreateWatches(handler, NullLogger<ConsulWatches>.Instance);
-        var read = new ConsulRead();
-        var opened = ReadAt(FirstIndex);
-
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulWatchLoop(watches, null!, read, opened)
-        );
-
-        Assert.Equal("path", exception.ParamName);
     }
 
     [Fact]
@@ -128,9 +115,10 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var handler = new ConsulScriptedHandler();
         var watches = CreateWatches(handler, NullLogger<ConsulWatches>.Instance);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulWatchLoop(watches, Path, read, null!)
+            new ConsulWatchLoop(watches, target, null!)
         );
 
         Assert.Equal("opened", exception.ParamName);
@@ -148,31 +136,18 @@ public sealed class ConsulWatchLoopTests : IDisposable
 
     #endregion
 
-    #region Path Property Tests
+    #region Target Property Tests
 
     [Fact]
-    public void Path_Always_IsThePathGiven()
-    {
-        var handler = new ConsulScriptedHandler();
-
-        var loop = CreateKeyLoop(handler);
-
-        Assert.Equal(Path, loop.Path);
-    }
-
-    #endregion
-
-    #region Read Property Tests
-
-    [Fact]
-    public void Read_Always_IsTheReadGiven()
+    public void Target_Always_IsTheTargetGiven()
     {
         var handler = new ConsulScriptedHandler();
         var read = new ConsulRead { Recurse = true };
+        var target = new ConsulWatchTarget(Path, read);
 
         var loop = CreateLoop(handler, read);
 
-        Assert.Equal(read, loop.Read);
+        Assert.Equal(target, loop.Target);
     }
 
     #endregion
@@ -200,8 +175,9 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var logger = NullLogger<ConsulWatches>.Instance;
         var watches = CreateWatches(handler, logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = ReadAt(FirstIndex);
-        var loop = new ConsulWatchLoop(watches, Path, read, opened);
+        var loop = new ConsulWatchLoop(watches, target, opened);
 
         var (latest, generation, resetGeneration) = loop.Snapshot();
 
@@ -382,8 +358,9 @@ public sealed class ConsulWatchLoopTests : IDisposable
         var logger = new FakeLogger<ConsulWatches>();
         var watches = CreateWatches(handler, logger);
         var read = new ConsulRead();
+        var target = new ConsulWatchTarget(Path, read);
         var opened = ReadAt(FirstIndex);
-        var loop = new ConsulWatchLoop(watches, Path, read, opened);
+        var loop = new ConsulWatchLoop(watches, target, opened);
 
         await loop.Next(NothingSeen);
 

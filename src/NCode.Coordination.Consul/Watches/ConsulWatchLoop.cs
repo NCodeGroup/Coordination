@@ -13,15 +13,13 @@ namespace NCode.Coordination.Consul.Watches;
 /// unavailable is made again from the same index after a pause, so the loop resumes where it was.
 /// </summary>
 /// <param name="watches">What the watches of the provider share.</param>
-/// <param name="path">The path of the key or of the prefix.</param>
-/// <param name="read">How the reads ask Consul to answer: for a prefix, every key that starts with it.</param>
+/// <param name="target">The key or prefix that the loop reads, and how its reads ask Consul to answer.</param>
 /// <param name="opened">The consistent read of the watch that opened the loop, its first answer.</param>
-/// <exception cref="ArgumentNullException">What the watches share, the path or the first answer is null.</exception>
+/// <exception cref="ArgumentNullException">What the watches share or the first answer is null.</exception>
 // ADR-1043 rules 2 and 8, and ADR-1059.
 internal sealed class ConsulWatchLoop(
     ConsulWatches watches,
-    string path,
-    ConsulRead read,
+    ConsulWatchTarget target,
     ConsulKvRead opened
 )
 {
@@ -83,14 +81,9 @@ internal sealed class ConsulWatchLoop(
     private ConsulServer Server => Watches.Store.Server;
 
     /// <summary>
-    /// Gets the path of the key or of the prefix.
+    /// Gets the key or prefix that the loop reads, and how its reads ask Consul to answer.
     /// </summary>
-    public string Path { get; } = path ?? throw new ArgumentNullException(nameof(path));
-
-    /// <summary>
-    /// Gets how the reads ask Consul to answer.
-    /// </summary>
-    public ConsulRead Read { get; } = read;
+    public ConsulWatchTarget Target { get; } = target;
 
     /// <summary>
     /// Gets or sets the count of the watches that read the loop, which only the registry of loops changes, under its
@@ -161,11 +154,11 @@ internal sealed class ConsulWatchLoop(
         {
             stop.ThrowIfCancellationRequested();
             await Pace.WaitAsync(stop).ConfigureAwait(false);
-            var blocking = Read with { WaitIndex = Snapshot().Latest.Index };
+            var blocking = Target.Read with { WaitIndex = Snapshot().Latest.Index };
             ConsulKvRead found;
             try
             {
-                found = await Server.ReadAsync(Path, blocking, stop).ConfigureAwait(false);
+                found = await Server.ReadAsync(Target.Path, blocking, stop).ConfigureAwait(false);
             }
             catch (CoordinationException exception)
                 when (exception.Code == CoordinationErrorCodes.Unavailable)
