@@ -3,6 +3,8 @@
 
 namespace NCode.Coordination.Resp.Tests.Servers;
 
+// The etcd, Consul, PostgreSQL and RESP test projects each keep a copy of this helper and of its 60-second bound, since
+// they share no test-support project: change all four together.
 /// <summary>
 /// Disposes the containers of the test servers, each one even when another fails to dispose.
 /// </summary>
