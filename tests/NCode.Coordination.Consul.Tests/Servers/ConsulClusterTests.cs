@@ -147,7 +147,7 @@ public sealed class ConsulClusterTests : IDisposable
         var leader = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
 
         await cluster.PauseAsync(leader, cancellationToken);
-        var next = await ConsulFaultSupport.RunThenRepairAsync(
+        var next = await FaultSupport.RunThenRepairAsync(
             token => cluster.WaitForLeaderAsync(leader, token),
             token => cluster.UnpauseAsync(leader, token),
             cancellationToken

@@ -92,12 +92,12 @@ public sealed class ConsulProviderFailoverTests(
     )
     {
         await cluster.PauseAsync(leader, cancellationToken);
-        return await ConsulFaultSupport.RunThenRepairAsync(
+        return await FaultSupport.RunThenRepairAsync(
             async token =>
             {
                 // The wait is for the other servers to agree on another leader, not for which server leads.
                 _ = await cluster.WaitForLeaderAsync(leader, token);
-                return await ConsulFaultSupport.WaitUntilAnsweredAsync(call, token);
+                return await FaultSupport.WaitUntilAnsweredAsync(call, token);
             },
             token => cluster.UnpauseAsync(leader, token),
             cancellationToken
@@ -125,7 +125,7 @@ public sealed class ConsulProviderFailoverTests(
             ConsulProfiles.Cluster,
             cancellationToken
         );
-        var records = ConsulFaultSupport.GetService<IRecordService>(provider);
+        var records = FaultSupport.GetService<IRecordService>(provider);
         await records.CreateAsync(key, Value, RecordLifetime.Persistent, null, cancellationToken);
 
         return provider;
@@ -146,7 +146,7 @@ public sealed class ConsulProviderFailoverTests(
     {
         await cluster.PauseAsync(FirstPeer, cancellationToken);
         await cluster.PauseAsync(SecondPeer, cancellationToken);
-        return await ConsulFaultSupport.RunThenRepairAsync(
+        return await FaultSupport.RunThenRepairAsync(
             async token => await Assert.ThrowsAsync<CoordinationException>(() => call(token)),
             async token =>
             {
@@ -182,8 +182,8 @@ public sealed class ConsulProviderFailoverTests(
             leader,
             cancellationToken
         );
-        var sessions = ConsulFaultSupport.GetService<ISessionService>(provider);
-        var keyspace = ConsulFaultSupport.CreateKeyspace();
+        var sessions = FaultSupport.GetService<ISessionService>(provider);
+        var keyspace = FaultSupport.CreateKeyspace();
         var session = await sessions.OpenAsync(keyspace, Lifetime, null, cancellationToken);
 
         var renewal = await AfterFailoverAsync(
@@ -213,8 +213,8 @@ public sealed class ConsulProviderFailoverTests(
             leader,
             cancellationToken
         );
-        var leases = ConsulFaultSupport.GetService<ILeaseService>(provider);
-        var keyspace = ConsulFaultSupport.CreateKeyspace();
+        var leases = FaultSupport.GetService<ILeaseService>(provider);
+        var keyspace = FaultSupport.CreateKeyspace();
         var key = keyspace.CreateKey("timed");
         var terms = LeaseTerms.ForTimeToLive(Lifetime);
         var acquired = await leases.TryAcquireAsync(key, terms, null, cancellationToken);
@@ -249,9 +249,9 @@ public sealed class ConsulProviderFailoverTests(
             leader,
             cancellationToken
         );
-        var sessions = ConsulFaultSupport.GetService<ISessionService>(provider);
-        var leases = ConsulFaultSupport.GetService<ILeaseService>(provider);
-        var keyspace = ConsulFaultSupport.CreateKeyspace();
+        var sessions = FaultSupport.GetService<ISessionService>(provider);
+        var leases = FaultSupport.GetService<ILeaseService>(provider);
+        var keyspace = FaultSupport.CreateKeyspace();
         var session = await sessions.OpenAsync(keyspace, Lifetime, null, cancellationToken);
         var key = keyspace.CreateKey("bound");
         var terms = LeaseTerms.ForSession(session.Id);
@@ -283,10 +283,10 @@ public sealed class ConsulProviderFailoverTests(
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var cluster = ClusterOf(release);
-        var keyspace = ConsulFaultSupport.CreateKeyspace();
+        var keyspace = FaultSupport.CreateKeyspace();
         var key = keyspace.CreateKey(BeforeSegment);
         await using var provider = await CreateCutOffProviderAsync(cluster, key, cancellationToken);
-        var records = ConsulFaultSupport.GetService<IRecordService>(provider);
+        var records = FaultSupport.GetService<IRecordService>(provider);
 
         var failure = await WhileCutOffAsync(
             cluster,
@@ -307,17 +307,17 @@ public sealed class ConsulProviderFailoverTests(
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var cluster = ClusterOf(release);
-        var keyspace = ConsulFaultSupport.CreateKeyspace();
+        var keyspace = FaultSupport.CreateKeyspace();
         var key = keyspace.CreateKey(BeforeSegment);
         await using var provider = await CreateCutOffProviderAsync(cluster, key, cancellationToken);
-        var records = ConsulFaultSupport.GetService<IRecordService>(provider);
+        var records = FaultSupport.GetService<IRecordService>(provider);
         _ = await WhileCutOffAsync(
             cluster,
             token => records.ReadAsync(key, null, token).AsTask(),
             cancellationToken
         );
 
-        var stored = await ConsulFaultSupport.WaitUntilAnsweredAsync(
+        var stored = await FaultSupport.WaitUntilAnsweredAsync(
             token => records.ReadAsync(key, null, token),
             cancellationToken
         );
@@ -342,11 +342,11 @@ public sealed class ConsulProviderFailoverTests(
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var cluster = ClusterOf(release);
-        var keyspace = ConsulFaultSupport.CreateKeyspace();
+        var keyspace = FaultSupport.CreateKeyspace();
         var key = keyspace.CreateKey(BeforeSegment);
         var lateKey = keyspace.CreateKey("late");
         await using var provider = await CreateCutOffProviderAsync(cluster, key, cancellationToken);
-        var records = ConsulFaultSupport.GetService<IRecordService>(provider);
+        var records = FaultSupport.GetService<IRecordService>(provider);
 
         var failure = await WhileCutOffAsync(
             cluster,

@@ -145,7 +145,7 @@ internal static class ConsulConformance
             Fault = (held, token) => InjectFaultAsync(fault, held, token),
         };
 
-        return await ConsulFaultSupport.WaitUntilAnsweredAsync(
+        return await FaultSupport.WaitUntilAnsweredAsync(
             token => CreateTargetAsync(settings, ConsulProfiles.Cluster, connections, token),
             cancellationToken
         );
@@ -224,7 +224,7 @@ internal static class ConsulConformance
         }
 
         // The wait is for the other servers to agree on another leader, not for which server leads.
-        _ = await ConsulFaultSupport.RunThenRepairAsync(
+        _ = await FaultSupport.RunThenRepairAsync(
             token => cluster.WaitForLeaderAsync(leader, token),
             token => fault.BringBackAsync(leader, token),
             cancellationToken

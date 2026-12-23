@@ -14,7 +14,7 @@ public sealed class EtcdFaultSupportTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var repaired = false;
 
-        var result = await EtcdFaultSupport.RunThenRepairAsync(
+        var result = await FaultSupport.RunThenRepairAsync(
             _ => ValueTask.FromResult(expected),
             _ =>
             {
@@ -36,7 +36,7 @@ public sealed class EtcdFaultSupportTests
         var repaired = false;
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            EtcdFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     _ => ValueTask.FromException<int>(failure),
                     _ =>
@@ -61,7 +61,7 @@ public sealed class EtcdFaultSupportTests
         var fault = new InvalidOperationException("repair");
 
         var exception = await Assert.ThrowsAsync<AggregateException>(() =>
-            EtcdFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     _ => ValueTask.FromException<int>(failure),
                     _ => ValueTask.FromException(fault),
@@ -80,7 +80,7 @@ public sealed class EtcdFaultSupportTests
         var fault = new InvalidOperationException("repair");
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            EtcdFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     _ => ValueTask.FromResult(0),
                     _ => ValueTask.FromException(fault),
@@ -101,7 +101,7 @@ public sealed class EtcdFaultSupportTests
         var repairCanceled = true;
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            EtcdFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     token =>
                     {

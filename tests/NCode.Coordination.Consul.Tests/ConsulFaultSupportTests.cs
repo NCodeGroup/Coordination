@@ -58,7 +58,7 @@ public sealed class ConsulFaultSupportTests
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        var result = await ConsulFaultSupport.WaitUntilAnsweredAsync(
+        var result = await FaultSupport.WaitUntilAnsweredAsync(
             _ => ValueTask.FromResult(Expected),
             cancellationToken
         );
@@ -77,7 +77,7 @@ public sealed class ConsulFaultSupportTests
         );
 
         await Assert.ThrowsAsync<EqualException>(() =>
-            ConsulFaultSupport
+            FaultSupport
                 .WaitUntilAnsweredAsync(
                     _ => ValueTask.FromException<int>(denied),
                     cancellationToken
@@ -98,7 +98,7 @@ public sealed class ConsulFaultSupportTests
         );
         var calls = 0;
 
-        var result = await ConsulFaultSupport.WaitUntilAnsweredAsync(
+        var result = await FaultSupport.WaitUntilAnsweredAsync(
             _ =>
             {
                 calls++;
@@ -125,7 +125,7 @@ public sealed class ConsulFaultSupportTests
         );
 
         var exception = await Assert.ThrowsAsync<TrueException>(() =>
-            ConsulFaultSupport
+            FaultSupport
                 .WaitUntilAnsweredAsync(
                     _ =>
                     {
@@ -150,7 +150,7 @@ public sealed class ConsulFaultSupportTests
     {
         var cancellationToken = TestContext.Current.CancellationToken;
 
-        var result = await ConsulFaultSupport.RunThenRepairAsync(
+        var result = await FaultSupport.RunThenRepairAsync(
             _ => ValueTask.FromResult(Expected),
             _ => ValueTask.CompletedTask,
             cancellationToken
@@ -165,7 +165,7 @@ public sealed class ConsulFaultSupportTests
         var cancellationToken = TestContext.Current.CancellationToken;
         var repaired = false;
 
-        _ = await ConsulFaultSupport.RunThenRepairAsync(
+        _ = await FaultSupport.RunThenRepairAsync(
             _ => ValueTask.FromResult(Expected),
             _ =>
             {
@@ -185,7 +185,7 @@ public sealed class ConsulFaultSupportTests
         var failure = new InvalidOperationException(WorkMessage);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ConsulFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     _ => ValueTask.FromException<int>(failure),
                     _ => ValueTask.CompletedTask,
@@ -205,7 +205,7 @@ public sealed class ConsulFaultSupportTests
         var repaired = false;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ConsulFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     _ => ValueTask.FromException<int>(failure),
                     _ =>
@@ -229,7 +229,7 @@ public sealed class ConsulFaultSupportTests
         var fault = new InvalidOperationException(RepairMessage);
 
         var exception = await Assert.ThrowsAsync<AggregateException>(() =>
-            ConsulFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     _ => ValueTask.FromException<int>(failure),
                     _ => ValueTask.FromException(fault),
@@ -248,7 +248,7 @@ public sealed class ConsulFaultSupportTests
         var fault = new InvalidOperationException(RepairMessage);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            ConsulFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     _ => ValueTask.FromResult(Expected),
                     _ => ValueTask.FromException(fault),
@@ -269,7 +269,7 @@ public sealed class ConsulFaultSupportTests
         var repairCanceled = true;
 
         await Assert.ThrowsAsync<OperationCanceledException>(() =>
-            ConsulFaultSupport
+            FaultSupport
                 .RunThenRepairAsync(
                     token =>
                     {

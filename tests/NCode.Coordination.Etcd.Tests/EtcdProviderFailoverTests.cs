@@ -56,9 +56,9 @@ public sealed class EtcdProviderFailoverTests
             EtcdFaultSupport.FaultRequestTimeout,
             cancellationToken
         );
-        var sessions = EtcdFaultSupport.GetService<ISessionService>(provider);
-        var leases = EtcdFaultSupport.GetService<ILeaseService>(provider);
-        var keyspace = EtcdFaultSupport.CreateKeyspace();
+        var sessions = FaultSupport.GetService<ISessionService>(provider);
+        var leases = FaultSupport.GetService<ILeaseService>(provider);
+        var keyspace = FaultSupport.CreateKeyspace();
         var session = await sessions.OpenAsync(keyspace, Lifetime, null, cancellationToken);
         var boundKey = keyspace.CreateKey("bound");
         var timedKey = keyspace.CreateKey("timed");
@@ -70,19 +70,19 @@ public sealed class EtcdProviderFailoverTests
         var timedGrant = Assert.IsType<LeaseGrant>(timed.Grant);
 
         await cluster.PauseAsync(leader, cancellationToken);
-        var (renewed, timedRenewed, again) = await EtcdFaultSupport.RunThenRepairAsync(
+        var (renewed, timedRenewed, again) = await FaultSupport.RunThenRepairAsync(
             async token =>
             {
                 _ = await cluster.WaitForLeaderAsync(leader, token);
-                var renewal = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+                var renewal = await FaultSupport.WaitUntilAnsweredAsync(
                     inner => sessions.KeepAliveAsync(session.Id, null, inner),
                     token
                 );
-                var timedRenewal = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+                var timedRenewal = await FaultSupport.WaitUntilAnsweredAsync(
                     inner => leases.RenewAsync(timedGrant, Lifetime, null, inner),
                     token
                 );
-                var acquired = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+                var acquired = await FaultSupport.WaitUntilAnsweredAsync(
                     inner => leases.TryAcquireAsync(boundKey, boundTerms, null, inner),
                     token
                 );
@@ -124,8 +124,8 @@ public sealed class EtcdProviderFailoverTests
             EtcdSettings.DefaultRequestTimeout,
             cancellationToken
         );
-        var records = EtcdFaultSupport.GetService<IRecordService>(provider);
-        var keyspace = EtcdFaultSupport.CreateKeyspace();
+        var records = FaultSupport.GetService<IRecordService>(provider);
+        var keyspace = FaultSupport.CreateKeyspace();
         var key = keyspace.CreateKey("before");
         var lateKey = keyspace.CreateKey("late");
         var value = "v"u8.ToArray();
@@ -133,7 +133,7 @@ public sealed class EtcdProviderFailoverTests
 
         await cluster.PauseAsync(1, cancellationToken);
         await cluster.PauseAsync(2, cancellationToken);
-        var (readFailure, writeFailure) = await EtcdFaultSupport.RunThenRepairAsync(
+        var (readFailure, writeFailure) = await FaultSupport.RunThenRepairAsync(
             async token =>
             {
                 var reading = records.ReadAsync(key, null, token).AsTask();
@@ -152,7 +152,7 @@ public sealed class EtcdProviderFailoverTests
             cancellationToken
         );
 
-        var stored = await EtcdFaultSupport.WaitUntilAnsweredAsync(
+        var stored = await FaultSupport.WaitUntilAnsweredAsync(
             token => records.ReadAsync(key, null, token),
             cancellationToken
         );
