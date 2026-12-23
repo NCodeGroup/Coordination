@@ -66,6 +66,7 @@ internal static class EtcdBenchmark
                 BenchmarkWorkloadNames.RecordSwap,
                 BenchmarkWorkloadNames.RecordSwapSpread,
                 BenchmarkWorkloadNames.Counter,
+                BenchmarkWorkloadNames.CounterHosts,
                 BenchmarkWorkloadNames.Lease,
                 BenchmarkWorkloadNames.Notification,
                 BenchmarkWorkloadNames.RecordWatch,
