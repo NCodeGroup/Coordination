@@ -447,7 +447,7 @@ public abstract class RecordContractTests : ProviderContractTests
         var key = CreateKey("a");
         var one = "one"u8.ToArray();
         var two = "two"u8.ToArray();
-        var lifetime = RecordLifetime.ForTimeToLive(ShortTimeToLive);
+        var lifetime = RecordLifetime.ForTimeToLive(RenewedTimeToLive);
         var created = await ContractRecords.CreateAsync(
             Records,
             key,
@@ -455,8 +455,7 @@ public abstract class RecordContractTests : ProviderContractTests
             lifetime,
             TestCancellationToken
         );
-        var beforeSwap = TimeSpan.FromSeconds(1.5);
-        await AdvanceClockAsync(beforeSwap, TestCancellationToken);
+        await AdvanceClockAsync(BeforeRenewal, TestCancellationToken);
 
         var result = await Records.CompareAndSwapAsync(
             key,
@@ -468,14 +467,14 @@ public abstract class RecordContractTests : ProviderContractTests
         );
         Assert.True(result.IsWritten);
 
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(PastFirstEnd, TestCancellationToken);
 
         var record = await Records.ReadAsync(key, null, TestCancellationToken);
         Assert.NotNull(record);
         var actual = record.Value.ToArray();
         Assert.Equal(two, actual);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(PastRenewedEnd, TestCancellationToken);
 
         var expired = await Records.ReadAsync(key, null, TestCancellationToken);
         Assert.Null(expired);
