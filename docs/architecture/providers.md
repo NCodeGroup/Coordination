@@ -80,23 +80,6 @@ profiles, primitives and limits, and the [RESP](../benchmarks/resp.md),
 [PostgreSQL](../benchmarks/postgresql.md) and [etcd](../benchmarks/etcd.md) benchmarks measure those providers under
 load.
 
-## Planned Providers
-
-One provider is planned and not finished:
-
-- Consul, tracked by [#77](https://github.com/NCodeGroup/Coordination/issues/77), whose foundation,
-  [#79](https://github.com/NCodeGroup/Coordination/issues/79), occurrences, counters, sequences and sets,
-  [#80](https://github.com/NCodeGroup/Coordination/issues/80), records,
-  [#81](https://github.com/NCodeGroup/Coordination/issues/81), sessions, leases, semaphores and claims,
-  [#82](https://github.com/NCodeGroup/Coordination/issues/82), and notifications, watches, membership and elections,
-  [#83](https://github.com/NCodeGroup/Coordination/issues/83), are built, with story
-  [#84](https://github.com/NCodeGroup/Coordination/issues/84) for its concurrent conformance runs, injected faults and
-  failover.
-
-It is for a server that keeps sessions, leases and watches natively. It may ship in a prerelease, and the first stable
-release does not wait for it (ADR-1038), as ADR-1046 decided for the etcd provider. The Consul package serves every
-primitive but transactions, which it declares unsupported.
-
 ## Writing a Provider
 
 A provider meets this contract, and adds one entry to the "What the Providers Declare" list of the
@@ -141,7 +124,8 @@ own; the tests that let a session end then wait in real time instead of advancin
   searches each key's history for a linearization against the primitive's sequential specification.
 - Delivery checkers hold notifications and record watches to their declared guarantee, at most once with gap
   detection or at most once.
-- Fault runs pause a lease holder and drop connections.
+- Fault runs pause a lease holder and drop connections; the RESP, etcd and Consul providers' tests also restart servers
+  of their own and fail them over.
 - Each run checks only the guarantees the provider declares, so a provider ships only what the kit verifies for it.
 
 The [README of NCode.Coordination.Testing](../../src/NCode.Coordination.Testing/README.md) shows a derived suite.
