@@ -39,6 +39,11 @@ which keeps its state in memory, passes a `ConsulProfile` of its own that declar
 The host's start fails on a release below 2.0, no leader, fewer servers than the profile needs, or a token that
 can't write under its prefix or create a session.
 
+A failover lasts as long as the servers take to elect a new leader, and calls fail as `unavailable` meanwhile: about 7
+seconds at Consul's default `raft_multiplier` of 5. HashiCorp recommends a `raft_multiplier` of 1 in production, at
+which the provider's own tests saw a paused leader replaced within 3 seconds
+([ADR-1058](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1058-the-consul-providers-runs-drop-their-own-connections-and-fail-over-and-restart-clusters-of-their-own-and-its-profiles-declarations-stand.md)).
+
 ## The ACL policy
 
 The token's policy names the key prefix, `ncode-coordination/` by default and the host's `KeyPrefix` otherwise:
