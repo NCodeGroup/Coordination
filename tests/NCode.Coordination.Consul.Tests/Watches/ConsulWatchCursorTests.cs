@@ -47,9 +47,13 @@ public sealed class ConsulWatchCursorTests : IDisposable
 
     private const ulong Deadline = 1_767_225_602_000;
 
+    private const ulong FarDeadline = 1_769_817_602_000;
+
     private static DateTimeOffset Start { get; } = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private static TimeSpan PastTheDeadline { get; } = TimeSpan.FromSeconds(2);
+
+    private static TimeSpan PastTheLongestTimer { get; } = TimeSpan.FromDays(25);
 
     private static TimeSpan Refill { get; } = TimeSpan.FromMilliseconds(250);
 
@@ -786,6 +790,123 @@ public sealed class ConsulWatchCursorTests : IDisposable
         Assert.Equal(2, handler.Requests.Count);
         await source.CancelAsync();
         await Assert.ThrowsAsync<TaskCanceledException>(() => waiting);
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_BeforeTheFirstRead_ThrowsInvalidOperation()
+    {
+        var handler = new ConsulScriptedHandler();
+        var cursor = OpenKey(handler);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken).AsTask()
+        );
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_AfterDispose_ThrowsInvalidOperation()
+    {
+        var first = At(FirstIndex);
+        var handler = new ConsulScriptedHandler(first);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+        cursor.Dispose();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken).AsTask()
+        );
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_TokenCanceledBeforeTheWait_SendsNoBlockingRead()
+    {
+        var first = At(FirstIndex);
+        var handler = new ConsulScriptedHandler(first);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+        using var source = new CancellationTokenSource();
+        await source.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            cursor.NextBeforeAsync(Deadline, source.Token).AsTask()
+        );
+
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_TokenCanceledWhileWaiting_ThrowsOperationCanceled()
+    {
+        var first = At(FirstIndex);
+        var handler = new ConsulScriptedHandler(first, ConsulScriptedAnswer.Unanswered);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(
+            TestContext.Current.CancellationToken
+        );
+        var waiting = cursor.NextBeforeAsync(Deadline, source.Token).AsTask();
+        await handler.Holding;
+
+        await source.CancelAsync();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => waiting);
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_ReadForbidden_ThrowsAccessDenied()
+    {
+        var first = At(FirstIndex);
+        var handler = new ConsulScriptedHandler(first, ConsulScriptedAnswer.Forbidden);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_AnswerAtALowerIndex_ReturnsItAsAReset()
+    {
+        var first = At(FirstIndex);
+        var lower = At(LowerIndex);
+        var handler = new ConsulScriptedHandler(first, lower);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+
+        var answer = await cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(answer);
+        Assert.Equal(LowerIndex, answer.Read.Index);
+        Assert.True(answer.Reset);
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_DeadlineAlreadyPassed_ReturnsNullWithoutABlockingRead()
+    {
+        var first = At(FirstIndex);
+        var handler = new ConsulScriptedHandler(first);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+        Time.Advance(PastTheDeadline);
+
+        var answer = await cursor.NextBeforeAsync(Deadline, TestContext.Current.CancellationToken);
+
+        Assert.Null(answer);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task NextBeforeAsync_DeadlineFurtherThanTheLongestTimer_ReturnsNullOnceTheTimerEnds()
+    {
+        var first = At(FirstIndex);
+        var handler = new ConsulScriptedHandler(first, ConsulScriptedAnswer.Unanswered);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+        var waiting = cursor
+            .NextBeforeAsync(FarDeadline, TestContext.Current.CancellationToken)
+            .AsTask();
+        await handler.Holding;
+
+        Time.Advance(PastTheLongestTimer);
+        var answer = await waiting;
+
+        Assert.Null(answer);
     }
 
     #endregion
