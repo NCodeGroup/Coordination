@@ -363,8 +363,25 @@ public sealed class ConsulMembershipServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task JoinAsync_SessionJoinsAgain_LocksItsKeyWhileItsIndexIsUnchanged()
+    public async Task JoinAsync_SessionJoinsAgain_ChecksTheIndexOfItsKey()
     {
+        var path = PathOf(NodeId);
+        var joined = GroupAt(StoredIndex, Node);
+        var handler = new ConsulScriptedHandler(joined, ConsulScriptedAnswer.Applied);
+        var service = CreateService(handler);
+
+        await service.JoinAsync(Group, Node, null, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[1].Verb);
+        Assert.Equal(path, operations[1].Key);
+        Assert.Equal(StoredIndex, operations[1].Index);
+    }
+
+    [Fact]
+    public async Task JoinAsync_SessionJoinsAgain_LocksItsKeyLast()
+    {
+        var path = PathOf(NodeId);
         var joined = GroupAt(StoredIndex, Node);
         var handler = new ConsulScriptedHandler(joined, ConsulScriptedAnswer.Applied);
         var service = CreateService(handler);
@@ -373,9 +390,8 @@ public sealed class ConsulMembershipServiceTests : IDisposable
 
         var operations = handler.Requests[1].KvOperations();
         Assert.Equal(3, operations.Length);
-        Assert.Equal(ConsulTxnKv.Verbs.CheckIndex, operations[1].Verb);
-        Assert.Equal(StoredIndex, operations[1].Index);
         Assert.Equal(ConsulTxnKv.Verbs.Lock, operations[2].Verb);
+        Assert.Equal(path, operations[2].Key);
     }
 
     [Fact]

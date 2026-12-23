@@ -231,7 +231,7 @@ public sealed class ConsulWatchCursorTests : IDisposable
     }
 
     [Fact]
-    public async Task NextAsync_AnswerAtAGreaterIndex_ReturnsItWithoutAReset()
+    public async Task NextAsync_AnswerAtAGreaterIndex_ReturnsIt()
     {
         var first = At(FirstIndex);
         var next = At(NextIndex);
@@ -241,6 +241,18 @@ public sealed class ConsulWatchCursorTests : IDisposable
         var answer = await cursor.NextAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(NextIndex, answer.Read.Index);
+    }
+
+    [Fact]
+    public async Task NextAsync_AnswerAtAGreaterIndex_IsNotAReset()
+    {
+        var first = At(FirstIndex);
+        var next = At(NextIndex);
+        var handler = new ConsulScriptedHandler(first, next);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+
+        var answer = await cursor.NextAsync(TestContext.Current.CancellationToken);
+
         Assert.False(answer.Reset);
     }
 
@@ -307,12 +319,24 @@ public sealed class ConsulWatchCursorTests : IDisposable
         var handler = new ConsulScriptedHandler(first, ConsulScriptedAnswer.Unavailable, next);
         var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
 
-        var answer = await cursor.NextAsync(TestContext.Current.CancellationToken);
+        await cursor.NextAsync(TestContext.Current.CancellationToken);
 
         var requests = handler.Requests;
-        Assert.Equal(NextIndex, answer.Read.Index);
         Assert.Equal(3, requests.Count);
         Assert.Equal(BlockingRoute, requests[2].Target);
+    }
+
+    [Fact]
+    public async Task NextAsync_ReadUnavailable_ReturnsTheAnswerOfTheReadMadeAgain()
+    {
+        var first = At(FirstIndex);
+        var next = At(NextIndex);
+        var handler = new ConsulScriptedHandler(first, ConsulScriptedAnswer.Unavailable, next);
+        var cursor = await ReadKeyAsync(handler, TestContext.Current.CancellationToken);
+
+        var answer = await cursor.NextAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(NextIndex, answer.Read.Index);
     }
 
     [Fact]

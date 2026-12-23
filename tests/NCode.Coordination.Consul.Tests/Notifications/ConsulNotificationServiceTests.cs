@@ -110,6 +110,22 @@ public sealed class ConsulNotificationServiceTests : IDisposable
             .GetAsyncEnumerator(TestContext.Current.CancellationToken);
     }
 
+    private async ValueTask<(
+        ArgumentException Exception,
+        ConsulScriptedHandler Handler
+    )> PublishOneByteOverTheLimitAsync(CancellationToken cancellationToken)
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+        var payload = new byte[CoordinationLimits.MaxPayloadLength + 1];
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.PublishAsync(Topic, payload, null, cancellationToken).AsTask()
+        );
+
+        return (exception, handler);
+    }
+
     #region Constructor Tests
 
     [Fact]
@@ -173,14 +189,8 @@ public sealed class ConsulNotificationServiceTests : IDisposable
     [Fact]
     public async Task PublishAsync_PayloadOneByteOverTheLimit_ThrowsForThePayload()
     {
-        var handler = new ConsulScriptedHandler();
-        var service = CreateService(handler);
-        var payload = new byte[CoordinationLimits.MaxPayloadLength + 1];
-
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-            service
-                .PublishAsync(Topic, payload, null, TestContext.Current.CancellationToken)
-                .AsTask()
+        var (exception, _) = await PublishOneByteOverTheLimitAsync(
+            TestContext.Current.CancellationToken
         );
 
         Assert.Equal("payload", exception.ParamName);
@@ -189,14 +199,8 @@ public sealed class ConsulNotificationServiceTests : IDisposable
     [Fact]
     public async Task PublishAsync_PayloadOneByteOverTheLimit_ThrowsThePayloadMessageWithoutARequest()
     {
-        var handler = new ConsulScriptedHandler();
-        var service = CreateService(handler);
-        var payload = new byte[CoordinationLimits.MaxPayloadLength + 1];
-
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-            service
-                .PublishAsync(Topic, payload, null, TestContext.Current.CancellationToken)
-                .AsTask()
+        var (exception, handler) = await PublishOneByteOverTheLimitAsync(
+            TestContext.Current.CancellationToken
         );
 
         Assert.StartsWith(PayloadTooLongMessage, exception.Message, StringComparison.Ordinal);

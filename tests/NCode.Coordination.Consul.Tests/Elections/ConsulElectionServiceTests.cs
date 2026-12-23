@@ -172,6 +172,22 @@ public sealed class ConsulElectionServiceTests : IDisposable
             .GetAsyncEnumerator(TestContext.Current.CancellationToken);
     }
 
+    private async ValueTask<(
+        ArgumentException Exception,
+        ConsulScriptedHandler Handler
+    )> TryLeadOneByteOverTheLimitAsync(CancellationToken cancellationToken)
+    {
+        var handler = new ConsulScriptedHandler();
+        var service = CreateService(handler);
+        var value = new byte[CoordinationLimits.MaxValueLength + 1];
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.TryLeadAsync(Role, value, Expiring, null, cancellationToken).AsTask()
+        );
+
+        return (exception, handler);
+    }
+
     #region Constructor Tests
 
     [Fact]
@@ -254,14 +270,8 @@ public sealed class ConsulElectionServiceTests : IDisposable
     [Fact]
     public async Task TryLeadAsync_ValueOneByteOverTheLimit_ThrowsForTheValue()
     {
-        var handler = new ConsulScriptedHandler();
-        var service = CreateService(handler);
-        var value = new byte[CoordinationLimits.MaxValueLength + 1];
-
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-            service
-                .TryLeadAsync(Role, value, Expiring, null, TestContext.Current.CancellationToken)
-                .AsTask()
+        var (exception, _) = await TryLeadOneByteOverTheLimitAsync(
+            TestContext.Current.CancellationToken
         );
 
         Assert.Equal("value", exception.ParamName);
@@ -270,14 +280,8 @@ public sealed class ConsulElectionServiceTests : IDisposable
     [Fact]
     public async Task TryLeadAsync_ValueOneByteOverTheLimit_ThrowsTheValueMessageWithoutARequest()
     {
-        var handler = new ConsulScriptedHandler();
-        var service = CreateService(handler);
-        var value = new byte[CoordinationLimits.MaxValueLength + 1];
-
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
-            service
-                .TryLeadAsync(Role, value, Expiring, null, TestContext.Current.CancellationToken)
-                .AsTask()
+        var (exception, handler) = await TryLeadOneByteOverTheLimitAsync(
+            TestContext.Current.CancellationToken
         );
 
         Assert.StartsWith(
@@ -398,6 +402,20 @@ public sealed class ConsulElectionServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task TryLeadAsync_VacantRole_ChecksThatTheKeyIsAbsent()
+    {
+        var created = Created();
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound, created);
+        var service = CreateService(handler);
+
+        await TryLeadAsync(service, Expiring, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.CheckNotExists, operations[0].Verb);
+        Assert.Equal(RolePath, operations[0].Key);
+    }
+
+    [Fact]
     public async Task TryLeadAsync_VacantRole_WritesTheOwnerAndTheValueInTheKey()
     {
         var expected = ConsulStates.WriteGrant(Role, Owner, Data);
@@ -408,7 +426,6 @@ public sealed class ConsulElectionServiceTests : IDisposable
         await TryLeadAsync(service, Expiring, TestContext.Current.CancellationToken);
 
         var operations = handler.Requests[1].KvOperations();
-        Assert.Equal(ConsulTxnKv.Verbs.CheckNotExists, operations[0].Verb);
         Assert.Equal(RolePath, operations[1].Key);
         Assert.Equal(expected, operations[1].Value);
     }
