@@ -14,7 +14,7 @@ public sealed class ConsulFaultClusterTests
     [Fact]
     public void Cluster_BeforeTheStart_ThrowsInvalidOperationException()
     {
-        var fault = new UnstartedCluster();
+        var fault = new ConsulFailoverCluster21();
 
         var exception = Assert.Throws<InvalidOperationException>(() => fault.Cluster);
 
@@ -26,9 +26,21 @@ public sealed class ConsulFaultClusterTests
     #region TakeDownAsync Tests
 
     [Fact]
-    public async Task TakeDownAsync_BeforeTheStart_ThrowsInvalidOperationException()
+    public async Task TakeDownAsync_BeforeAFailoverClusterStarts_ThrowsInvalidOperationException()
     {
-        var fault = new UnstartedCluster();
+        var fault = new ConsulFailoverCluster21();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fault.TakeDownAsync(FirstServer, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(NotStarted, exception.Message);
+    }
+
+    [Fact]
+    public async Task TakeDownAsync_BeforeARestartClusterStarts_ThrowsInvalidOperationException()
+    {
+        var fault = new ConsulRestartCluster21();
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             fault.TakeDownAsync(FirstServer, TestContext.Current.CancellationToken).AsTask()
@@ -42,9 +54,21 @@ public sealed class ConsulFaultClusterTests
     #region BringBackAsync Tests
 
     [Fact]
-    public async Task BringBackAsync_BeforeTheStart_ThrowsInvalidOperationException()
+    public async Task BringBackAsync_BeforeAFailoverClusterStarts_ThrowsInvalidOperationException()
     {
-        var fault = new UnstartedCluster();
+        var fault = new ConsulFailoverCluster21();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fault.BringBackAsync(FirstServer, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(NotStarted, exception.Message);
+    }
+
+    [Fact]
+    public async Task BringBackAsync_BeforeARestartClusterStarts_ThrowsInvalidOperationException()
+    {
+        var fault = new ConsulRestartCluster21();
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             fault.BringBackAsync(FirstServer, TestContext.Current.CancellationToken).AsTask()
@@ -60,7 +84,7 @@ public sealed class ConsulFaultClusterTests
     [Fact]
     public async Task DisposeAsync_BeforeTheStart_Completes()
     {
-        var fault = new UnstartedCluster();
+        var fault = new ConsulFailoverCluster21();
 
         var exception = await Record.ExceptionAsync(() => fault.DisposeAsync().AsTask());
 
@@ -68,6 +92,4 @@ public sealed class ConsulFaultClusterTests
     }
 
     #endregion
-
-    private sealed class UnstartedCluster() : ConsulFaultCluster(ConsulImages.Release21, false);
 }
