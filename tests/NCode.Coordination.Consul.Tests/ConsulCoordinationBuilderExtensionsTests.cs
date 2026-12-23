@@ -392,6 +392,50 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0)]
+    [InlineData(65)]
+    public void AddConsulProvider_MessagesPerTopicOutOfRange_Throws(int messages)
+    {
+        var builder = CreateBuilder();
+        var expected = ConsulCoordinationBuilderExtensions.MessagesPerTopicMessage;
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            builder.Object.AddConsulProvider(options =>
+            {
+                options.Address = Address;
+                options.MessagesPerTopic = messages;
+            })
+        );
+
+        Assert.Equal("configure", exception.ParamName);
+        Assert.Equal(messages, exception.ActualValue);
+        Assert.StartsWith(expected, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(64)]
+    public async Task AddConsulProvider_MessagesPerTopicAtTheEndsOfTheirRange_ReachTheProvider(
+        int messages
+    )
+    {
+        Func<IServiceProvider, ICoordinationProvider>? factory = null;
+        var builder = CreateBuilder(f => factory = f);
+        await using var services = new ServiceCollection().BuildServiceProvider();
+
+        builder.Object.AddConsulProvider(options =>
+        {
+            options.Address = Address;
+            options.MessagesPerTopic = messages;
+        });
+
+        Assert.NotNull(factory);
+        var created = factory(services);
+        using var provider = Assert.IsType<ConsulProvider>(created);
+        Assert.Equal(messages, provider.Server.Settings.MessagesPerTopic);
+    }
+
+    [Theory]
     [InlineData(1_000L)]
     [InlineData(3_600_000L)]
     public async Task AddConsulProvider_SweepIntervalAtTheEndsOfItsRange_ReachesTheProvider(
@@ -502,6 +546,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal(expectedTimeout, settings.RequestTimeout);
         Assert.Equal(16_777_216, settings.MaxResponseBytes);
         Assert.Equal(8, settings.MaxConflictAttempts);
+        Assert.Equal(16, settings.MessagesPerTopic);
         var expectedSweep = TimeSpan.FromSeconds(5);
         Assert.Equal(expectedSweep, settings.SweepInterval);
         Assert.False(settings.AllowUnencryptedConnections);
@@ -536,6 +581,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
             options.RequestTimeout = requestTimeout;
             options.MaxResponseBytes = 20 << 20;
             options.MaxConflictAttempts = 3;
+            options.MessagesPerTopic = 5;
             options.SweepInterval = sweepInterval;
         });
 
@@ -553,6 +599,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(20 << 20, settings.MaxResponseBytes);
         Assert.Equal(3, settings.MaxConflictAttempts);
+        Assert.Equal(5, settings.MessagesPerTopic);
         Assert.Equal(sweepInterval, settings.SweepInterval);
         Assert.True(settings.AllowUnencryptedConnections);
     }
@@ -673,6 +720,19 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
 
     #endregion
 
+    #region MessagesPerTopicMessage Property Tests
+
+    [Fact]
+    public void MessagesPerTopicMessage_Always_NamesTheBoundsOfTheMessages()
+    {
+        const string expected = "ConsulProviderOptions.MessagesPerTopic is 1 to 64.";
+
+        var message = ConsulCoordinationBuilderExtensions.MessagesPerTopicMessage;
+
+        Assert.Equal(expected, message);
+    }
+
+    #endregion
     #region TokenMessage Property Tests
 
     [Fact]

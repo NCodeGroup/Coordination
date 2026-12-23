@@ -57,6 +57,16 @@ public static class ConsulCoordinationBuilderExtensions
     private const int MaxConflictAttempts = 100;
 
     /// <summary>
+    /// The least value of <see cref="ConsulProviderOptions.MessagesPerTopic"/>.
+    /// </summary>
+    private const int MinMessagesPerTopic = 1;
+
+    /// <summary>
+    /// The greatest value of <see cref="ConsulProviderOptions.MessagesPerTopic"/>.
+    /// </summary>
+    private const int MaxMessagesPerTopic = 64;
+
+    /// <summary>
     /// Gets the least value of <see cref="ConsulProviderOptions.RequestTimeout"/>, which is included.
     /// </summary>
     private static TimeSpan MinRequestTimeout { get; } = TimeSpan.FromMilliseconds(1);
@@ -105,6 +115,15 @@ public static class ConsulCoordinationBuilderExtensions
         );
 
     /// <summary>
+    /// Gets the message that refuses a number of messages per topic outside its range.
+    /// </summary>
+    internal static string MessagesPerTopicMessage { get; } =
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"ConsulProviderOptions.MessagesPerTopic is {MinMessagesPerTopic} to {MaxMessagesPerTopic}."
+        );
+
+    /// <summary>
     /// Gets the message that refuses a token that is too long or holds a character that is not printable ASCII.
     /// </summary>
     internal static string TokenMessage { get; } =
@@ -146,8 +165,8 @@ public static class ConsulCoordinationBuilderExtensions
         /// or the key prefix is not valid.</exception>
         /// <exception cref="ArgumentOutOfRangeException">The datacenter is not valid, the request timeout is less
         /// than one millisecond or one hour or more, the answer size limit is less than 1,024, the number of conflict
-        /// attempts is not 1 to 100, or the sweep interval is less than one second or more than one hour and not
-        /// infinite.</exception>
+        /// attempts is not 1 to 100, the number of messages per topic is not 1 to 64, or the sweep interval is less
+        /// than one second or more than one hour and not infinite.</exception>
         public ICoordinationBuilder AddConsulProvider(Action<ConsulProviderOptions> configure)
         {
             ArgumentNullException.ThrowIfNull(builder);
@@ -179,6 +198,10 @@ public static class ConsulCoordinationBuilderExtensions
                 ),
                 MaxConflictAttempts = CheckMaxConflictAttempts(
                     options.MaxConflictAttempts,
+                    nameof(configure)
+                ),
+                MessagesPerTopic = CheckMessagesPerTopic(
+                    options.MessagesPerTopic,
                     nameof(configure)
                 ),
                 SweepInterval = CheckSweepInterval(options.SweepInterval, nameof(configure)),
@@ -329,6 +352,23 @@ public static class ConsulCoordinationBuilderExtensions
         if (value < MinConflictAttempts || value > MaxConflictAttempts)
         {
             throw new ArgumentOutOfRangeException(paramName, value, MaxConflictAttemptsMessage);
+        }
+
+        return value;
+    }
+
+    /// <summary>
+    /// Checks that the number of messages per topic is 1 to 64.
+    /// </summary>
+    /// <param name="value">The number of messages.</param>
+    /// <param name="paramName">The name of the argument to report.</param>
+    /// <returns>The number of messages.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The number is out of range.</exception>
+    private static int CheckMessagesPerTopic(int value, string paramName)
+    {
+        if (value < MinMessagesPerTopic || value > MaxMessagesPerTopic)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, MessagesPerTopicMessage);
         }
 
         return value;
