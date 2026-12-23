@@ -319,19 +319,20 @@ internal sealed class ConsulGrantor(ConsulStore store)
     {
         var now = ConsulDeadline.Now(Time);
         var stored = await Store.ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
-        if (stored is not null && !ConsulDeadline.IsPast(stored.Flags, now))
+        var live = ConsulStore.LiveOf(stored, now);
+        if (live is not null)
         {
             // A live grant holds the key: the session that holds it gets its grant back.
             var terms = write.Terms;
             if (
                 !terms.IsBoundToSession
-                || !string.Equals(stored.Session, terms.Session.Value, StringComparison.Ordinal)
+                || !string.Equals(live.Session, terms.Session.Value, StringComparison.Ordinal)
             )
             {
                 return (true, ConsulGrantOutcome.Held);
             }
 
-            var holding = ConsulGrantOutcome.Holding(stored);
+            var holding = ConsulGrantOutcome.Holding(live);
 
             return (true, holding);
         }

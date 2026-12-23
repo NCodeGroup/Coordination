@@ -37,6 +37,11 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
     private const int JoinOperations = 3;
 
     /// <summary>
+    /// The position in a join's transaction of the check that the session holds its marker key, which comes first.
+    /// </summary>
+    private const int SessionCheck = 0;
+
+    /// <summary>
     /// Gets what the services of the primitives share.
     /// </summary>
     private ConsulStore Store { get; } = store ?? throw new ArgumentNullException(nameof(store));
@@ -326,7 +331,7 @@ internal sealed class ConsulMembershipService(ConsulStore store, ConsulWatches w
         {
             ConsulStore.Applied => (true, MembershipJoinStatus.Joined),
             ConsulStore.LockRefused => (true, MembershipJoinStatus.NodeIdTaken),
-            0 => (true, MembershipJoinStatus.SessionEnded),
+            SessionCheck => (true, MembershipJoinStatus.SessionEnded),
             _ => (false, MembershipJoinStatus.Joined),
         };
     }
