@@ -73,15 +73,15 @@ internal static partial class Log
     public static partial void SweepCountUnreadable(this ILogger logger, Exception exception);
 
     /// <summary>
-    /// Logs that a watch's blocking read failed as unavailable, and that the watch reads again from the last index it
-    /// delivered after a pause.
+    /// Logs that a loop's blocking read failed as unavailable, and that the loop reads again from the index of its last
+    /// answer after a pause.
     /// </summary>
     /// <param name="logger">The logger.</param>
     /// <param name="exception">The failure.</param>
     [LoggerMessage(
         EventId = EventIds.WatchReadFailed,
         Level = LogLevel.Warning,
-        Message = "A watch's blocking read failed; the watch reads again from the last index it delivered after a pause."
+        Message = "A blocking read of a watched key failed; the read is made again from the index of the last answer after a pause."
     )]
     public static partial void WatchReadFailed(this ILogger logger, Exception exception);
 }
