@@ -40,10 +40,55 @@ public abstract class ProviderContractTests : IAsyncLifetime
     protected static TimeSpan PastExpiry { get; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// Gets how far a test advances the clock to stay before a two-second time to live ends, after which a renewal
-    /// measures the time to live again.
+    /// Gets the duration of <see cref="RenewedTimeToLive"/>, 4 seconds.
     /// </summary>
-    protected static TimeSpan BeforeExpiry { get; } = TimeSpan.FromSeconds(1.5);
+    private static TimeSpan RenewedDuration { get; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Gets the time to live of a grant that a test renews, 4 seconds: long enough that a loaded machine renews the
+    /// grant a second or more before it ends, and checks the renewal a second or more before the renewed grant ends.
+    /// </summary>
+    private protected static TimeToLive RenewedTimeToLive { get; } = new(RenewedDuration);
+
+    /// <summary>
+    /// Gets how far a test advances the clock before it renews a grant of <see cref="RenewedTimeToLive"/>, 2 seconds.
+    /// </summary>
+    private protected static TimeSpan BeforeRenewal { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets how far a test advances the clock after a renewal, 2.5 seconds, to stand past the end of the grant's first
+    /// time to live and before the end of its renewed one.
+    /// </summary>
+    private protected static TimeSpan PastFirstEnd { get; } = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>
+    /// Gets how far a test advances the clock after <see cref="PastFirstEnd"/>, 2.5 seconds, to stand past the end of
+    /// the renewed time to live.
+    /// </summary>
+    private protected static TimeSpan PastRenewedEnd { get; } = TimeSpan.FromSeconds(2.5);
+
+    /// <summary>
+    /// Gets the duration of <see cref="ReadRecordTimeToLive"/>, 4 seconds.
+    /// </summary>
+    private static TimeSpan ReadRecordDuration { get; } = TimeSpan.FromSeconds(4);
+
+    /// <summary>
+    /// Gets the time to live of a record that a test reads while it lives and then lets expire, 4 seconds: long
+    /// enough that a loaded machine writes and reads the record a second or more before it ends.
+    /// </summary>
+    private protected static TimeToLive ReadRecordTimeToLive { get; } = new(ReadRecordDuration);
+
+    /// <summary>
+    /// Gets how far a test advances the clock to show that a record of <see cref="ReadRecordTimeToLive"/> has not
+    /// ended, 2 seconds.
+    /// </summary>
+    private protected static TimeSpan ReadRecordStillAlive { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// Gets how far a test advances the clock, after <see cref="ReadRecordStillAlive"/>, to show that a record of
+    /// <see cref="ReadRecordTimeToLive"/> has ended, 3 seconds.
+    /// </summary>
+    private protected static TimeSpan ReadRecordPastExpiry { get; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// Gets the duration of <see cref="LongTimeToLive"/>, 30 seconds.
@@ -108,6 +153,13 @@ public abstract class ProviderContractTests : IAsyncLifetime
     /// </summary>
     private protected TimeToLive EndingSessionTimeToLive =>
         Target.SessionTiming?.TimeToLive ?? ShortTimeToLive;
+
+    /// <summary>
+    /// Gets the time to live of a session that a test renews before it ends: the one the target's session timing
+    /// gives, or <see cref="RenewedTimeToLive"/> when advancing the clock ends a session.
+    /// </summary>
+    private protected TimeToLive RenewedSessionTimeToLive =>
+        Target.SessionTiming?.TimeToLive ?? RenewedTimeToLive;
 
     /// <summary>
     /// Creates the provider under test, and optionally a way to advance its clock, for one test.
@@ -326,17 +378,45 @@ public abstract class ProviderContractTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Lets as much of a session's time to live pass as a test does before it renews the session ahead of its end: it
-    /// advances the clock by <see cref="BeforeExpiry"/>, or waits three quarters of the time to live when the target's
+    /// Lets as much of a renewed session's time to live pass as a test does before it renews the session ahead of its
+    /// end: it advances the clock by <see cref="BeforeRenewal"/>, or waits three quarters of the time to live when the
+    /// target's server times its sessions.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the wait.</param>
+    /// <returns>A task that completes when the time has passed.</returns>
+    private protected ValueTask PassSessionBeforeRenewalAsync(CancellationToken cancellationToken)
+    {
+        var wait = Target.SessionTiming?.BeforeExpiry;
+
+        return PassSessionTimeAsync(BeforeRenewal, wait, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lets as much time pass after a renewal as a test does to show that the session outlives its first time to
+    /// live: it advances the clock by <see cref="PastFirstEnd"/>, or waits half the time to live when the target's
     /// server times its sessions.
     /// </summary>
     /// <param name="cancellationToken">A token that cancels the wait.</param>
     /// <returns>A task that completes when the time has passed.</returns>
-    private protected ValueTask PassSessionBeforeExpiryAsync(CancellationToken cancellationToken)
+    private protected ValueTask PassSessionPastFirstEndAsync(CancellationToken cancellationToken)
     {
-        var wait = Target.SessionTiming?.BeforeExpiry;
+        var wait = Target.SessionTiming?.StillAlive;
 
-        return PassSessionTimeAsync(BeforeExpiry, wait, cancellationToken);
+        return PassSessionTimeAsync(PastFirstEnd, wait, cancellationToken);
+    }
+
+    /// <summary>
+    /// Lets the rest of a renewed session's life pass after <see cref="PassSessionPastFirstEndAsync"/>, so the session
+    /// has ended: it advances the clock by <see cref="PastRenewedEnd"/>, or waits the rest of the longest end when
+    /// the target's server times its sessions.
+    /// </summary>
+    /// <param name="cancellationToken">A token that cancels the wait.</param>
+    /// <returns>A task that completes when the time has passed.</returns>
+    private protected ValueTask PassSessionPastRenewedEndAsync(CancellationToken cancellationToken)
+    {
+        var wait = Target.SessionTiming?.PastExpiry;
+
+        return PassSessionTimeAsync(PastRenewedEnd, wait, cancellationToken);
     }
 
     /// <summary>

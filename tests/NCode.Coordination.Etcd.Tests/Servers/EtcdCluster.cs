@@ -54,9 +54,10 @@ internal sealed class EtcdCluster(INetwork network, ImmutableArray<IContainer> m
     private static TimeSpan StatusTimeout { get; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
-    /// Gets how long a wait for the members to agree on a leader goes on before it fails.
+    /// Gets how long a wait for the members to agree on a leader goes on before it fails, 60 seconds: room for a member
+    /// that starts again, and an election, on a machine that other test runs load.
     /// </summary>
-    private static TimeSpan LeaderLimit { get; } = TimeSpan.FromSeconds(30);
+    private static TimeSpan LeaderLimit { get; } = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// Gets how long a wait for the members to agree on a leader pauses between its rounds of status reads.

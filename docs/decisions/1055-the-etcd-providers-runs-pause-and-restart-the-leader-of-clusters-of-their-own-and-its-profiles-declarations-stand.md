@@ -72,7 +72,9 @@ declarations stand.**
    leader, and another starts three members on their containers' disks whose fault stops the leader and starts it
    again (F1, F4). The classes `Etcd<release>Failover<suite>ContractTests` and
    `Etcd<release>Restart<suite>ContractTests` run the record, notification and record watch suites on them with the
-   `etcd-cluster` profile and no user.
+   `etcd-cluster` profile and no user. A restart class's target gives the kit a session timing of 6 seconds that ends
+   within 10, so a test that lets a session end has 3 seconds, where the kit's own timing gives 1, to write and read
+   what the session holds, since each commit of those members waits on a disk that other test runs may load.
 2. **The fault.** Such a target's drop holds the provider's new connections and drops its open ones before it returns
    its task, so each later call waits for the fault (F3). It then reads every member's status to find the leader,
    pauses or stops it, lets the connections open, waits until the other members agree on another leader, resumes the old
@@ -87,7 +89,9 @@ declarations stand.**
    outcome unknown, then answers again once they resume. A single member on its disk holds every record it acknowledged
    across a restart.
 5. **Waits on conditions.** Every wait polls a condition within a limit, never a fixed delay: the members' agreement on
-   a leader, within 30 seconds, a call that fails as `unavailable`, within 30 seconds, and the kit's own limits.
+   a leader, within 60 seconds, a call that fails as `unavailable`, within 60 seconds, and the kit's own limits. Each
+   limit leaves room for a machine that other test runs load, since a restart that runs out of it can leave a class's
+   later tests a member short, and a wait that passes ends as soon as its condition holds.
 6. **Declarations stand.** Every run passes on both releases, so `etcd-cluster` keeps
    `consistency.linearizable-across-failover` and `durability.durable`: across a failover or a restart of its leader no
    acknowledged write is lost, no call reported unapplied applies, sessions and grants outlive the change within their

@@ -155,19 +155,19 @@ public abstract class SessionContractTests : ProviderContractTests
         var session = await ContractSessions.OpenAsync(
             Sessions,
             Keyspace,
-            EndingSessionTimeToLive,
+            RenewedSessionTimeToLive,
             TestCancellationToken
         );
         var wait = Sessions.WaitForEndAsync(session, null, TestCancellationToken).AsTask();
 
-        await PassSessionBeforeExpiryAsync(TestCancellationToken);
+        await PassSessionBeforeRenewalAsync(TestCancellationToken);
         var result = await Sessions.KeepAliveAsync(session, null, TestCancellationToken);
-        await PassSessionStillAliveAsync(TestCancellationToken);
+        await PassSessionPastFirstEndAsync(TestCancellationToken);
 
         Assert.True(result.IsRenewed);
         Assert.False(wait.IsCompleted);
 
-        await PassSessionExpiryAsync(TestCancellationToken);
+        await PassSessionPastRenewedEndAsync(TestCancellationToken);
 
         await ContractStreams.CompletesAsync(wait, TestCancellationToken);
     }

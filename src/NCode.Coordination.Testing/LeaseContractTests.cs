@@ -367,18 +367,23 @@ public abstract class LeaseContractTests : ProviderContractTests
     public async Task RenewAsync_WhenGrantHolds_ExtendsItFromTheRenewal()
     {
         var resource = CreateKey("resource");
-        var grant = await AcquireAsync(resource, ShortTimeToLive, TestCancellationToken);
+        var grant = await AcquireAsync(resource, RenewedTimeToLive, TestCancellationToken);
 
-        await AdvanceClockAsync(BeforeExpiry, TestCancellationToken);
-        var renewed = await Leases.RenewAsync(grant, ShortTimeToLive, null, TestCancellationToken);
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(BeforeRenewal, TestCancellationToken);
+        var renewed = await Leases.RenewAsync(
+            grant,
+            RenewedTimeToLive,
+            null,
+            TestCancellationToken
+        );
+        await AdvanceClockAsync(PastFirstEnd, TestCancellationToken);
 
         Assert.True(renewed);
 
         var before = await TryAcquireAsync(resource, ShortTimeToLive, TestCancellationToken);
         Assert.Equal(LeaseAcquireStatus.Held, before.Status);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(PastRenewedEnd, TestCancellationToken);
 
         var after = await TryAcquireAsync(resource, ShortTimeToLive, TestCancellationToken);
         Assert.Equal(LeaseAcquireStatus.Acquired, after.Status);
