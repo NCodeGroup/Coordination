@@ -18,7 +18,7 @@ namespace NCode.Coordination.Etcd.Records;
 /// <param name="leases">The leases that a write with a time to live attaches its key to.</param>
 /// <param name="keys">The names of the etcd keys.</param>
 // ADR-1014 rules 1 to 3, ADR-1048 rules 1 and 2, ADR-1049 rules 1 to 6 and 8, and ADR-1050 rule 3.
-internal sealed class EtcdRecordService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
+internal class EtcdRecordService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
     : IRecordService
 {
     /// <summary>

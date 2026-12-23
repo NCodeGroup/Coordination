@@ -18,7 +18,7 @@ namespace NCode.Coordination.Etcd.Ownership;
 /// <param name="watches">The watches that a wait follows until the resource is free.</param>
 /// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the watches are null.</exception>
 // ADR-1013 rules 3 and 4, and ADR-1050 rules 4 and 5.
-internal sealed class EtcdLeaseService(
+internal class EtcdLeaseService(
     EtcdGrants grants,
     EtcdKeys keys,
     IEtcdTokens tokens,

@@ -23,7 +23,7 @@ namespace NCode.Coordination.Etcd.Ownership;
 /// <param name="conflicts">The loop that repeats an attempt that another writer's change stopped.</param>
 /// <exception cref="ArgumentNullException">The server, the leases, the keys or the conflicts are null.</exception>
 // ADR-1013 rule 3, ADR-1048 rules 2 and 4, and ADR-1050 rules 3 and 4.
-internal sealed class EtcdGrants(
+internal class EtcdGrants(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,

@@ -20,7 +20,7 @@ namespace NCode.Coordination.Etcd.Watches;
 /// <param name="start">The revision to watch from, inclusive.</param>
 /// <exception cref="ArgumentNullException">The server, the clock, the logger or the range is null.</exception>
 // ADR-1051 rules 2, 5 and 9.
-internal sealed class EtcdWatchCursor(
+internal class EtcdWatchCursor(
     EtcdServer server,
     TimeProvider time,
     ILogger logger,

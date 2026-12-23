@@ -11,7 +11,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// <param name="time">The clock that the delays wait on.</param>
 /// <param name="jitter">The source of the random delays.</param>
 // ADR-1048 rule 4.
-internal sealed class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJitter jitter)
+internal class EtcdConflicts(int maxAttempts, TimeProvider time, IEtcdJitter jitter)
 {
     /// <summary>
     /// The message of the failure after the last attempt.

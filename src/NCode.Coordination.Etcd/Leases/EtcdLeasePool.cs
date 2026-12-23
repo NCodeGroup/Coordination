@@ -10,7 +10,7 @@ namespace NCode.Coordination.Etcd.Leases;
 /// </summary>
 /// <param name="time">The time provider that measures how much of each lease is left.</param>
 // ADR-1049 rule 6.
-internal sealed class EtcdLeasePool(TimeProvider time)
+internal class EtcdLeasePool(TimeProvider time)
 {
     /// <summary>
     /// Gets the time provider that measures how much of each lease is left.

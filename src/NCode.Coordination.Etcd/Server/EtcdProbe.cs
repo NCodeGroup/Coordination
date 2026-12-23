@@ -16,7 +16,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// <param name="profile">The profile whose requirements the cluster must meet.</param>
 /// <param name="tokens">The source of the token that names the probe's key.</param>
 // ADR-1047 rules 2, 8 and 9.
-internal sealed class EtcdProbe(
+internal class EtcdProbe(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,

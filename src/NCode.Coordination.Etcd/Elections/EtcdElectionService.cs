@@ -23,7 +23,7 @@ namespace NCode.Coordination.Etcd.Elections;
 /// <param name="watches">The watches that an election watch reads.</param>
 /// <exception cref="ArgumentNullException">The grants, the keys, the tokens or the watches is null.</exception>
 // ADR-1013 rules 3 and 6, ADR-1050 rules 4 and 7, and ADR-1051 rule 7.
-internal sealed class EtcdElectionService(
+internal class EtcdElectionService(
     EtcdGrants grants,
     EtcdKeys keys,
     IEtcdTokens tokens,

@@ -20,7 +20,7 @@ namespace NCode.Coordination.Etcd.Sessions;
 /// <param name="watches">The watches that a wait follows until the session has ended.</param>
 /// <exception cref="ArgumentNullException">The server, the leases, the keys or the watches are null.</exception>
 // ADR-1013 rule 1, ADR-1050 rules 1 and 2, and ADR-1051 rule 8.
-internal sealed class EtcdSessionService(
+internal class EtcdSessionService(
     EtcdServer server,
     EtcdLeases leases,
     EtcdKeys keys,

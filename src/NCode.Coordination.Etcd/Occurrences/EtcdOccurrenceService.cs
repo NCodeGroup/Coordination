@@ -17,7 +17,7 @@ namespace NCode.Coordination.Etcd.Occurrences;
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <exception cref="ArgumentNullException">The server, the leases or the keys are null.</exception>
 // ADR-1015 rule 1 and ADR-1048 rule 1.
-internal sealed class EtcdOccurrenceService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
+internal class EtcdOccurrenceService(EtcdServer server, EtcdLeases leases, EtcdKeys keys)
     : IOccurrenceService
 {
     /// <summary>

@@ -16,7 +16,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// </remarks>
 // ADR-0156 rules 3 and 4: off hot paths, a sensitive buffer may be a pinned array from GC.AllocateArray that one owner
 // zeroes, so this one needs no secure pool.
-internal sealed class EtcdSecretBuffer : IBufferWriter<byte>, IDisposable
+internal class EtcdSecretBuffer : IBufferWriter<byte>, IDisposable
 {
     /// <summary>
     /// The bytes that a JSON object of a few short properties needs besides its text.
