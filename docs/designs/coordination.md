@@ -432,8 +432,9 @@ longer holds what it needs or its numbers went backwards.
 ### D35. Provider logging
 
 Each provider logs every failure its background work catches through the host's `ILogger`, with event ids in a band of
-its own, and goes on as before.
-[ADR-1035](../decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
+its own, and goes on as before, and the etcd provider also logs a cleanup that fails after an operation has.
+[ADR-1035](../decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md),
+[ADR-1061](../decisions/1061-the-etcd-provider-logs-a-cleanup-that-fails-with-ids-from-its-band.md)
 
 ### D36. Consul landing
 
@@ -500,8 +501,10 @@ the host's `HttpClient`, and authenticates as a user over TLS.
 
 An operation is one request, often one transaction whose compares guard its outcomes and whose failure branch reads why,
 repeated a bounded number of times when its writes depend on what it read, and no request exceeds the server's request
-limit.
-[ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)
+limit. The increments of one provider instance that wait for a counter share a transaction, and instances that contend
+for a counter or a sequence take turns in a queue that etcd keeps.
+[ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md),
+[ADR-1060](../decisions/1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md)
 
 ### D46. etcd keys and expiry
 
