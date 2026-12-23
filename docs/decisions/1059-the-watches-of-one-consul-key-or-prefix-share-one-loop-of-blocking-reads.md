@@ -65,9 +65,9 @@ each subscription and watch holds its own blocking read; its other rules stand.
 | F4 one failure, one outcome | Each waiting watch gets the read's failure | Each read its own | Each watch gets the failure |
 | F5 deadlines | The watch stops waiting; the read goes on | The deadline cuts its own read short | The watch stops waiting |
 
-- **One loop per key or prefix that keeps its last answer.** Chosen: the watches of one key, as a host's nodes hold,
-  share one waiting read, and since each answer holds the whole state, the last answer is all a watch needs, so the
-  loop keeps no queue.
+- **One loop per key or prefix that keeps its last answer.** Chosen: the watches of one key in a provider share one
+  waiting read, and since each answer holds the whole state, the last answer is all a watch needs, so the loop keeps no
+  queue.
 - **One loop per watch.** Rejected: ADR-1043's design, whose reads grow with the watches of each key.
 - **One loop per key that queues each answer for each watch.** Rejected: a queue replays states that the latest answer
   supersedes, at a cost in memory per watch;
