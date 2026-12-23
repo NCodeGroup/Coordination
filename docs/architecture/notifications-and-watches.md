@@ -68,6 +68,13 @@ PostgreSQL also resyncs when its log no longer holds an entry a subscriber needs
 `LogRetention`, 5 minutes by default. The [RESP provider](../../src/NCode.Coordination.Resp/README.md) and the
 [PostgreSQL provider](../../src/NCode.Coordination.PostgreSql/README.md) list every condition for their own servers.
 
+The Consul provider keeps no log: each subscription and watch reads its key or prefix in blocking reads of its own and
+delivers what each answer changed. It resyncs when a topic's numbers or Consul's index go backwards, when a gap outruns
+the messages a topic keeps, `MessagesPerTopic`, 16 by default, and when a record watch's answer holds changes it can't
+deliver in revision order. A read that fails is made again from the last index, which misses nothing, since each answer
+holds the whole state. Every answer comes within a blocking read's wait, 50 seconds by default, which bounds staleness;
+the [Consul provider](../../src/NCode.Coordination.Consul/README.md) lists its conditions.
+
 ## Membership and Election Watches
 
 A membership watch and an election watch stream views of state, not changes: the current view first, then later views,
@@ -93,3 +100,4 @@ vocabulary.
 - [ADR-1015](../decisions/1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md): Occurrences fail closed, windows align to the epoch, and notifications number each topic's messages
 - [ADR-1025](../decisions/1025-resp-notifications-and-watches-are-numbered-in-the-writing-script-published-over-pubsub-and-resync-on-any-doubt.md): RESP notifications and watches are numbered in the writing script, published over Pub/Sub, and resync on any doubt
 - [ADR-1034](../decisions/1034-postgresql-notifications-and-watches-are-numbered-in-the-writing-transaction-kept-in-a-bounded-log-and-woken-by-notify.md): PostgreSQL notifications and watches are numbered in the writing transaction, kept in a bounded log and woken by NOTIFY
+- [ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md): Consul notifications keep a topic's recent messages in its key, and watches diff blocking reads
