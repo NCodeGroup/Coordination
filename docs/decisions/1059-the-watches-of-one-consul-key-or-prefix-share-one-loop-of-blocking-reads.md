@@ -30,15 +30,17 @@ history (ADR-1043's references).
 
 ## Decision
 
-**The watches of one key or prefix in a provider share one loop of blocking reads, which reads while a watch waits and
-keeps its last answer. Each watch starts from a consistent read of its own and takes the loop's last answer when its
-index differs from the last one the watch took. The loop stops once its last watch leaves.**
+**The watches of one key or prefix in a provider share one loop of blocking reads, which reads while a watch that has
+seen its last answer waits, and keeps its last answer. Each watch starts from a consistent read of its own and takes
+the loop's last answer when it hasn't seen it and its index is above the watch's own or went backwards. The loop stops
+once its last watch leaves.**
 
 1. **One loop per key or prefix.** The provider keeps at most one loop per path and kind of read, a key or a
    recursive prefix. The first watch's consistent read opens it and is its first answer.
-2. **Reading.** A watch that waits while no read is in flight starts one: the loop makes blocking reads from its last
-   answer's index, one at a time, paced and made again after a failure as ADR-1043 rule 2 says, until an answer's index
-   differs, which it keeps as its last answer. It reads again only once a watch waits.
+2. **Reading.** A watch that has seen the loop's last answer and waits while no read is in flight starts one: the loop
+   makes blocking reads from its last answer's index, one at a time, paced and made again after a failure as ADR-1043
+   rule 2 says, until an answer's index differs, which it keeps as its last answer. A watch that hasn't seen the last
+   answer takes it instead of waiting, and the loop reads again only once a watch that has seen it waits.
 3. **Taking an answer.** A watch takes the loop's last answer when it hasn't seen it and its index is above the
    watch's own, or when the loop's index went backwards since the watch last looked, which the watch takes as a
    reset. It passes over an answer at or below its own index, which came before its own read. A watch that joins a
