@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Tallies;
 using NCode.Coordination.Etcd.Tests.Servers;
 using NCode.Coordination.Etcd.Values;
 
@@ -33,7 +34,23 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
         var keys = EtcdTestScope.CreateKeys();
         var conflicts = EtcdTestScope.CreateConflicts();
 
-        return new EtcdCounterService(server, leases, keys, conflicts);
+        var tallies = EtcdTestScope.CreateTallies(
+            server,
+            leases,
+            conflicts,
+            EtcdCounterService.Kind
+        );
+
+        return new EtcdCounterService(server, keys, tallies);
+    }
+
+    private EtcdTallies CreateTallies()
+    {
+        var server = EtcdScriptedServers.Create(Scope);
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var conflicts = EtcdTestScope.CreateConflicts();
+
+        return EtcdTestScope.CreateTallies(server, leases, conflicts, EtcdCounterService.Kind);
     }
 
     #region Constructor Tests
@@ -41,58 +58,40 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
     [Fact]
     public void Constructor_NullServer_Throws()
     {
-        var server = EtcdScriptedServers.Create(Scope);
-        var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = EtcdTestScope.CreateKeys();
-        var conflicts = EtcdTestScope.CreateConflicts();
+        var tallies = CreateTallies();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdCounterService(null!, leases, keys, conflicts)
+            new EtcdCounterService(null!, keys, tallies)
         );
 
         Assert.Equal("server", exception.ParamName);
     }
 
     [Fact]
-    public void Constructor_NullLeases_Throws()
-    {
-        var server = EtcdScriptedServers.Create(Scope);
-        var keys = EtcdTestScope.CreateKeys();
-        var conflicts = EtcdTestScope.CreateConflicts();
-
-        var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdCounterService(server, null!, keys, conflicts)
-        );
-
-        Assert.Equal("leases", exception.ParamName);
-    }
-
-    [Fact]
     public void Constructor_NullKeys_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var leases = new EtcdLeases(server, TimeProvider.System);
-        var conflicts = EtcdTestScope.CreateConflicts();
+        var tallies = CreateTallies();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdCounterService(server, leases, null!, conflicts)
+            new EtcdCounterService(server, null!, tallies)
         );
 
         Assert.Equal("keys", exception.ParamName);
     }
 
     [Fact]
-    public void Constructor_NullConflicts_Throws()
+    public void Constructor_NullTallies_Throws()
     {
         var server = EtcdScriptedServers.Create(Scope);
-        var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdCounterService(server, leases, keys, null!)
+            new EtcdCounterService(server, keys, null!)
         );
 
-        Assert.Equal("conflicts", exception.ParamName);
+        Assert.Equal("tallies", exception.ParamName);
     }
 
     #endregion
@@ -311,7 +310,7 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(EtcdCounterService.MissingRangeMessage, exception.Message);
+        Assert.Equal(EtcdTallyRequests.MissingRangeMessage, exception.Message);
     }
 
     [EtcdServerTheory]
@@ -327,7 +326,13 @@ public sealed class EtcdCounterServiceTests(EtcdServers servers) : IDisposable
             (server, leases, keys) =>
             {
                 var conflicts = EtcdTestScope.CreateConflicts();
-                var service = new EtcdCounterService(server, leases, keys, conflicts);
+                var tallies = EtcdTestScope.CreateTallies(
+                    server,
+                    leases,
+                    conflicts,
+                    EtcdCounterService.Kind
+                );
+                var service = new EtcdCounterService(server, keys, tallies);
                 return (leases, service);
             }
         );

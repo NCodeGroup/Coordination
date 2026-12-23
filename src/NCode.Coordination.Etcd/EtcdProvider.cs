@@ -18,6 +18,7 @@ using NCode.Coordination.Etcd.Sequences;
 using NCode.Coordination.Etcd.Server;
 using NCode.Coordination.Etcd.Sessions;
 using NCode.Coordination.Etcd.Sets;
+using NCode.Coordination.Etcd.Tallies;
 using NCode.Coordination.Etcd.Transactions;
 using NCode.Coordination.Etcd.Watches;
 
@@ -77,6 +78,7 @@ internal class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
         Leases = new EtcdLeases(Server, time);
         Keys = new EtcdKeys(settings.KeyPrefix);
         Tokens = new EtcdRandomTokens();
+        Host = host;
         var jitter = new EtcdRandomJitter();
         Conflicts = new EtcdConflicts(settings.MaxConflictAttempts, time, jitter);
         var watchLogger = loggerFactory.CreateLogger<EtcdWatches>();
@@ -132,6 +134,11 @@ internal class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
     /// Gets the source of the tokens that name the probe's keys.
     /// </summary>
     private IEtcdTokens Tokens { get; }
+
+    /// <summary>
+    /// Gets the factory of the provider's loggers and the clock that it runs on.
+    /// </summary>
+    private EtcdHostServices Host { get; }
 
     /// <summary>
     /// Gets the primitive services by the interface that each implements.
@@ -235,6 +242,12 @@ internal class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
     /// <returns>The services by the interface that each implements.</returns>
     private FrozenDictionary<Type, object> CreateServices()
     {
+        var turnLogger = Host.LoggerFactory.CreateLogger<EtcdTurns>();
+        var turns = new EtcdTurns(Server, Leases, Conflicts, Tokens, Host.Time, turnLogger);
+        var store = new EtcdTallyStore(Server, Leases, Conflicts, turns);
+        var maxRequestBytes = Server.Settings.MaxRequestBytes;
+        var counters = new EtcdTallies(store, Keys, EtcdCounterService.Kind, maxRequestBytes);
+
         var services = new Dictionary<Type, object>
         {
             [typeof(IRecordService)] = new EtcdRecordService(Server, Leases, Keys),
@@ -242,7 +255,7 @@ internal class EtcdProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
             [typeof(ITransactionService)] = new EtcdTransactionService(Server, Leases, Keys),
             [typeof(IOccurrenceService)] = new EtcdOccurrenceService(Server, Leases, Keys),
             [typeof(ISetService)] = new EtcdSetService(Server, Leases, Keys, Conflicts),
-            [typeof(ICounterService)] = new EtcdCounterService(Server, Leases, Keys, Conflicts),
+            [typeof(ICounterService)] = new EtcdCounterService(Server, Keys, counters),
             [typeof(ISequenceService)] = new EtcdSequenceService(Server, Keys, Conflicts),
             [typeof(ISessionService)] = new EtcdSessionService(Server, Leases, Keys, Watches),
             [typeof(ILeaseService)] = new EtcdLeaseService(Grants, Keys, Tokens, Watches),

@@ -422,16 +422,24 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
     }
 
     [Fact]
-    public async Task AddEtcdProvider_AHostLoggerFactory_CreatesTheWatchesLoggerFromIt()
+    public async Task AddEtcdProvider_AHostLoggerFactory_CreatesTheLoggerOfEachComponentFromIt()
     {
         Func<IServiceProvider, ICoordinationProvider>? factory = null;
         var builder = CreateBuilder(f => factory = f);
-        const string category = "NCode.Coordination.Etcd.Watches.EtcdWatches";
+        string[] categories =
+        [
+            "NCode.Coordination.Etcd.Watches.EtcdWatches",
+            "NCode.Coordination.Etcd.Tallies.EtcdTurns",
+        ];
         var loggerFactory = Mocks.Create<ILoggerFactory>();
-        loggerFactory
-            .Setup(x => x.CreateLogger(category))
-            .Returns(NullLogger.Instance)
-            .Verifiable();
+        foreach (var category in categories)
+        {
+            loggerFactory
+                .Setup(x => x.CreateLogger(category))
+                .Returns(NullLogger.Instance)
+                .Verifiable();
+        }
+
         await using var services = new ServiceCollection()
             .AddSingleton(loggerFactory.Object)
             .BuildServiceProvider();
@@ -441,7 +449,10 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.NotNull(factory);
         var created = factory(services);
         using var provider = Assert.IsType<EtcdProvider>(created);
-        loggerFactory.Verify(x => x.CreateLogger(category), Times.Once);
+        foreach (var category in categories)
+        {
+            loggerFactory.Verify(x => x.CreateLogger(category), Times.Once);
+        }
     }
 
     [Fact]
