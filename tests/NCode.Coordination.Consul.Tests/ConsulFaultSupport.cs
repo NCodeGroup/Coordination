@@ -22,8 +22,8 @@ internal static class ConsulFaultSupport
 
     /// <summary>
     /// Creates a provider over a server's address, with no token and no sweep, and probes it as a host's start does,
-    /// again while the probe fails as unavailable, as it does on a server that has just started and not yet registered
-    /// its node, which a session needs.
+    /// again while the probe fails as unavailable, as it does on a server that has just started again and names no
+    /// leader yet.
     /// </summary>
     /// <param name="address">The address of the server that the provider calls.</param>
     /// <param name="profile">The profile of the provider.</param>
