@@ -24,7 +24,7 @@ public sealed class ConsulGrantOutcomeTests
         new()
         {
             Key = GrantPath,
-            Value = ConsulStates.WriteGrant(Resource, Owner),
+            Value = ConsulStates.WriteGrant(Resource, Owner, ReadOnlyMemory<byte>.Empty),
             CreateIndex = StoredIndex,
             ModifyIndex = StoredIndex,
         };

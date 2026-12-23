@@ -99,7 +99,7 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
 
     private static ConsulKvEntry SlotOf(string path, ulong deadline, string? session)
     {
-        var value = ConsulStates.WriteGrant(Resource, StoredOwner);
+        var value = ConsulStates.WriteGrant(Resource, StoredOwner, ReadOnlyMemory<byte>.Empty);
 
         return new ConsulKvEntry
         {
@@ -725,7 +725,7 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
     [Fact]
     public async Task RenewAsync_SlotThatHoldsTheGrant_ReturnsTrue()
     {
-        var value = ConsulStates.WriteGrant(Resource, Owner);
+        var value = ConsulStates.WriteGrant(Resource, Owner, ReadOnlyMemory<byte>.Empty);
         var slot = new ConsulKvEntry
         {
             Key = SecondSlotPath,
@@ -816,7 +816,7 @@ public sealed class ConsulSemaphoreServiceTests : IDisposable
     [Fact]
     public async Task ReleaseAsync_SlotThatHoldsTheGrant_ReturnsTrueAndDeletesItsKey()
     {
-        var value = ConsulStates.WriteGrant(Resource, Owner);
+        var value = ConsulStates.WriteGrant(Resource, Owner, ReadOnlyMemory<byte>.Empty);
         var slot = new ConsulKvEntry
         {
             Key = SecondSlotPath,
