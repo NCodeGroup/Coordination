@@ -23,6 +23,14 @@ public sealed class ConsulFaultSupportTests
 
     private const string DeniedMessage = "denied";
 
+    private const string UnavailableMessage = "unavailable";
+
+    private const string PastTheLimitMessage = "The cluster did not answer within 00:01:00";
+
+    private const int SecondCall = 2;
+
+    private static TimeSpan PastTheLimit { get; } = TimeSpan.FromSeconds(61);
+
     #region FollowerOf Tests
 
     [Fact]
@@ -76,6 +84,61 @@ public sealed class ConsulFaultSupportTests
                 )
                 .AsTask()
         );
+    }
+
+    [Fact]
+    public async Task WaitUntilAnsweredAsync_WhenTheCallIsUnavailableOnce_ReturnsTheSecondCallsResult()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = new ImmediateTimeProvider();
+        var unavailable = new CoordinationException(
+            CoordinationErrorCodes.Unavailable,
+            false,
+            UnavailableMessage
+        );
+        var calls = 0;
+
+        var result = await ConsulFaultSupport.WaitUntilAnsweredAsync(
+            _ =>
+            {
+                calls++;
+                return calls < SecondCall
+                    ? ValueTask.FromException<int>(unavailable)
+                    : ValueTask.FromResult(calls);
+            },
+            time,
+            cancellationToken
+        );
+
+        Assert.Equal(SecondCall, result);
+    }
+
+    [Fact]
+    public async Task WaitUntilAnsweredAsync_WhenTheCallIsUnavailablePastTheLimit_FailsTheTest()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = new ImmediateTimeProvider();
+        var unavailable = new CoordinationException(
+            CoordinationErrorCodes.Unavailable,
+            false,
+            UnavailableMessage
+        );
+
+        var exception = await Assert.ThrowsAsync<TrueException>(() =>
+            ConsulFaultSupport
+                .WaitUntilAnsweredAsync(
+                    _ =>
+                    {
+                        time.Advance(PastTheLimit);
+                        return ValueTask.FromException<int>(unavailable);
+                    },
+                    time,
+                    cancellationToken
+                )
+                .AsTask()
+        );
+
+        Assert.StartsWith(PastTheLimitMessage, exception.Message);
     }
 
     #endregion

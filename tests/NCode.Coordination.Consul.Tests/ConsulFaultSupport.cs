@@ -1,7 +1,6 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Diagnostics;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Tests.Servers;
 
@@ -118,12 +117,27 @@ internal static class ConsulFaultSupport
     /// <param name="call">The call to repeat.</param>
     /// <param name="cancellationToken">The token that cancels the wait.</param>
     /// <returns>The result of the call that succeeded.</returns>
+    public static ValueTask<T> WaitUntilAnsweredAsync<T>(
+        Func<CancellationToken, ValueTask<T>> call,
+        CancellationToken cancellationToken
+    ) => WaitUntilAnsweredAsync(call, TimeProvider.System, cancellationToken);
+
+    /// <summary>
+    /// Repeats a call until it stops failing as unavailable, measuring how long it fails and pausing between its tries
+    /// on a clock, and fails the test when a failure isn't unavailable or the call fails for too long.
+    /// </summary>
+    /// <typeparam name="T">The type of the call's result.</typeparam>
+    /// <param name="call">The call to repeat.</param>
+    /// <param name="time">The clock that measures the wait and times its pauses.</param>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>The result of the call that succeeded.</returns>
     public static async ValueTask<T> WaitUntilAnsweredAsync<T>(
         Func<CancellationToken, ValueTask<T>> call,
+        TimeProvider time,
         CancellationToken cancellationToken
     )
     {
-        var elapsed = Stopwatch.StartNew();
+        var started = time.GetTimestamp();
         while (true)
         {
             try
@@ -133,11 +147,12 @@ internal static class ConsulFaultSupport
             catch (CoordinationException exception)
             {
                 Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+                var elapsed = time.GetElapsedTime(started);
                 Assert.True(
-                    elapsed.Elapsed < WaitLimit,
+                    elapsed < WaitLimit,
                     $"The cluster did not answer within {WaitLimit}: {exception.Message}"
                 );
-                await Task.Delay(RetryPause, cancellationToken);
+                await Task.Delay(RetryPause, time, cancellationToken);
             }
         }
     }
