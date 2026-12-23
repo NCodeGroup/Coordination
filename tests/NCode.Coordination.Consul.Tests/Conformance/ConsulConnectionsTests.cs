@@ -19,6 +19,8 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
 
     private static ReadOnlyMemory<byte> Value { get; } = "v"u8.ToArray();
 
+    private static TimeSpan WaitLimit { get; } = TimeSpan.FromSeconds(60);
+
     private ConsulTestScope Scope { get; } = new();
 
     public void Dispose() => Scope.Dispose();
@@ -86,19 +88,36 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
     public async Task Hold_BeforeARequest_KeepsItsConnectionShutUntilRelease(string release)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var connections = new ConsulConnections();
-        var server = CreateSingleServer(connections, release);
+        var single = servers.Single(release);
+        var address = single.Address;
+        var endpoint = new DnsEndPoint(address.Host, address.Port);
+        var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var released = false;
+        var openedWhileHeld = false;
+        var connections = new ConsulConnections
+        {
+            Waiting = () => waiting.TrySetResult(),
+            Route = () =>
+            {
+                openedWhileHeld = !Volatile.Read(ref released);
+                return endpoint;
+            },
+        };
+        var server = CreateServer(connections, address);
         var key = NewKey(Area);
-        _ = await server.PutAsync(key, Value, cancellationToken);
         connections.Hold();
-        connections.Drop();
 
         var putting = server.PutAsync(key, Value, cancellationToken).AsTask();
-        var whileHeld = connections.OpenCount;
+        await waiting.Task.WaitAsync(WaitLimit, cancellationToken);
+        var answeredWhileHeld = putting.IsCompleted;
+        var trackedWhileHeld = connections.OpenCount;
+        Volatile.Write(ref released, true);
         connections.Release();
         var answered = await putting;
 
-        Assert.Equal(0, whileHeld);
+        Assert.False(answeredWhileHeld);
+        Assert.Equal(0, trackedWhileHeld);
+        Assert.False(openedWhileHeld);
         Assert.True(answered);
     }
 

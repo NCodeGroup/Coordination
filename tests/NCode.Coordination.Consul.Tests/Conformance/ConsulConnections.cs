@@ -46,6 +46,12 @@ internal sealed class ConsulConnections
     public Func<ConsulConnections, CancellationToken, ValueTask>? Fault { get; init; }
 
     /// <summary>
+    /// Gets an action that each new connection calls as it reaches the hold, before it waits until <see cref="Hold"/>
+    /// no longer holds it, or null for none, so that a test knows when a connection waits.
+    /// </summary>
+    public Action? Waiting { get; init; }
+
+    /// <summary>
     /// Gets the count of the connections that the handler opened and that neither <see cref="Drop"/> nor the handler
     /// has closed.
     /// </summary>
@@ -154,6 +160,7 @@ internal sealed class ConsulConnections
     )
     {
         var opening = Opening.Task;
+        Waiting?.Invoke();
         await opening.WaitAsync(cancellationToken);
 
         var endpoint = Route?.Invoke() ?? context.DnsEndPoint;
