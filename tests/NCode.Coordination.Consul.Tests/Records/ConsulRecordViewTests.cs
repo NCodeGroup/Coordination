@@ -363,7 +363,7 @@ public sealed class ConsulRecordViewTests
     }
 
     [Fact]
-    public void Advance_RecordLeftOutByTheResync_ReturnsNoDeletion()
+    public void Advance_RecordLeftOutByTheResync_ReturnsNoChanges()
     {
         var past = EntryAt(FirstKey, FirstIndex, PastDeadline);
         var live = EntryAt(SecondKey, SecondIndex);
