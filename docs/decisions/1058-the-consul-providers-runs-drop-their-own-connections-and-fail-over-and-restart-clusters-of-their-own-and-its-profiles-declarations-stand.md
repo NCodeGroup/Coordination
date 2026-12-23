@@ -48,12 +48,18 @@ paused. Proving the rest meets these forces:
 - **F8. Docker's address pools.** Each cluster has a Docker network of its own, and a test run holds one for each
   cluster that runs at once, beside the etcd tests' clusters, so too many at once use up Docker's default address
   pools, which then refuse a new network with "all predefined address pools have been fully subnetted".
+- **F9. Servers that come back.** Consul's autopilot removes a server that stays down from the Raft configuration and
+  adds it back as a non-voter when it returns, so a fault that takes the leader down before that server votes again
+  leaves the others without a quorum.
 
 What Consul documents (read 2026-12-23): an entry is committed once it is stored durably on a quorum of servers, a write
 answers once its entry is committed and applied, and when a quorum is unavailable the cluster is unavailable, since no
 new entry can be committed; a server that doesn't lead forwards requests to the leader; `raft_multiplier` is 5 by
 default, and HashiCorp recommends 1 in production, so that the servers find a failed leader and elect another sooner;
-and `rpc_hold_timeout`, 7 seconds by default, is how long a server retries a request during an election.
+and `rpc_hold_timeout`, 7 seconds by default, is how long a server retries a request during an election. Autopilot's
+dead server cleanup, on by default, removes failed servers from the Raft peer set, a server that joins votes only once
+it has stayed healthy for the server stabilization time, 10 seconds by default, and HashiCorp's documentation turns the
+cleanup off in test scenarios.
 
 What a test run found on 2026-12-23, against `hashicorp/consul` `2.1.1` and `2.0.4`, clusters of three servers, on
 Docker Desktop for Windows with Docker Engine 29.8.2:
@@ -76,6 +82,10 @@ Docker Desktop for Windows with Docker Engine 29.8.2:
 - A single server on its disk held every record it acknowledged across a restart.
 - A provider probed just after its server started failed its session check with 500, `Missing node registration`, as
   `unavailable`, until the server registered its node.
+- On `2.1.1` at autopilot's defaults, a leader stopped for 20 seconds was gone from the Raft configuration within 10
+  seconds and came back a non-voter; with the new leader then stopped, the two servers left named no leader for the 33
+  seconds the test watched. With the cleanup off, the stopped server stayed a voter, and it and the third server elected
+  a leader within 4 seconds of the second stop.
 
 ## Decision
 
@@ -91,7 +101,9 @@ Tests of the provider prove what the suites can't, and the profiles' declaration
    starts it again (F1, F5). The classes `Consul<release>Failover<suite>ContractTests` and
    `Consul<release>Restart<suite>ContractTests` run the record, notification and record watch suites on them with the
    `consul-cluster` profile and no token, the three classes of a cluster in one xUnit collection, so they run one after
-   another and a test run holds four such clusters rather than twelve (F8).
+   another and a test run holds four such clusters rather than twelve (F8). Each server of a cluster of three turns
+   autopilot's dead server cleanup off, so a server that a fault takes down stays a voter and a fault that follows
+   another at once still leaves a quorum (F9).
 3. **Production timing.** Every test server sets `raft_multiplier` to 1, as HashiCorp recommends in production, so an
    election ends well within a server's hold and the kit's limits (F7).
 4. **The fault.** Such a target's drop holds the provider's new connections and drops its open ones before it returns
@@ -130,6 +142,9 @@ Tests of the provider prove what the suites can't, and the profiles' declaration
 - **A partition by disconnecting a server's network.** Rejected: the server's published port goes with the network,
   and pausing its two peers cuts it off from them the same way.
 - **A fault of the kit's own.** Rejected: it adds to the kit's public surface what a target's drop can already do.
+- **Autopilot's default dead server cleanup.** Rejected: a server down for some seconds comes back a non-voter for 10
+  seconds or more, and a fault in that window leaves the cluster without a leader, which the provider can't change
+  (F9).
 
 ## Consequences
 
@@ -161,6 +176,8 @@ Tests of the provider prove what the suites can't, and the profiles' declaration
   read 2026-12-23: `raft_multiplier`'s default of 5 and the recommended 1 in production
 - [Consul: Agent configuration](https://developer.hashicorp.com/consul/docs/reference/agent/configuration-file/general),
   read 2026-12-23: `rpc_hold_timeout` and `raft_multiplier`
+- [Consul: Autopilot](https://developer.hashicorp.com/consul/docs/manage/scale/autopilot), read 2026-12-23: dead server
+  cleanup, on by default and off in test scenarios, and the server stabilization time of 10 seconds
 - [Docker: docker container pause](https://docs.docker.com/reference/cli/docker/container/pause/), read 2026-12-22: a
   pause suspends every process of a container through the freezer cgroup, unseen by the process
 - The public API metadata of Testcontainers 4.17.0 and xunit.v3 4.0.4: a container's pause, stop, start and mapped

@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text.Json;
 using NCode.Coordination.Consul.Server;
 using static NCode.Coordination.Consul.Tests.Servers.ConsulTestScope;
 
@@ -27,6 +28,10 @@ public sealed class ConsulClusterTests : IDisposable
     private const string ThirdAddress = "172.18.0.4:8300";
 
     private const string OutsideAddress = "172.18.0.9:8300";
+
+    private const string AutopilotPath = "v1/operator/autopilot/configuration";
+
+    private const string CleanupProperty = "CleanupDeadServers";
 
     private static IReadOnlyList<string> Own { get; } = [FirstAddress, SecondAddress, ThirdAddress];
 
@@ -150,6 +155,32 @@ public sealed class ConsulClusterTests : IDisposable
 
         Assert.NotEqual(leader, next);
         Assert.InRange(next, 0, ServerCount - 1);
+    }
+
+    #endregion
+
+    #region StartAsync Tests
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task StartAsync_WithThreeServers_TurnsOffTheCleanupOfDeadServers(string release)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var image = ConsulImages.Of(release);
+        await using var cluster = await ConsulCluster.StartAsync(
+            image,
+            ServerCount,
+            cancellationToken
+        );
+        using var client = new HttpClient();
+        var requestUri = new Uri(cluster.Address, AutopilotPath);
+
+        var body = await client.GetStringAsync(requestUri, cancellationToken);
+        var configuration = JsonSerializer.Deserialize<JsonElement>(body);
+        var cleanup = configuration.GetProperty(CleanupProperty).GetBoolean();
+
+        Assert.False(cleanup);
     }
 
     #endregion

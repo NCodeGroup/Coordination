@@ -52,6 +52,15 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     /// </summary>
     private const string Elections = "-hcl=performance { raft_multiplier = 1 }";
 
+    // Autopilot removes a server that stays down for some seconds from the Raft configuration and adds it back as a
+    // non-voter once it returns, promoting it only after 10 seconds of health, so a fault that takes the leader down in
+    // that window leaves the other servers without a quorum; HashiCorp's documentation turns the cleanup off in test
+    // scenarios (ADR-1058).
+    /// <summary>
+    /// The configuration that keeps each server of a cluster of more than one a voter while it is down.
+    /// </summary>
+    private const string KeepDownServers = "-hcl=autopilot { cleanup_dead_servers = false }";
+
     /// <summary>
     /// The name of the policy that lets the token of the tests read and write the keys of the provider.
     /// </summary>
@@ -218,6 +227,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
 
         if (serverCount > 1)
         {
+            command.Add(KeepDownServers);
             for (var peer = 0; peer < serverCount; ++peer)
             {
                 if (peer != index)
