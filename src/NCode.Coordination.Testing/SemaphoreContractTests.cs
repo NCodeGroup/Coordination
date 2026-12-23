@@ -470,23 +470,23 @@ public abstract class SemaphoreContractTests : ProviderContractTests
     public async Task RenewAsync_WhenGrantHolds_ExtendsItFromTheRenewal()
     {
         var resource = CreateKey("resource");
-        var grant = await AcquireAsync(resource, 1, ShortTimeToLive, TestCancellationToken);
+        var grant = await AcquireAsync(resource, 1, RenewedTimeToLive, TestCancellationToken);
 
-        await AdvanceClockAsync(BeforeExpiry, TestCancellationToken);
+        await AdvanceClockAsync(BeforeRenewal, TestCancellationToken);
         var renewed = await Semaphores.RenewAsync(
             grant,
-            ShortTimeToLive,
+            RenewedTimeToLive,
             null,
             TestCancellationToken
         );
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(PastFirstEnd, TestCancellationToken);
 
         Assert.True(renewed);
 
         var before = await TryAcquireAsync(resource, 1, ShortTimeToLive, TestCancellationToken);
         Assert.Equal(SemaphoreAcquireStatus.Full, before.Status);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(PastRenewedEnd, TestCancellationToken);
 
         var after = await TryAcquireAsync(resource, 1, ShortTimeToLive, TestCancellationToken);
         Assert.Equal(SemaphoreAcquireStatus.Acquired, after.Status);

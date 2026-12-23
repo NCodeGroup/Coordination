@@ -448,23 +448,23 @@ public abstract class ElectionContractTests : ProviderContractTests
     {
         var role = CreateKey("role");
         var value = "node-a"u8.ToArray();
-        var leadership = await LeadAsync(role, value, ShortTimeToLive, TestCancellationToken);
+        var leadership = await LeadAsync(role, value, RenewedTimeToLive, TestCancellationToken);
 
-        await AdvanceClockAsync(BeforeExpiry, TestCancellationToken);
+        await AdvanceClockAsync(BeforeRenewal, TestCancellationToken);
         var renewed = await Elections.RenewAsync(
             leadership,
-            ShortTimeToLive,
+            RenewedTimeToLive,
             null,
             TestCancellationToken
         );
-        await AdvanceClockAsync(StillAlive, TestCancellationToken);
+        await AdvanceClockAsync(PastFirstEnd, TestCancellationToken);
 
         Assert.True(renewed);
 
         var before = await Elections.ReadAsync(role, null, TestCancellationToken);
         Assert.NotNull(before.Leader);
 
-        await AdvanceClockAsync(PastExpiry, TestCancellationToken);
+        await AdvanceClockAsync(PastRenewedEnd, TestCancellationToken);
 
         var after = await Elections.ReadAsync(role, null, TestCancellationToken);
         Assert.Null(after.Leader);
