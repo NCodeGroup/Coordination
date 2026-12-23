@@ -77,9 +77,10 @@ public sealed class EtcdProviderOptions
     public int MaxResponseBytes { get; set; } = EtcdSettings.DefaultMaxResponseBytes;
 
     /// <summary>
-    /// Gets or sets the number of times an operation that reads, then writes on a condition, such as a counter's
-    /// increment, tries when other writers change what it read; after the last it fails as <c>unavailable</c>, with
-    /// nothing written. It is 1 to 100, and 8 by default.
+    /// Gets or sets the number of times an operation that reads, then writes on a condition, such as adding to a set,
+    /// tries when other writers change what it read; after the last it fails as <c>unavailable</c>, with nothing
+    /// written. The writes of a counter or a sequence that lost three tries take turns with those of other provider
+    /// instances, so a value of 3 or less turns that off. It is 1 to 100, and 8 by default.
     /// </summary>
     public int MaxConflictAttempts { get; set; } = EtcdSettings.DefaultMaxConflictAttempts;
 
