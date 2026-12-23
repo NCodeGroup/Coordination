@@ -9,11 +9,39 @@ public sealed class ConsulFaultSupportTests
 {
     private const int Expected = 7;
 
+    private const int ServerCount = 3;
+
+    private const int FirstServer = 0;
+
+    private const int SecondServer = 1;
+
+    private const int LastServer = ServerCount - 1;
+
     private const string WorkMessage = "work";
 
     private const string RepairMessage = "repair";
 
     private const string DeniedMessage = "denied";
+
+    #region FollowerOf Tests
+
+    [Fact]
+    public void FollowerOf_WhenTheLeaderIsNotTheLastServer_ReturnsTheNextServer()
+    {
+        var follower = ConsulFaultSupport.FollowerOf(FirstServer, ServerCount);
+
+        Assert.Equal(SecondServer, follower);
+    }
+
+    [Fact]
+    public void FollowerOf_WhenTheLeaderIsTheLastServer_ReturnsTheFirstServer()
+    {
+        var follower = ConsulFaultSupport.FollowerOf(LastServer, ServerCount);
+
+        Assert.Equal(FirstServer, follower);
+    }
+
+    #endregion
 
     #region WaitUntilAnsweredAsync Tests
 

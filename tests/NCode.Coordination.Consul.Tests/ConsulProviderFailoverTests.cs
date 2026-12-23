@@ -64,7 +64,7 @@ public sealed class ConsulProviderFailoverTests(
         CancellationToken cancellationToken
     )
     {
-        var follower = (leader + 1) % cluster.Servers.Length;
+        var follower = ConsulFaultSupport.FollowerOf(leader, cluster.Servers.Length);
         var address = cluster.AddressOf(follower);
 
         return ConsulFaultSupport.CreateProviderAsync(

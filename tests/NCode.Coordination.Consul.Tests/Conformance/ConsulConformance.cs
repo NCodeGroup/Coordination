@@ -133,7 +133,7 @@ internal static class ConsulConformance
 
         var cluster = fault.Cluster;
         var leader = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
-        var follower = (leader + 1) % cluster.Servers.Length;
+        var follower = ConsulFaultSupport.FollowerOf(leader, cluster.Servers.Length);
         var address = cluster.AddressOf(follower);
         var settings = new ConsulSettings(address, KeyPrefix)
         {

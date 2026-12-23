@@ -34,6 +34,15 @@ internal static class ConsulFaultSupport
     }
 
     /// <summary>
+    /// Gets the index of the server that follows a leader, the one that a provider calls so that the leader's pause or
+    /// stop is a failover that the follower forwards across.
+    /// </summary>
+    /// <param name="leader">The index of the leader.</param>
+    /// <param name="serverCount">The number of servers of the cluster.</param>
+    /// <returns>The index of the next server, or of the first server after the last.</returns>
+    public static int FollowerOf(int leader, int serverCount) => (leader + 1) % serverCount;
+
+    /// <summary>
     /// Creates a provider over a server's address, with no token and no sweep, and probes it as a host's start does,
     /// again while the probe fails as unavailable, as it does on a server that has just started and not yet registered
     /// its node, which a session needs.
