@@ -95,6 +95,7 @@ public sealed class ConsulProviderFailoverTests(
         return await ConsulFaultSupport.RunThenRepairAsync(
             async token =>
             {
+                // The wait is for the other servers to agree on another leader, not for which server leads.
                 _ = await cluster.WaitForLeaderAsync(leader, token);
                 return await ConsulFaultSupport.WaitUntilAnsweredAsync(call, token);
             },
@@ -116,6 +117,7 @@ public sealed class ConsulProviderFailoverTests(
         CancellationToken cancellationToken
     )
     {
+        // The wait is for the servers to agree on a leader before the write, not for which server leads.
         _ = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
         var address = cluster.AddressOf(CutOff);
         var provider = await ConsulFaultSupport.CreateProviderAsync(
@@ -235,7 +237,7 @@ public sealed class ConsulProviderFailoverTests(
     [ConsulServerTheory]
     [InlineData(ConsulImages.Release21)]
     [InlineData(ConsulImages.Release20)]
-    public async Task TryAcquireAsync_AfterTheLeaderFailsOver_ReturnsTheSessionsGrantWithItsFencingTokenAndOwner(
+    public async Task TryAcquireAsync_AfterTheLeaderFailsOver_ReturnsTheGrantTheSessionHolds(
         string release
     )
     {

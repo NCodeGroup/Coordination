@@ -223,12 +223,14 @@ internal static class ConsulConformance
             connections.Release();
         }
 
+        // The wait is for the other servers to agree on another leader, not for which server leads.
         _ = await ConsulFaultSupport.RunThenRepairAsync(
             token => cluster.WaitForLeaderAsync(leader, token),
             token => fault.BringBackAsync(leader, token),
             cancellationToken
         );
 
+        // The wait is for every server to agree on a leader again, not for which server leads.
         _ = await cluster.WaitForLeaderAsync(ConsulCluster.NoServer, cancellationToken);
     }
 
