@@ -48,6 +48,7 @@ internal sealed class ConsulConnections : TrackedConnections
 
         // The kit's fault has begun once this returns its task, which comes before the fault takes the server.
         Hold();
+        // Closes the open connections: unlike a drop alone, which fails when none was open, the fault needs no count.
         _ = Drop();
         return fault(this, cancellationToken);
     }

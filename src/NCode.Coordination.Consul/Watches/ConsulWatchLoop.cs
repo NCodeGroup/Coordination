@@ -105,7 +105,8 @@ internal sealed class ConsulWatchLoop(
 
     /// <summary>
     /// Gets the step that reads on until an answer's index differs from the last answer's: the one in flight, or a new
-    /// one when none is, unless the loop has kept an answer that the watch hasn't seen.
+    /// one when none is, unless the loop has kept an answer that the watch hasn't seen. Every watch that waits on the
+    /// loop awaits the same step, so one read serves them all.
     /// </summary>
     /// <param name="seen">The count of the loop's answers that the watch has seen.</param>
     /// <returns>
@@ -138,6 +139,10 @@ internal sealed class ConsulWatchLoop(
     /// <summary>
     /// Cancels the read in flight, once the last watch has left the loop.
     /// </summary>
+    /// <remarks>
+    /// It cancels synchronously, since the last watch leaves the loop as it is disposed, which can't await: once the
+    /// watch has left, the read is canceled, and no read outlives the loop's last watch.
+    /// </remarks>
     public void Stop() => StopSource.Cancel();
 
     /// <summary>
