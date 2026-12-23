@@ -7,6 +7,8 @@ public sealed class ConsulFaultClusterTests
 {
     private const string NotStarted = "The Consul fault cluster is not started.";
 
+    private const int FirstServer = 0;
+
     #region Cluster Property Tests
 
     [Fact]
@@ -15,6 +17,38 @@ public sealed class ConsulFaultClusterTests
         var fault = new UnstartedCluster();
 
         var exception = Assert.Throws<InvalidOperationException>(() => fault.Cluster);
+
+        Assert.Equal(NotStarted, exception.Message);
+    }
+
+    #endregion
+
+    #region TakeDownAsync Tests
+
+    [Fact]
+    public async Task TakeDownAsync_BeforeTheStart_ThrowsInvalidOperationException()
+    {
+        var fault = new UnstartedCluster();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fault.TakeDownAsync(FirstServer, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal(NotStarted, exception.Message);
+    }
+
+    #endregion
+
+    #region BringBackAsync Tests
+
+    [Fact]
+    public async Task BringBackAsync_BeforeTheStart_ThrowsInvalidOperationException()
+    {
+        var fault = new UnstartedCluster();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            fault.BringBackAsync(FirstServer, TestContext.Current.CancellationToken).AsTask()
+        );
 
         Assert.Equal(NotStarted, exception.Message);
     }
