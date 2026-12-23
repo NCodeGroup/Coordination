@@ -46,14 +46,6 @@ public sealed class ConsulWatchLoopTests : IDisposable
 
     private static TimeSpan ResumePause { get; } = TimeSpan.FromSeconds(1);
 
-    private ConsulTestScope Scope { get; } = new();
-
-    private FakeTimeProvider Time { get; } = new(Start);
-
-    private ImmediateTimeProvider Pauses { get; } = new();
-
-    public void Dispose() => Scope.Dispose();
-
     private static ConsulScriptedAnswer At(ulong index)
     {
         var entry = new ConsulKvEntry { Key = Path, ModifyIndex = index };
@@ -65,6 +57,14 @@ public sealed class ConsulWatchLoopTests : IDisposable
     }
 
     private static ConsulKvRead ReadAt(ulong index) => new([], index);
+
+    private ConsulTestScope Scope { get; } = new();
+
+    private FakeTimeProvider Time { get; } = new(Start);
+
+    private ImmediateTimeProvider Pauses { get; } = new();
+
+    public void Dispose() => Scope.Dispose();
 
     private ConsulWatches CreateWatches(
         ConsulScriptedHandler handler,

@@ -577,7 +577,7 @@ public sealed class ConsulWatchCursorTests : IDisposable
     }
 
     [Fact]
-    public async Task NextAsync_LoopPastTheWatchsRead_TakesTheLoopsAnswerWithoutARead()
+    public async Task NextAsync_LoopPastTheWatchRead_TakesTheLoopsAnswerWithoutARead()
     {
         var first = At(FirstIndex);
         var next = At(NextIndex);
@@ -596,7 +596,7 @@ public sealed class ConsulWatchCursorTests : IDisposable
     }
 
     [Fact]
-    public async Task NextAsync_LoopPastTheWatchsRead_TakesTheLoopsAnswerAsNoReset()
+    public async Task NextAsync_LoopPastTheWatchRead_TakesTheLoopsAnswerAsNoReset()
     {
         var first = At(FirstIndex);
         var next = At(NextIndex);
@@ -614,7 +614,7 @@ public sealed class ConsulWatchCursorTests : IDisposable
     }
 
     [Fact]
-    public async Task NextAsync_LoopAnswerBelowTheWatchsRead_WaitsForAGreaterIndex()
+    public async Task NextAsync_LoopAnswerBelowTheWatchRead_WaitsForAGreaterIndex()
     {
         var first = At(FirstIndex);
         var later = At(LaterIndex);
