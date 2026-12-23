@@ -83,6 +83,17 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     private const string NodeProperty = "Node";
 
     /// <summary>
+    /// What a failed wait for the catalog's nodes reports when no read answered.
+    /// </summary>
+    private const string NoAnswer = "none";
+
+    /// <summary>
+    /// What a failed wait for the catalog's nodes reports when the last read answered a list that lacks a server's
+    /// node.
+    /// </summary>
+    private const string MissingNode = "a list that lacks a server's node";
+
+    /// <summary>
     /// Gets how long a read of a server's leader waits for its answer before the wait counts the server as not
     /// agreeing.
     /// </summary>
@@ -601,30 +612,46 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     {
         using var client = new HttpClient();
         var requestUri = new Uri(Address, NodesPath);
-        var elapsed = Stopwatch.StartNew();
-        while (true)
+
+        // The limit bounds the whole wait, a read that hangs included, which the client's own timeout, 100 seconds,
+        // would end after the limit.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(NodeLimit);
+        var last = NoAnswer;
+        try
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
-            if (withAcls)
+            while (true)
             {
-                request.Headers.Add(TokenHeader, ManagementToken);
-            }
-
-            using var response = await client.SendAsync(request, cancellationToken);
-            if (response.StatusCode == HttpStatusCode.OK)
-            {
-                var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                if (NamesEveryServer(body, Servers.Length))
+                using var request = new HttpRequestMessage(HttpMethod.Get, requestUri);
+                if (withAcls)
                 {
-                    return;
+                    request.Headers.Add(TokenHeader, ManagementToken);
                 }
-            }
 
-            Assert.True(
-                elapsed.Elapsed < NodeLimit,
-                $"The catalog did not name every server's node within {NodeLimit}."
+                using var response = await client.SendAsync(request, limit.Token);
+                last = string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"status {(int)response.StatusCode}"
+                );
+                if (response.StatusCode == HttpStatusCode.OK)
+                {
+                    var body = await response.Content.ReadAsStringAsync(limit.Token);
+                    if (NamesEveryServer(body, Servers.Length))
+                    {
+                        return;
+                    }
+
+                    last = MissingNode;
+                }
+
+                await Task.Delay(NodePause, limit.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            Assert.Fail(
+                $"The catalog did not name every server's node within {NodeLimit}; its last answer was {last}."
             );
-            await Task.Delay(NodePause, cancellationToken);
         }
     }
 
