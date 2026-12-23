@@ -103,6 +103,8 @@ internal sealed class ConsulRecordWatchService(ConsulStore store, ConsulWatches 
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
+        // The stream leaves the loop of its key or prefix once it ends.
+        using var disposal = cursor;
         var view = new ConsulRecordView(keyspace);
         var latest = await cursor.ReadAsync(cancellationToken).ConfigureAwait(false);
         var started = ConsulDeadline.Now(Time);

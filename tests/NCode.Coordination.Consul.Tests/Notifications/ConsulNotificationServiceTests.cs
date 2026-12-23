@@ -16,6 +16,9 @@ public sealed class ConsulNotificationServiceTests : IDisposable
 
     private const string ReadRoute = "/v1/kv/ncode-coordination/prod/ttcell/_n/ttopic/?consistent";
 
+    private const string BlockingRoute =
+        "/v1/kv/ncode-coordination/prod/ttcell/_n/ttopic/?index=7&wait=50000ms";
+
     private const string PayloadTooLongMessage = "A payload has at most 4,096 bytes.";
 
     private const ulong LowerIndex = 5;
@@ -586,6 +589,33 @@ public sealed class ConsulNotificationServiceTests : IDisposable
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+    }
+
+    [Fact]
+    public async Task SubscribeAsync_TwoSubscriptionsOfOneTopic_DeliverTheMessageOfOneBlockingRead()
+    {
+        var stored = Stored();
+        var next = Published();
+        var handler = new ConsulScriptedHandler(stored, stored, next);
+        var service = CreateService(handler);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var one = service
+            .SubscribeAsync(Topic, null, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        await using var other = service
+            .SubscribeAsync(Topic, null, cancellationToken)
+            .GetAsyncEnumerator(cancellationToken);
+        await ConsulStreams.NextAsync(one, cancellationToken);
+        await ConsulStreams.NextAsync(other, cancellationToken);
+
+        var oneMessage = await ConsulStreams.NextAsync(one, cancellationToken);
+        var otherMessage = await ConsulStreams.NextAsync(other, cancellationToken);
+
+        var requests = handler.Requests;
+        Assert.Equal(NextCount, oneMessage.Sequence);
+        Assert.Equal(NextCount, otherMessage.Sequence);
+        Assert.Equal(3, requests.Count);
+        Assert.Equal(BlockingRoute, requests[2].Target);
     }
 
     #endregion
