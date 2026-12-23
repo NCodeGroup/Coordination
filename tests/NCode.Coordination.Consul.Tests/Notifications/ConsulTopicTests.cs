@@ -215,7 +215,7 @@ public sealed class ConsulTopicTests
     [InlineData("""{"v":1,"key":[{"t":"topic"}],"count":1,"messages":["AQ==","Ag=="]}""")]
     [InlineData("""{"v":1,"key":[{"t":"topic"}],"count":-1,"messages":[]}""")]
     [InlineData("""{"v":1,"key":[{"t":"topic"}],"count":1,"messages":[null]}""")]
-    [InlineData("""{"v":2,"key":[{"t":"topic"}],"count":1}""")]
+    [InlineData("""{"v":2,"key":[{"t":"topic"}],"count":1,"messages":["AQ=="]}""")]
     public void Read_ValueWithoutAValidTopic_ThrowsUnavailableNotAppliedWithTheUnreadableMessage(
         string text
     )
