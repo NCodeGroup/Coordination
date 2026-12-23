@@ -160,6 +160,42 @@ public sealed class ConsulConnectionsTests(ConsulServers servers) : IDisposable
         Assert.Same(connections, handed);
     }
 
+    [Fact]
+    public async Task DropAsync_WithAFaultAndNoConnection_DoesNotFailTheTest()
+    {
+        var connections = new ConsulConnections { Fault = (_, _) => ValueTask.CompletedTask };
+
+        var exception = await Record.ExceptionAsync(() =>
+            connections.DropAsync(TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Null(exception);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    [InlineData(ConsulImages.Release20)]
+    public async Task DropAsync_WithAFault_LeavesNoConnectionOpenWhenTheFaultRuns(string release)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var openAtTheFault = -1;
+        var connections = new ConsulConnections
+        {
+            Fault = (held, _) =>
+            {
+                openAtTheFault = held.Drop();
+                return ValueTask.CompletedTask;
+            },
+        };
+        var server = CreateSingleServer(connections, release);
+        var key = NewKey(Area);
+        _ = await server.PutAsync(key, Value, cancellationToken);
+
+        await connections.DropAsync(cancellationToken);
+
+        Assert.Equal(0, openAtTheFault);
+    }
+
     #endregion
 
     #region Route Property Tests
