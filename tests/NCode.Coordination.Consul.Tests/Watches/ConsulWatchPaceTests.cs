@@ -13,6 +13,8 @@ public sealed class ConsulWatchPaceTests
 
     private static TimeSpan Tick { get; } = TimeSpan.FromTicks(1);
 
+    private static TimeSpan Quiet { get; } = TimeSpan.FromSeconds(1);
+
     private FakeTimeProvider Time { get; } = new(Start);
 
     private async ValueTask<ConsulWatchPace> SpendTheBurstAsync(CancellationToken cancellationToken)
@@ -117,8 +119,7 @@ public sealed class ConsulWatchPaceTests
     public async Task WaitAsync_ReadsAfterAQuietSecond_CompleteAtOnceForAWholeBurst()
     {
         var pace = await SpendTheBurstAsync(TestContext.Current.CancellationToken);
-        var quiet = TimeSpan.FromSeconds(1);
-        Time.Advance(quiet);
+        Time.Advance(Quiet);
         await pace.WaitAsync(TestContext.Current.CancellationToken);
 
         var waiting = pace.WaitAsync(TestContext.Current.CancellationToken).AsTask();
@@ -130,8 +131,7 @@ public sealed class ConsulWatchPaceTests
     public async Task WaitAsync_ThirdReadAfterAQuietSecond_WaitsForTheRefill()
     {
         var pace = await SpendTheBurstAsync(TestContext.Current.CancellationToken);
-        var quiet = TimeSpan.FromSeconds(1);
-        Time.Advance(quiet);
+        Time.Advance(Quiet);
         await pace.WaitAsync(TestContext.Current.CancellationToken);
         await pace.WaitAsync(TestContext.Current.CancellationToken);
 

@@ -733,6 +733,7 @@ public sealed class ConsulCoordinationBuilderExtensionsTests : IDisposable
     }
 
     #endregion
+
     #region TokenMessage Property Tests
 
     [Fact]

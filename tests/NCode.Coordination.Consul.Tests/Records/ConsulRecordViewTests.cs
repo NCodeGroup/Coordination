@@ -11,9 +11,6 @@ namespace NCode.Coordination.Consul.Records.Tests;
 
 public sealed class ConsulRecordViewTests
 {
-    private const string UnreadableMessage =
-        "A value under the provider's key prefix in Consul isn't one the provider wrote, so the operation stopped.";
-
     private const ulong FirstIndex = 7;
 
     private const ulong SecondIndex = 8;
@@ -72,7 +69,7 @@ public sealed class ConsulRecordViewTests
     {
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(UnreadableMessage, exception.Message);
+        Assert.Equal(ConsulStates.UnreadableMessage, exception.Message);
     }
 
     private static ConsulRecordView ViewOf(params ConsulKvEntry[] entries)
