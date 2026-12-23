@@ -24,6 +24,10 @@ public sealed class ConsulGrantorTests : IDisposable
 
     private const string OtherPath = "ncode-coordination/prod/ttcell/_l/tother/";
 
+    private const string ReadRoute = "/v1/kv/ncode-coordination/prod/ttcell/_l/tres/?consistent";
+
+    private const string OtherSessionText = "1a5b9365-3088-a869-c00d-e43ed5a0143e";
+
     private const string GrantName = "grant";
 
     private const string BoundRenewalMessage =
@@ -71,6 +75,10 @@ public sealed class ConsulGrantorTests : IDisposable
 
     private static byte[] Value { get; } = ConsulStates.WriteGrant(Resource, Owner);
 
+    private static byte[] Data { get; } = "node-a"u8.ToArray();
+
+    private static byte[] ValueWithData { get; } = ConsulStates.WriteGrant(Resource, Owner, Data);
+
     private static ConsulKeys Keys { get; } = new(ConsulTestScope.KeyPrefix);
 
     private static long WrittenBucket { get; } = ConsulDeadline.BucketOf(WrittenDeadline);
@@ -107,6 +115,21 @@ public sealed class ConsulGrantorTests : IDisposable
             Key = GrantPath,
             Value = value,
             Flags = deadline,
+            CreateIndex = StoredIndex,
+            ModifyIndex = StoredIndex,
+        };
+
+        return ConsulScriptedAnswer.Stored(entry);
+    }
+
+    private static ConsulScriptedAnswer StoredFor(string session, OwnerToken owner)
+    {
+        var value = ConsulStates.WriteGrant(Resource, owner);
+        var entry = new ConsulKvEntry
+        {
+            Key = GrantPath,
+            Value = value,
+            Session = session,
             CreateIndex = StoredIndex,
             ModifyIndex = StoredIndex,
         };
@@ -242,14 +265,14 @@ public sealed class ConsulGrantorTests : IDisposable
     }
 
     [Fact]
-    public void Prepare_Terms_WritesTheResourceAndTheOwnerInTheValue()
+    public void Prepare_Terms_PublishesNoData()
     {
         var handler = new ConsulScriptedHandler();
         var grantor = CreateGrantor(handler);
 
         var write = Prepare(grantor, Bound);
 
-        Assert.Equal(Value, write.Value);
+        Assert.True(write.Data.IsEmpty);
     }
 
     [Fact]
@@ -401,6 +424,52 @@ public sealed class ConsulGrantorTests : IDisposable
     }
 
     [Fact]
+    public async Task CreateAsync_TimeToLive_WritesTheResourceAndTheOwnerInTheValue()
+    {
+        var created = Created();
+        var handler = new ConsulScriptedHandler(created);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Expiring);
+        var attempt = AttemptOf(null);
+
+        await grantor.CreateAsync(write, attempt, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[0].KvOperations();
+        Assert.Equal(Value, operations[1].Value);
+    }
+
+    [Fact]
+    public async Task CreateAsync_Session_LocksTheResourceAndTheOwnerInTheValue()
+    {
+        var created = Created();
+        var handler = new ConsulScriptedHandler(created);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Bound);
+        var attempt = AttemptOf(null);
+
+        await grantor.CreateAsync(write, attempt, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[0].KvOperations();
+        Assert.Equal(Value, operations[2].Value);
+    }
+
+    [Fact]
+    public async Task CreateAsync_GrantThatPublishesData_WritesTheDataInTheValue()
+    {
+        var created = Created();
+        var handler = new ConsulScriptedHandler(created);
+        var grantor = CreateGrantor(handler);
+        var prepared = Prepare(grantor, Expiring);
+        var write = prepared with { Data = Data };
+        var attempt = AttemptOf(null);
+
+        await grantor.CreateAsync(write, attempt, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[0].KvOperations();
+        Assert.Equal(ValueWithData, operations[1].Value);
+    }
+
+    [Fact]
     public async Task CreateAsync_KeyPastItsDeadline_ReplacesItWithADeleteCasOfItsIndex()
     {
         var created = Created();
@@ -513,6 +582,202 @@ public sealed class ConsulGrantorTests : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.True(exception.OutcomeUnknown);
         Assert.Equal(ConsulGrants.NoIndexMessage, exception.Message);
+    }
+
+    #endregion
+
+    #region AcquireAsync Tests
+
+    [Fact]
+    public async Task AcquireAsync_NullWrite_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var grantor = CreateGrantor(handler);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            grantor.AcquireAsync(null!, GrantPath, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("write", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_NullPath_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Expiring);
+
+        var exception = await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            grantor.AcquireAsync(write, null!, TestContext.Current.CancellationToken).AsTask()
+        );
+
+        Assert.Equal("path", exception.ParamName);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_FreeKey_ReadsItConsistentlyFirst()
+    {
+        var created = Created();
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound, created);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Expiring);
+
+        await grantor.AcquireAsync(write, GrantPath, TestContext.Current.CancellationToken);
+
+        var requests = handler.Requests;
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(ReadRoute, requests[0].Target);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_FreeKey_ReturnsTheGrantItCreated()
+    {
+        var created = Created();
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound, created);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Expiring);
+
+        var outcome = await grantor.AcquireAsync(
+            write,
+            GrantPath,
+            TestContext.Current.CancellationToken
+        );
+
+        var expected = new FencingToken((long)CreatedIndex);
+        Assert.Equal(LeaseAcquireStatus.Acquired, outcome.Status);
+        Assert.Equal(expected, outcome.Token);
+        Assert.Equal(Owner, outcome.Owner);
+        Assert.Null(outcome.Holder);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_KeyPastItsDeadline_ReplacesItWithADeleteCasOfItsIndex()
+    {
+        var past = Stored(PastDeadline, Value);
+        var created = Created();
+        var handler = new ConsulScriptedHandler(past, created);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Expiring);
+
+        await grantor.AcquireAsync(write, GrantPath, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
+        Assert.Equal(ConsulTxnKv.Verbs.DeleteCas, operations[0].Verb);
+        Assert.Equal(StoredIndex, operations[0].Index);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_LiveKey_ReturnsHeldWithoutATransaction()
+    {
+        var live = Stored(LiveDeadline, Value);
+        var handler = new ConsulScriptedHandler(live);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Expiring);
+
+        var outcome = await grantor.AcquireAsync(
+            write,
+            GrantPath,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(ConsulGrantOutcome.Held, outcome);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_KeyThatAnotherSessionHolds_ReturnsHeld()
+    {
+        var held = StoredFor(OtherSessionText, OtherOwner);
+        var handler = new ConsulScriptedHandler(held);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Bound);
+
+        var outcome = await grantor.AcquireAsync(
+            write,
+            GrantPath,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(ConsulGrantOutcome.Held, outcome);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_KeyThatTheSessionHolds_ReturnsTheGrantItHolds()
+    {
+        var held = StoredFor(SessionText, OtherOwner);
+        var handler = new ConsulScriptedHandler(held);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Bound);
+
+        var outcome = await grantor.AcquireAsync(
+            write,
+            GrantPath,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Equal(LeaseAcquireStatus.Acquired, outcome.Status);
+        Assert.Equal(Token, outcome.Token);
+        Assert.Equal(OtherOwner, outcome.Owner);
+        Assert.NotNull(outcome.Holder);
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_SessionEnded_ReturnsSessionEnded()
+    {
+        var ended = ConsulScriptedAnswer.RolledBack(0);
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound, ended);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Bound);
+
+        var outcome = await grantor.AcquireAsync(
+            write,
+            GrantPath,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(ConsulGrantOutcome.SessionEnded, outcome);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_LockRefused_ReturnsHeld()
+    {
+        var refused = ConsulScriptedAnswer.RolledBack(2);
+        var handler = new ConsulScriptedHandler(
+            ConsulScriptedAnswer.NotFound,
+            refused,
+            ConsulScriptedAnswer.NotFound
+        );
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Bound);
+
+        var outcome = await grantor.AcquireAsync(
+            write,
+            GrantPath,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(ConsulGrantOutcome.Held, outcome);
+    }
+
+    [Fact]
+    public async Task AcquireAsync_KeyCreatedBeforeTheWrite_ReadsItAgain()
+    {
+        var changed = ConsulScriptedAnswer.RolledBack(0);
+        var live = Stored(LiveDeadline, Value);
+        var handler = new ConsulScriptedHandler(ConsulScriptedAnswer.NotFound, changed, live);
+        var grantor = CreateGrantor(handler);
+        var write = Prepare(grantor, Expiring);
+
+        var outcome = await grantor.AcquireAsync(
+            write,
+            GrantPath,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.Same(ConsulGrantOutcome.Held, outcome);
+        Assert.Equal(3, handler.Requests.Count);
     }
 
     #endregion
@@ -640,6 +905,19 @@ public sealed class ConsulGrantorTests : IDisposable
         Assert.Equal(NoDeadline, operations[2].Flags);
         Assert.Equal(RegistrationPath, operations[3].Key);
         Assert.Equal(NoDeadline, operations[3].Flags);
+    }
+
+    [Fact]
+    public async Task RenewAsync_KeyOfTheGrant_WritesTheValueItRead()
+    {
+        var live = Stored(LiveDeadline, ValueWithData);
+        var handler = new ConsulScriptedHandler(live, ConsulScriptedAnswer.Applied);
+        var grantor = CreateGrantor(handler);
+
+        await grantor.RenewAsync(Held, TimeToLive, TestContext.Current.CancellationToken);
+
+        var operations = handler.Requests[1].KvOperations();
+        Assert.Equal(ValueWithData, operations[1].Value);
     }
 
     [Fact]

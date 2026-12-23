@@ -44,16 +44,6 @@ internal sealed class ConsulLeaseService(ConsulStore store, IConsulTokens tokens
     /// </summary>
     private ConsulKeys Keys => Store.Keys;
 
-    /// <summary>
-    /// Gets the clock that the deadlines are measured on.
-    /// </summary>
-    private TimeProvider Time => Store.Time;
-
-    /// <summary>
-    /// Gets the loop that repeats an attempt that another writer's change stopped.
-    /// </summary>
-    private ConsulConflicts Conflicts => Store.Conflicts;
-
     /// <inheritdoc />
     /// <remarks>
     /// The operation reads the resource's key consistently. A live key is held, unless the terms' session locks it,
@@ -82,10 +72,19 @@ internal sealed class ConsulLeaseService(ConsulStore store, IConsulTokens tokens
         }
 
         var path = Keys.ForKey(resource, ConsulKeys.Leases);
-
-        return await Conflicts
-            .RunAsync(token => AcquireOnceAsync(write, path, token), cancellationToken)
+        var outcome = await Grantor
+            .AcquireAsync(write, path, cancellationToken)
             .ConfigureAwait(false);
+        if (outcome is not { Token: { } token, Owner: { } holder })
+        {
+            return outcome.Status == LeaseAcquireStatus.SessionEnded
+                ? LeaseAcquireResult.SessionEnded
+                : LeaseAcquireResult.Held;
+        }
+
+        var grant = new LeaseGrant(resource, token, holder, terms);
+
+        return LeaseAcquireResult.Acquired(grant);
     }
 
     /// <inheritdoc />
@@ -168,66 +167,6 @@ internal sealed class ConsulLeaseService(ConsulStore store, IConsulTokens tokens
         var stored = found.Entries[0];
 
         return ConsulDeadline.IsPast(stored.Flags, now) ? null : stored.Flags;
-    }
-
-    /// <summary>
-    /// Makes one attempt to acquire a lease.
-    /// </summary>
-    /// <param name="write">The grant.</param>
-    /// <param name="path">The path of the resource's key.</param>
-    /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>Whether the attempt decided, and the result.</returns>
-    /// <exception cref="CoordinationException">
-    /// A request failed, Consul refused a write, or a value isn't one the provider wrote.
-    /// </exception>
-    private async ValueTask<(bool Done, LeaseAcquireResult Result)> AcquireOnceAsync(
-        ConsulGrantWrite write,
-        string path,
-        CancellationToken cancellationToken
-    )
-    {
-        var now = ConsulDeadline.Now(Time);
-        var stored = await Store.ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
-        if (stored is not null && !ConsulDeadline.IsPast(stored.Flags, now))
-        {
-            // A live grant holds the resource: the session that holds it gets its grant back.
-            var terms = write.Terms;
-            if (
-                !terms.IsBoundToSession
-                || !string.Equals(stored.Session, terms.Session.Value, StringComparison.Ordinal)
-            )
-            {
-                return (true, LeaseAcquireResult.Held);
-            }
-
-            var (token, owner) = ConsulGrants.ReadGrant(stored);
-            var existing = new LeaseGrant(write.Resource, token, owner, terms);
-
-            return (true, LeaseAcquireResult.Acquired(existing));
-        }
-
-        var attempt = new ConsulGrantAttempt
-        {
-            Path = path,
-            Now = now,
-            Stored = stored,
-        };
-        var (done, status, created) = await Grantor
-            .CreateAsync(write, attempt, cancellationToken)
-            .ConfigureAwait(false);
-        if (created is not null)
-        {
-            var grant = new LeaseGrant(write.Resource, created, write.Owner, write.Terms);
-
-            return (true, LeaseAcquireResult.Acquired(grant));
-        }
-
-        var result =
-            status == LeaseAcquireStatus.SessionEnded
-                ? LeaseAcquireResult.SessionEnded
-                : LeaseAcquireResult.Held;
-
-        return (done, result);
     }
 
     /// <summary>
