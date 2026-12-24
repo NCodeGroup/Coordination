@@ -1,6 +1,6 @@
 # 1035. The providers log every failure their background work catches, with event ids of their own
 
-- **Status:** Proposed (amended by 1061)
+- **Status:** Proposed (amended by 1061 and 1062)
 - **Date:** 2026-11-28
 - **Deciders:** NCode Group
 
