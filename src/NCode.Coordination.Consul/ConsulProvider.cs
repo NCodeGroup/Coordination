@@ -18,6 +18,7 @@ using NCode.Coordination.Consul.Sequences;
 using NCode.Coordination.Consul.Server;
 using NCode.Coordination.Consul.Sessions;
 using NCode.Coordination.Consul.Sets;
+using NCode.Coordination.Consul.Tallies;
 using NCode.Coordination.Consul.Watches;
 
 namespace NCode.Coordination.Consul;
@@ -131,6 +132,8 @@ internal class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDispos
         // A watch's pauses run on the system clock too, as the waits between attempts do.
         var watchLogger = host.LoggerFactory.CreateLogger<ConsulWatches>();
         Watches = new ConsulWatches(Store, TimeProvider.System, watchLogger);
+        var turnLogger = host.LoggerFactory.CreateLogger<ConsulTurns>();
+        Turns = new ConsulTurns(Store, turnLogger);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
         Services = CreateServices();
@@ -165,6 +168,11 @@ internal class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDispos
     /// Gets what the watches of the services share.
     /// </summary>
     internal ConsulWatches Watches { get; }
+
+    /// <summary>
+    /// Gets the turns that the provider takes to write counters, sequences and topics that other instances write too.
+    /// </summary>
+    internal ConsulTurns Turns { get; }
 
     /// <summary>
     /// Gets the transport whose client sends the requests, which the provider disposes.
@@ -290,17 +298,53 @@ internal class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDispos
         return Services.GetValueOrDefault(serviceType);
     }
 
+    private ConsulTallies<CounterIncrement[], CounterBatchResult> CounterTallies()
+    {
+        var runner = new ConsulCounterRunner(Store, Turns);
+
+        return new ConsulTallies<CounterIncrement[], CounterBatchResult>(
+            runner,
+            ConsulCounterRunner.MaxCounters,
+            int.MaxValue
+        );
+    }
+
+    private ConsulTallies<ConsulSequenceAdd, long> SequenceTallies()
+    {
+        var runner = new ConsulSequenceRunner(Store, Turns);
+
+        return new ConsulTallies<ConsulSequenceAdd, long>(
+            runner,
+            ConsulSequenceRunner.MaxSequences,
+            int.MaxValue
+        );
+    }
+
+    private ConsulTallies<ConsulTopicPublish, bool> TopicTallies()
+    {
+        var runner = new ConsulTopicRunner(Store, Turns);
+
+        return new ConsulTallies<ConsulTopicPublish, bool>(
+            runner,
+            ConsulTopicRunner.MaxTopics,
+            Server.Settings.MessagesPerTopic
+        );
+    }
+
     /// <summary>
     /// Creates the primitive services over what they share.
     /// </summary>
     /// <returns>The services by the interface that each implements.</returns>
     private FrozenDictionary<Type, object> CreateServices()
     {
+        var counterTallies = CounterTallies();
+        var sequenceTallies = SequenceTallies();
+        var topicTallies = TopicTallies();
         var services = new Dictionary<Type, object>
         {
             [typeof(IOccurrenceService)] = new ConsulOccurrenceService(Store),
-            [typeof(ICounterService)] = new ConsulCounterService(Store),
-            [typeof(ISequenceService)] = new ConsulSequenceService(Store),
+            [typeof(ICounterService)] = new ConsulCounterService(Store, counterTallies),
+            [typeof(ISequenceService)] = new ConsulSequenceService(Store, sequenceTallies),
             [typeof(ISetService)] = new ConsulSetService(Store),
             [typeof(IRecordService)] = new ConsulRecordService(Store),
             [typeof(ISessionService)] = new ConsulSessionService(Store),
@@ -310,7 +354,11 @@ internal class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDispos
             [typeof(IElectionService)] = new ConsulElectionService(Store, Tokens, Watches),
             [typeof(IMembershipService)] = new ConsulMembershipService(Store, Watches),
             [typeof(IRecordWatchService)] = new ConsulRecordWatchService(Store, Watches),
-            [typeof(INotificationService)] = new ConsulNotificationService(Store, Watches),
+            [typeof(INotificationService)] = new ConsulNotificationService(
+                Store,
+                Watches,
+                topicTallies
+            ),
         };
 
         return services.ToFrozenDictionary();

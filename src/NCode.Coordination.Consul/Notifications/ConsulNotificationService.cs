@@ -5,22 +5,27 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using NCode.Coordination.Consul.Keys;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Tallies;
 using NCode.Coordination.Consul.Watches;
-using NCode.Coordination.Consul.Wire;
 
 namespace NCode.Coordination.Consul.Notifications;
 
 /// <summary>
 /// The notifications of the Consul provider: a topic is a key that holds the number of its last message and its most
-/// recent messages, which a publish writes again in a check-and-set, and a subscription takes the answers of the
+/// recent messages, which the publishes that share a transaction write again in a check-and-set,
+/// and a subscription takes the answers of the
 /// blocking reads that the provider's subscriptions of its topic share.
 /// </summary>
 /// <param name="store">What the services of the primitives share.</param>
 /// <param name="watches">What the watches of the provider share.</param>
-/// <exception cref="ArgumentNullException">The store or what the watches share is null.</exception>
-// ADR-1005, ADR-1015 rule 6 and ADR-1043 rules 1 to 3, 8 and 9.
-internal class ConsulNotificationService(ConsulStore store, ConsulWatches watches)
-    : INotificationService
+/// <param name="tallies">The front end that groups the publishes of the provider's calls.</param>
+/// <exception cref="ArgumentNullException">An argument is null.</exception>
+// ADR-1005, ADR-1015 rule 6, ADR-1043 rules 1 to 3, 8 and 9, and ADR-1064 rule 1.
+internal class ConsulNotificationService(
+    ConsulStore store,
+    ConsulWatches watches,
+    ConsulTallies<ConsulTopicPublish, bool> tallies
+) : INotificationService
 {
     /// <summary>
     /// Gets the message that refuses a payload longer than <see cref="CoordinationLimits.MaxPayloadLength"/> bytes.
@@ -53,9 +58,10 @@ internal class ConsulNotificationService(ConsulStore store, ConsulWatches watche
     private ConsulKeys Keys => Store.Keys;
 
     /// <summary>
-    /// Gets the loop that repeats an attempt that another writer's change stopped.
+    /// Gets the front end that groups the publishes of the provider's calls.
     /// </summary>
-    private ConsulConflicts Conflicts => Store.Conflicts;
+    private ConsulTallies<ConsulTopicPublish, bool> Tallies { get; } =
+        tallies ?? throw new ArgumentNullException(nameof(tallies));
 
     /// <summary>
     /// Gets the most messages that a topic's key keeps.
@@ -64,9 +70,10 @@ internal class ConsulNotificationService(ConsulStore store, ConsulWatches watche
 
     /// <inheritdoc />
     /// <remarks>
-    /// The operation reads the topic's key consistently, then writes it again with the next number and the message
-    /// after the most recent ones it keeps, in a transaction that holds only while the key is as the read found it,
-    /// and tries again when another publish changed it. The key is never deleted, so its numbers never start over.
+    /// The operation shares a transaction with the publishes of this provider to the topic at the same time: it reads
+    /// the topic's key consistently, then writes it again with the next numbers and the messages after the most recent
+    /// ones it keeps, in a transaction that holds only while the key is as the read found it, and tries again when
+    /// another publish changed it. The key is never deleted, so its numbers never start over.
     /// </remarks>
     /// <exception cref="ArgumentException">The payload is longer than the limit.</exception>
     public async ValueTask PublishAsync(
@@ -85,11 +92,12 @@ internal class ConsulNotificationService(ConsulStore store, ConsulWatches watche
 
         ConsulCall.Check(options, cancellationToken);
 
-        var message = payload.ToArray();
+        var path = Keys.ForKey(topic, ConsulKeys.Topics);
+        var bytes = payload.ToArray();
+        var publish = new ConsulTopicPublish(topic, path, bytes);
+        ConsulTallyTarget[] targets = [new ConsulTallyTarget(topic, path)];
 
-        await Conflicts
-            .RunAsync(token => PublishOnceAsync(topic, message, token), cancellationToken)
-            .ConfigureAwait(false);
+        await Tallies.AddAsync(publish, targets, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -110,36 +118,6 @@ internal class ConsulNotificationService(ConsulStore store, ConsulWatches watche
         ConsulCall.Check(options, cancellationToken);
 
         return SubscribeCoreAsync(topic, cancellationToken);
-    }
-
-    /// <summary>
-    /// Makes one attempt to publish a message.
-    /// </summary>
-    /// <param name="topic">The topic.</param>
-    /// <param name="payload">The payload, which the attempt keeps in the topic's key.</param>
-    /// <param name="cancellationToken">The token that cancels the call.</param>
-    /// <returns>Whether the attempt published the message, which ends the attempts.</returns>
-    /// <exception cref="CoordinationException">
-    /// A request failed, Consul refused the write, or the key's value isn't one the provider wrote.
-    /// </exception>
-    private async ValueTask<(bool Done, bool Result)> PublishOnceAsync(
-        CoordinationKey topic,
-        byte[] payload,
-        CancellationToken cancellationToken
-    )
-    {
-        var path = Keys.ForKey(topic, ConsulKeys.Topics);
-        var stored = await Store.ReadKeyAsync(path, cancellationToken).ConfigureAwait(false);
-        var current = ConsulTopic.Read(stored);
-        var next = current.Append(payload, Kept);
-        var value = next.Write(topic);
-        var unchanged = ConsulOperations.Unchanged(path, stored);
-        var set = ConsulOperations.Set(path, value, 0);
-        ConsulTxnKv[] operations = [unchanged, set];
-
-        var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
-
-        return (failed == ConsulStore.Applied, true);
     }
 
     /// <summary>
