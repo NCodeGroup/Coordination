@@ -69,13 +69,19 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         return new EtcdConflicts(MaxConflictAttempts, TimeProvider.System, jitter);
     }
 
-    private static async ValueTask<CounterBatchResult> SettleAsync(Task<CounterBatchResult> call) =>
-        await call.WaitAsync(Bound, TestContext.Current.CancellationToken);
+    private static async ValueTask<CounterBatchResult> SettleAsync(
+        Task<CounterBatchResult> call,
+        CancellationToken cancellationToken
+    ) => await call.WaitAsync(Bound, cancellationToken);
 
-    private static async ValueTask EndAsync(PipeWriter writer, string body)
+    private static async ValueTask EndAsync(
+        PipeWriter writer,
+        string body,
+        CancellationToken cancellationToken
+    )
     {
         var bytes = Encoding.UTF8.GetBytes(body);
-        await writer.WriteAsync(bytes, TestContext.Current.CancellationToken);
+        await writer.WriteAsync(bytes, cancellationToken);
         await writer.CompleteAsync();
     }
 
@@ -203,7 +209,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var third = tallies.AddAsync(ToFirst, token).AsTask();
 
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
         var results = await Task.WhenAll(running, second, third).WaitAsync(Bound, token);
         var counts = results.Select(result => result.Counts[0]);
@@ -246,13 +252,13 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         Answer(written);
 
         var second = tallies.AddAsync(ToSecond, token).AsTask();
-        var result = await SettleAsync(second);
+        var result = await SettleAsync(second, token);
 
         Assert.Equal([CountAfterOneStep], result.Counts);
         Assert.False(running.IsCompleted);
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
-        await SettleAsync(running);
+        await EndAsync(write, held, token);
+        await SettleAsync(running, token);
     }
 
     [Fact]
@@ -270,7 +276,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         Answer(written);
 
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
         var results = await Task.WhenAll(running, batch, later).WaitAsync(Bound, token);
         Assert.Equal([CountAfterOneStep, CountAfterOneStep], results[1].Counts);
@@ -298,7 +304,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         Answer(pair);
 
         var held = Held(FirstWriteRevision, Done, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
         var results = await Task.WhenAll(running, first, second, both).WaitAsync(Bound, token);
         Assert.Equal([CountAfterTwoSteps], results[1].Counts);
@@ -325,7 +331,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         Answer(written);
 
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
         await Task.WhenAll(running, withSecond, withThird).WaitAsync(Bound, token);
         var transactions = TransactionsOf(Handler);
@@ -351,10 +357,10 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         await source.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
-        await SettleAsync(running);
-        var result = await SettleAsync(last);
+        await SettleAsync(running, token);
+        var result = await SettleAsync(last, token);
         Assert.Equal([CountAfterTwoSteps], result.Counts);
     }
 
@@ -374,9 +380,9 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         await source.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
-        var result = await SettleAsync(next);
+        var result = await SettleAsync(next, token);
         Assert.Equal([CountAfterTwoSteps], result.Counts);
     }
 
@@ -393,9 +399,9 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var third = tallies.AddAsync(ToFirst, token).AsTask();
 
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
-        await SettleAsync(running);
+        await SettleAsync(running, token);
         var secondFailure = await Assert.ThrowsAsync<CoordinationException>(() => second);
         var thirdFailure = await Assert.ThrowsAsync<CoordinationException>(() => third);
         Assert.Equal(CoordinationErrorCodes.Unavailable, secondFailure.Code);
@@ -416,10 +422,10 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var written = Held(SecondWriteRevision, Done);
         Answer(written);
 
-        await EndAsync(write, "not JSON");
+        await EndAsync(write, "not JSON", token);
 
         await Assert.ThrowsAsync<CoordinationException>(() => running);
-        var result = await SettleAsync(next);
+        var result = await SettleAsync(next, token);
         Assert.Equal([CountAfterOneStep], result.Counts);
         var transactions = TransactionsOf(Handler);
         Assert.Equal(4, transactions.Count);
@@ -440,14 +446,14 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var last = tallies.AddAsync(ToFirst, token).AsTask();
 
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
-        await SettleAsync(running);
+        await SettleAsync(running, token);
         var exception = await Assert.ThrowsAsync<CoordinationException>(() => overflowing);
         Assert.Equal(CoordinationErrorCodes.LimitExceeded, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdCounterService.OverflowMessage, exception.Message);
-        var result = await SettleAsync(last);
+        var result = await SettleAsync(last, token);
         Assert.Equal([CountAfterTwoSteps], result.Counts);
     }
 
@@ -468,7 +474,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         FlowRecorder.Caller.Value = null;
 
         var held = Held(FirstWriteRevision, Done);
-        await EndAsync(write, held);
+        await EndAsync(write, held, token);
 
         await Task.WhenAll(running, waiting).WaitAsync(Bound, token);
         Assert.Equal([RunningCaller, RunningCaller, WaitingCaller], recorder.Callers);

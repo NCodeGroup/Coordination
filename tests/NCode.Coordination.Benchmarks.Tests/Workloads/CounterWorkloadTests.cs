@@ -18,10 +18,13 @@ public sealed class CounterWorkloadTests
     /// Runs the workload against the in-process provider and counts the hosts that registered it.
     /// </summary>
     /// <param name="isSpread">Whether the workload spreads its workers over hosts of its own.</param>
+    /// <param name="cancellationToken">The token that cancels the run.</param>
     /// <returns>The number of hosts besides the run's own.</returns>
-    private static async ValueTask<int> CountOtherHostsAsync(bool isSpread)
+    private static async ValueTask<int> CountOtherHostsAsync(
+        bool isSpread,
+        CancellationToken cancellationToken
+    )
     {
-        var cancellationToken = TestContext.Current.CancellationToken;
         var binding = new ProviderBinding(InProcessCoordinationBuilderExtensions.ProviderName);
         var registrations = 0;
         var server = new BenchmarkServer(
@@ -66,7 +69,9 @@ public sealed class CounterWorkloadTests
     [Fact]
     public async Task RunAsync_NotSpread_BuildsNoOtherHost()
     {
-        var otherHosts = await CountOtherHostsAsync(isSpread: false);
+        var token = TestContext.Current.CancellationToken;
+
+        var otherHosts = await CountOtherHostsAsync(isSpread: false, token);
 
         Assert.Equal(0, otherHosts);
     }
@@ -74,7 +79,9 @@ public sealed class CounterWorkloadTests
     [Fact]
     public async Task RunAsync_Spread_BuildsAHostForEachOfItsProviders()
     {
-        var otherHosts = await CountOtherHostsAsync(isSpread: true);
+        var token = TestContext.Current.CancellationToken;
+
+        var otherHosts = await CountOtherHostsAsync(isSpread: true, token);
 
         Assert.Equal(CounterWorkload.SpreadHosts, otherHosts);
     }
