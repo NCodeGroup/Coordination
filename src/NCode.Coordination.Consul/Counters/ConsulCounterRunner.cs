@@ -74,7 +74,7 @@ internal sealed class ConsulCounterRunner(ConsulStore store, ConsulTurns turns)
         List<ConsulCounterWrite> counters
     )
     {
-        var index = new Dictionary<CoordinationKey, ConsulCounterWrite>();
+        var index = new Dictionary<CoordinationKey, ConsulCounterWrite>(MaxCounters);
         foreach (var call in calls)
         {
             foreach (var increment in call.Input)

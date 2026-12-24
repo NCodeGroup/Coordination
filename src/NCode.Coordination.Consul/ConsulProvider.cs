@@ -323,11 +323,13 @@ internal class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDispos
     private ConsulTallies<ConsulTopicPublish, bool> TopicTallies()
     {
         var runner = new ConsulTopicRunner(Store, Turns);
+        var messagesPerTopic = Server.Settings.MessagesPerTopic;
+        var topicsPerGroup = ConsulTopicRunner.TopicsPerGroup(messagesPerTopic);
 
         return new ConsulTallies<ConsulTopicPublish, bool>(
             runner,
-            ConsulTopicRunner.MaxTopics,
-            Server.Settings.MessagesPerTopic
+            topicsPerGroup,
+            messagesPerTopic
         );
     }
 

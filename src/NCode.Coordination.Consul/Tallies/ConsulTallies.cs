@@ -29,7 +29,7 @@ internal sealed class ConsulTallies<TInput, TResult>(
 
     private Lock Gate { get; } = new();
 
-    private List<ConsulTallyCall<TInput, TResult>> Pending { get; } = [];
+    private Queue<ConsulTallyCall<TInput, TResult>> Pending { get; } = new();
 
     private bool IsRunning { get; set; }
 
@@ -50,15 +50,18 @@ internal sealed class ConsulTallies<TInput, TResult>(
         var call = new ConsulTallyCall<TInput, TResult>(input, targets, cancellationToken);
 
         bool start;
-        lock (Gate)
+
+        // A block, not a using declaration: the drain starts once the gate is released.
+        using (Gate.EnterScope())
         {
-            Pending.Add(call);
+            Pending.Enqueue(call);
             start = !IsRunning;
             IsRunning = true;
         }
 
         if (start)
         {
+            // The task is discarded on purpose: DrainAsync fails the calls of a group whose runner throws.
             _ = Task.Run(() => DrainAsync(), CancellationToken.None);
         }
 
@@ -93,18 +96,19 @@ internal sealed class ConsulTallies<TInput, TResult>(
     // passes an earlier one.
     private List<ConsulTallyCall<TInput, TResult>> TakeGroup()
     {
-        var group = new List<ConsulTallyCall<TInput, TResult>>();
+        var group = new List<ConsulTallyCall<TInput, TResult>>(MaxTargets);
         List<ConsulTallyCall<TInput, TResult>>? canceled = null;
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var counts = new Dictionary<string, int>(MaxTargets, StringComparer.Ordinal);
 
-        lock (Gate)
+        // A block, not a using declaration: the canceled calls fail once the gate is released.
+        using (Gate.EnterScope())
         {
             while (Pending.Count > 0)
             {
-                var call = Pending[0];
+                var call = Pending.Peek();
                 if (call.IsCanceled)
                 {
-                    Pending.RemoveAt(0);
+                    Pending.Dequeue();
                     canceled ??= [];
                     canceled.Add(call);
                     continue;
@@ -115,7 +119,7 @@ internal sealed class ConsulTallies<TInput, TResult>(
                     break;
                 }
 
-                Pending.RemoveAt(0);
+                Pending.Dequeue();
                 group.Add(call);
                 foreach (var target in call.Targets)
                 {

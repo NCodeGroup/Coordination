@@ -19,6 +19,8 @@ public sealed class ConsulTurnsTests : IDisposable
 
     private const string TransactionRoute = "/v1/txn";
 
+    private static TimeSpan ShortTimeout { get; } = TimeSpan.FromMilliseconds(200);
+
     private static TimeSpan Wait { get; } = TimeSpan.FromSeconds(30);
 
     private static ConsulScriptedAnswer RolledBack { get; } = ConsulScriptedAnswer.RolledBack(0);
@@ -34,10 +36,16 @@ public sealed class ConsulTurnsTests : IDisposable
 
     public void Dispose() => Scope.Dispose();
 
-    private ConsulTurns CreateTurns(ConsulScriptedHandler handler)
+    private ConsulTurns CreateTurns(ConsulScriptedHandler handler, TimeSpan? requestTimeout = null)
     {
         var time = new FakeTimeProvider(Start);
-        var store = ConsulScriptedServers.CreateStore(Scope, handler, time);
+        var store = ConsulScriptedServers.CreateStore(
+            Scope,
+            handler,
+            time,
+            ConsulScriptedServers.MaxAttempts,
+            requestTimeout
+        );
 
         return ConsulScriptedServers.CreateTurns(store);
     }
@@ -150,6 +158,25 @@ public sealed class ConsulTurnsTests : IDisposable
         await source.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => taking);
+        Assert.Equal(DestroyRoute, handler.Requests[^1].Target);
+    }
+
+    [Fact]
+    public async Task TakeAsync_WhenTheRequestTimeoutPasses_DestroysTheSessionAndFailsAsUnavailable()
+    {
+        var handler = new ConsulScriptedHandler(
+            Created,
+            ConsulScriptedAnswer.Unanswered,
+            Destroyed
+        );
+        var turns = CreateTurns(handler, ShortTimeout);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await turns.TakeAsync(TurnPath, TestContext.Current.CancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.Equal(ConsulTurns.TimeoutMessage, exception.Message);
         Assert.Equal(DestroyRoute, handler.Requests[^1].Target);
     }
 

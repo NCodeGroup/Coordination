@@ -20,10 +20,22 @@ internal sealed class ConsulTopicRunner(ConsulStore store, ConsulTurns turns)
     : ConsulTallyRunner<ConsulTopicPublish, bool>(store, turns, ConsulKeys.Topics)
 {
     /// <summary>
-    /// The most topics that one group writes: a topic's key holds up to 16 messages of 4 KiB, and the request's body
-    /// stays below the 512 KiB that Consul accepts.
+    /// The most messages, of 4 KiB each, that the topics of one group hold together: with the encoding of their
+    /// values, the request's body stays below the 512 KiB that Consul accepts.
     /// </summary>
-    public const int MaxTopics = 4;
+    public const int MaxMessages = 64;
+
+    /// <summary>
+    /// Gets the most topics that one group writes, for the number of messages that a topic keeps.
+    /// </summary>
+    /// <param name="messagesPerTopic">The number of recent messages that a topic's key holds.</param>
+    /// <returns>The most topics of a group, at least one.</returns>
+    public static int TopicsPerGroup(int messagesPerTopic)
+    {
+        var perTopic = Math.Max(1, messagesPerTopic);
+
+        return Math.Max(1, MaxMessages / perTopic);
+    }
 
     /// <inheritdoc />
     protected override async ValueTask<ConsulTallyResult<bool>[]?> TryAsync(
@@ -32,14 +44,14 @@ internal sealed class ConsulTopicRunner(ConsulStore store, ConsulTurns turns)
         CancellationToken cancellationToken
     )
     {
-        var topics = new Dictionary<string, TopicState>(MaxTopics, StringComparer.Ordinal);
-        var order = new List<TopicState>(MaxTopics);
+        var topics = new Dictionary<string, ConsulTopicState>(calls.Count, StringComparer.Ordinal);
+        var order = new List<ConsulTopicState>(calls.Count);
         foreach (var call in calls)
         {
             var publish = call.Input;
             if (!topics.ContainsKey(publish.Path))
             {
-                var state = new TopicState(publish.Topic, publish.Path);
+                var state = new ConsulTopicState(publish.Topic, publish.Path);
                 topics.Add(publish.Path, state);
                 order.Add(state);
             }
@@ -52,11 +64,17 @@ internal sealed class ConsulTopicRunner(ConsulStore store, ConsulTurns turns)
             operations.Add(turnGuard);
         }
 
-        foreach (var state in order)
+        var reads = new Task<ConsulKvEntry?>[order.Count];
+        for (var position = 0; position < order.Count; position++)
         {
-            state.Stored = await Store
-                .ReadKeyAsync(state.Path, cancellationToken)
-                .ConfigureAwait(false);
+            reads[position] = Store.ReadKeyAsync(order[position].Path, cancellationToken).AsTask();
+        }
+
+        var found = await Task.WhenAll(reads).ConfigureAwait(false);
+        for (var position = 0; position < order.Count; position++)
+        {
+            var state = order[position];
+            state.Stored = found[position];
             state.Current = ConsulTopic.Read(state.Stored);
             var check = ConsulOperations.Unchanged(state.Path, state.Stored);
             operations.Add(check);
@@ -81,16 +99,5 @@ internal sealed class ConsulTopicRunner(ConsulStore store, ConsulTurns turns)
         var failed = await Store.TransactAsync(operations, cancellationToken).ConfigureAwait(false);
 
         return failed == ConsulStore.Applied ? results : null;
-    }
-
-    private sealed class TopicState(CoordinationKey topic, string path)
-    {
-        public CoordinationKey Topic { get; } = topic;
-
-        public string Path { get; } = path;
-
-        public ConsulKvEntry? Stored { get; set; }
-
-        public ConsulTopic Current { get; set; } = ConsulTopic.Empty;
     }
 }

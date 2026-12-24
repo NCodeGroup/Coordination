@@ -38,14 +38,17 @@ internal sealed class ConsulSequenceRunner(ConsulStore store, ConsulTurns turns)
         CancellationToken cancellationToken
     )
     {
-        var sequences = new Dictionary<string, SequenceState>(MaxSequences, StringComparer.Ordinal);
-        var order = new List<SequenceState>(MaxSequences);
+        var sequences = new Dictionary<string, ConsulSequenceState>(
+            MaxSequences,
+            StringComparer.Ordinal
+        );
+        var order = new List<ConsulSequenceState>(MaxSequences);
         foreach (var call in calls)
         {
             var add = call.Input;
             if (!sequences.ContainsKey(add.Path))
             {
-                var state = new SequenceState(add.Key, add.Path);
+                var state = new ConsulSequenceState(add.Key, add.Path);
                 sequences.Add(add.Path, state);
                 order.Add(state);
             }
@@ -111,7 +114,7 @@ internal sealed class ConsulSequenceRunner(ConsulStore store, ConsulTurns turns)
     }
 
     private async ValueTask ReadAsync(
-        List<SequenceState> order,
+        List<ConsulSequenceState> order,
         CancellationToken cancellationToken
     )
     {
@@ -131,18 +134,5 @@ internal sealed class ConsulSequenceRunner(ConsulStore store, ConsulTurns turns)
             state.Stored = found[position].First;
             state.Last = ConsulStates.CountOf(state.Stored);
         }
-    }
-
-    private sealed class SequenceState(CoordinationKey key, string path)
-    {
-        public CoordinationKey Key { get; } = key;
-
-        public string Path { get; } = path;
-
-        public ConsulKvEntry? Stored { get; set; }
-
-        public long Last { get; set; }
-
-        public bool Changed { get; set; }
     }
 }

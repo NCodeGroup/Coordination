@@ -11,7 +11,7 @@ public sealed class ConsulBenchmarkTests
     #region Provider Property Tests
 
     [BenchmarkServerFact]
-    public async Task Provider_AgainstDocker_ReportsEveryWorkloadOnEachServerWithZeroErrorsExceptWhereWritesContend()
+    public async Task Provider_AgainstDocker_ReportsEveryWorkloadOnEachServerWithZeroErrors()
     {
         string[] servers = ["consul-21", "consul-20"];
         string[] workloads =

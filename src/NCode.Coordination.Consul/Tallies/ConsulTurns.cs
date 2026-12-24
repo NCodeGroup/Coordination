@@ -33,7 +33,9 @@ internal sealed class ConsulTurns(ConsulStore store, ILogger<ConsulTurns> logger
 
     private const string SessionName = "ncode-coordination-turn";
 
-    private static readonly TimeSpan PauseCeiling = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan FirstPauseCeiling = TimeSpan.FromMilliseconds(20);
+
+    private static readonly TimeSpan LastPauseCeiling = TimeSpan.FromMilliseconds(200);
 
     private ConsulStore Store { get; } = store ?? throw new ArgumentNullException(nameof(store));
 
@@ -87,6 +89,7 @@ internal sealed class ConsulTurns(ConsulStore store, ILogger<ConsulTurns> logger
                 );
             }
 
+            var ceiling = FirstPauseCeiling;
             while (true)
             {
                 var lockKey = ConsulOperations.Set(turnPath, [], 0);
@@ -99,7 +102,8 @@ internal sealed class ConsulTurns(ConsulStore store, ILogger<ConsulTurns> logger
                     return new ConsulTurn(turnPath, session, this);
                 }
 
-                await Store.Conflicts.PauseAsync(PauseCeiling, linked.Token).ConfigureAwait(false);
+                await Store.Conflicts.PauseAsync(ceiling, linked.Token).ConfigureAwait(false);
+                ceiling = ceiling * 2 > LastPauseCeiling ? LastPauseCeiling : ceiling * 2;
             }
         }
         catch (OperationCanceledException)

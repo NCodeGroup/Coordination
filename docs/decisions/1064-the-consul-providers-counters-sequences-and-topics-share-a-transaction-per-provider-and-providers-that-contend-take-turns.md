@@ -50,12 +50,13 @@ call.**
    [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
    has it.
 2. **Turns.** An instance whose transaction lost three tries takes a turn, as ADR-1060 rules 5 to 7 have it, held by
-   held by a key that a session of the provider's own locks, in place of rule 8's lease, so the turn ends when the
+   a key that a session of the provider's own locks, in place of rule 8's lease, so the turn ends when the
    session ends. The session has the shortest time to live Consul grants, 10 seconds, deletes its keys and has no lock
    delay; a holder that dies holds the others up for about 20 seconds, as the References record. The turn's key is
    named for the lowest-sorted key path of the group, and a group holds the writes of one keyspace, so two groups that
-   share a key share a turn. A group holds at most 20 counters or 20 sequences, and at most 4 topics, each with at most
-   `MessagesPerTopic` messages, which keeps a transaction under 64 operations and its body under half a megabyte.
+   share a key share a turn. A group holds at most 20 counters or 20 sequences, and as many topics as together hold
+   at most 64 messages of 4 KiB, each topic with at most `MessagesPerTopic` messages, which keeps a transaction under
+   64 operations and its body under half a megabyte.
 3. **What stays.** ADR-1040 rule 4's loop stays for every other operation, a set's add among them, and
    `MaxConflictAttempts` of 3 or less turns turns off, as on etcd.
 

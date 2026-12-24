@@ -148,7 +148,8 @@ internal class ConsulCounterService(
     /// <remarks>
     /// The operation shares a transaction with the calls of this provider that write counters at the same time: it
     /// reads every counter, decides each call in order exactly as the in-process service does, and writes the changed
-    /// counters in one transaction that holds only while no counter changed, and repeats while one did. A sum past <see cref="long.MaxValue"/> fails as <c>limit-exceeded</c>, not applied.
+    /// counters in one transaction that holds only while no counter changed, and repeats while one did. A sum past
+    /// <see cref="long.MaxValue"/> fails as <c>limit-exceeded</c>, not applied.
     /// </remarks>
     public async ValueTask<CounterBatchResult> IncrementBatchAsync(
         IReadOnlyList<CounterIncrement> increments,

@@ -12,9 +12,8 @@ namespace NCode.Coordination.Consul.Notifications;
 
 /// <summary>
 /// The notifications of the Consul provider: a topic is a key that holds the number of its last message and its most
-/// recent messages, which the publishes that share a transaction write again in a check-and-set,
-/// and a subscription takes the answers of the
-/// blocking reads that the provider's subscriptions of its topic share.
+/// recent messages, which the publishes that share a transaction write again in a check-and-set, and a subscription
+/// takes the answers of the blocking reads that the provider's subscriptions of its topic share.
 /// </summary>
 /// <param name="store">What the services of the primitives share.</param>
 /// <param name="watches">What the watches of the provider share.</param>

@@ -32,14 +32,22 @@ internal static class ConsulScriptedServers
     /// </summary>
     /// <param name="scope">The scope that disposes the seam's client with the test.</param>
     /// <param name="handler">The handler that answers and records the requests.</param>
+    /// <param name="requestTimeout">The time a request may take, or null for the default.</param>
     /// <returns>The seam.</returns>
-    public static ConsulServer CreateServer(ConsulTestScope scope, ConsulScriptedHandler handler)
+    public static ConsulServer CreateServer(
+        ConsulTestScope scope,
+        ConsulScriptedHandler handler,
+        TimeSpan? requestTimeout = null
+    )
     {
         var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         var transport = ConsulTransport.FromHostClient(client);
         scope.Own(transport);
         scope.Own(client);
-        var settings = new ConsulSettings(Address, ConsulTestScope.KeyPrefix);
+        var settings = new ConsulSettings(Address, ConsulTestScope.KeyPrefix)
+        {
+            RequestTimeout = requestTimeout ?? ConsulSettings.DefaultRequestTimeout,
+        };
 
         return new ConsulServer(transport, settings);
     }
@@ -51,21 +59,25 @@ internal static class ConsulScriptedServers
     /// <param name="scope">The scope that disposes the seam's client with the test.</param>
     /// <param name="handler">The handler that answers and records the requests.</param>
     /// <param name="time">The clock that the deadlines are measured on.</param>
+    /// <param name="maxAttempts">The most attempts of an operation.</param>
+    /// <param name="requestTimeout">The time a request may take, or null for the default.</param>
     /// <returns>The store.</returns>
     public static ConsulStore CreateStore(
         ConsulTestScope scope,
         ConsulScriptedHandler handler,
-        TimeProvider time
+        TimeProvider time,
+        int maxAttempts = MaxAttempts,
+        TimeSpan? requestTimeout = null
     )
     {
-        var server = CreateServer(scope, handler);
+        var server = CreateServer(scope, handler, requestTimeout);
         var keys = new ConsulKeys(ConsulTestScope.KeyPrefix);
         var expiry = new ConsulExpiryIndex(keys);
         var jitter = new ZeroJitter();
 
         // As the provider does, the waits between attempts run on the system clock and only the deadlines on the
         // test's clock, which may be a fake one that moves only when the test moves it.
-        var conflicts = new ConsulConflicts(MaxAttempts, TimeProvider.System, jitter);
+        var conflicts = new ConsulConflicts(maxAttempts, TimeProvider.System, jitter);
 
         return new ConsulStore
         {
@@ -144,10 +156,13 @@ internal static class ConsulScriptedServers
         var turns = CreateTurns(store);
         var runner = new ConsulTopicRunner(store, turns);
 
+        var messagesPerTopic = store.Server.Settings.MessagesPerTopic;
+        var topicsPerGroup = ConsulTopicRunner.TopicsPerGroup(messagesPerTopic);
+
         return new ConsulTallies<ConsulTopicPublish, bool>(
             runner,
-            ConsulTopicRunner.MaxTopics,
-            store.Server.Settings.MessagesPerTopic
+            topicsPerGroup,
+            messagesPerTopic
         );
     }
 
