@@ -44,7 +44,7 @@ Consul providers, further vendor profiles and the native server follow as additi
    kit for it against a real server; one that has none is held back from the release.
 3. **The first consumer before the freeze.** The first stable release is cut after the first-consumer adoption phase:
    NCode.Identity runs on prerelease packages, so the contracts its needs depend on are confirmed while changing them
-   is still free. How it consumes them is the design's Q1, still open.
+   is still free. How it consumes them is the design's Q1, decided by ADR-1065.
 4. **Later providers are checked for fit, not shipped.** While the contracts are designed, each is checked against the
    public API documentation of etcd v3 and Consul (sessions, leases, watches and transactions), so their providers add
    packages and declarations without changing a shipped contract.

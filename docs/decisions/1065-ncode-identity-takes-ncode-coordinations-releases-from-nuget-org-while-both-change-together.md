@@ -15,7 +15,7 @@ dependency. Both repositories change together during the first-consumer adoption
 find a contract that needs changing here, which a pre-release project changes in place
 ([ADR-0015](project-template/0015-a-pre-release-project-describes-the-product-as-it-is.md)).
 
-A prerelease package here is a 0.y.z release. Its version carries no prerelease label
+A pre-release package here is an unlabelled 0.y.z release. Its version carries no prerelease label
 ([ADR-0075](project-template/0075-a-releases-version-carries-no-prerelease-label.md)); only a commit that isn't a
 release packs a labelled version, such as `0.35.0-g51188862ea` on a commit after v0.35.0
 ([ADR-0138](project-template/0138-package-versions-come-from-version-json-through-nerdbank-gitversioning.md)). Every
