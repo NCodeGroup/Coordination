@@ -187,7 +187,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         }
         catch (Exception exception)
         {
-            await ConsulDisposal.DisposeEachAsync([cluster], exception);
+            await ConsulDisposal.DisposeEachAsync([cluster], exception, TimeProvider.System);
             throw;
         }
     }
@@ -237,7 +237,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
         catch (Exception exception)
         {
             IAsyncDisposable[] owned = [.. servers, network];
-            await ConsulDisposal.DisposeEachAsync(owned, exception);
+            await ConsulDisposal.DisposeEachAsync(owned, exception, TimeProvider.System);
             throw;
         }
     }
@@ -568,7 +568,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     public ValueTask DisposeAsync()
     {
         IAsyncDisposable[] owned = [.. Servers, Network];
-        return ConsulDisposal.DisposeEachAsync(owned, null);
+        return ConsulDisposal.DisposeEachAsync(owned, null, TimeProvider.System);
     }
 
     /// <summary>

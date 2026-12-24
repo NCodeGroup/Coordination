@@ -228,32 +228,30 @@ public sealed class PgServers : IAsyncLifetime
             PostgreSql19 = AsRole(admin19, Role, RolePassword);
             PostgreSql15 = AsRole(admin15, Role, RolePassword);
         }
-        catch
+        catch (Exception exception)
         {
-            await DisposeAsync();
+            await DisposeContainersAsync(exception);
             throw;
         }
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => DisposeContainersAsync(null);
+
+    /// <summary>
+    /// Disposes each container that the start created, each one even when another fails to dispose or runs out of
+    /// time.
+    /// </summary>
+    /// <param name="failure">The failure of the start that the disposal follows, or null when there is none.</param>
+    /// <returns>A task that completes when each created container is disposed.</returns>
+    private async ValueTask DisposeContainersAsync(Exception? failure)
     {
-        if (Container19 is { } container19)
-        {
-            await container19.DisposeAsync();
-            Container19 = null;
-        }
+        PostgreSqlContainer?[] containers = [Container19, Container15, UnsafeContainer19];
+        Container19 = null;
+        Container15 = null;
+        UnsafeContainer19 = null;
+        var created = containers.OfType<PostgreSqlContainer>();
 
-        if (Container15 is { } container15)
-        {
-            await container15.DisposeAsync();
-            Container15 = null;
-        }
-
-        if (UnsafeContainer19 is { } unsafeContainer19)
-        {
-            await unsafeContainer19.DisposeAsync();
-            UnsafeContainer19 = null;
-        }
+        await PgDisposal.DisposeEachAsync(created, failure, TimeProvider.System);
     }
 }

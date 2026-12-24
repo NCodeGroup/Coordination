@@ -66,9 +66,9 @@ internal sealed class RespRestartableServer(
         {
             await container.StartAsync(cancellationToken);
         }
-        catch
+        catch (Exception exception)
         {
-            await container.DisposeAsync();
+            await RespDisposal.DisposeEachAsync([container], exception, TimeProvider.System);
             throw;
         }
 
@@ -158,7 +158,7 @@ internal sealed class RespRestartableServer(
         if (LastStartFailed)
         {
             Replaced.TrySetResult();
-            await Container.DisposeAsync();
+            await RespDisposal.DisposeEachAsync([Container], null, TimeProvider.System);
             Container = CreateReplacement();
         }
 
@@ -178,5 +178,6 @@ internal sealed class RespRestartableServer(
         await RespPorts.StartAgainAsync(StartOnceAsync, cancellationToken);
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync() => await Container.DisposeAsync();
+    public ValueTask DisposeAsync() =>
+        RespDisposal.DisposeEachAsync([Container], null, TimeProvider.System);
 }

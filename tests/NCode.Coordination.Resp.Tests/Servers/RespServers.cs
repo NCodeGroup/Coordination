@@ -138,9 +138,9 @@ public sealed class RespServers : IAsyncLifetime
         {
             await container.StartAsync(cancellationToken);
         }
-        catch
+        catch (Exception exception)
         {
-            await container.DisposeAsync();
+            await RespDisposal.DisposeEachAsync([container], exception, TimeProvider.System);
             throw;
         }
 
@@ -164,9 +164,9 @@ public sealed class RespServers : IAsyncLifetime
             await container.StartAsync(cancellationToken);
             await RespGarnetCluster.JoinAsync(ports, ClusterNodes, cancellationToken);
         }
-        catch
+        catch (Exception exception)
         {
-            await container.DisposeAsync();
+            await RespDisposal.DisposeEachAsync([container], exception, TimeProvider.System);
             throw;
         }
 
@@ -243,7 +243,7 @@ public sealed class RespServers : IAsyncLifetime
                 startGarnetCluster
             );
         }
-        catch
+        catch (Exception exception)
         {
             if (startValkeyCluster.IsCompletedSuccessfully)
             {
@@ -257,7 +257,7 @@ public sealed class RespServers : IAsyncLifetime
                 GarnetClusterContainer = startedGarnetCluster.Container;
             }
 
-            await DisposeAsync();
+            await DisposeContainersAsync(exception);
             throw;
         }
 
@@ -275,36 +275,31 @@ public sealed class RespServers : IAsyncLifetime
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => DisposeContainersAsync(null);
+
+    /// <summary>
+    /// Disposes each container that the start created, each one even when another fails to dispose or runs out of
+    /// time.
+    /// </summary>
+    /// <param name="failure">The failure of the start that the disposal follows, or null when there is none.</param>
+    /// <returns>A task that completes when each created container is disposed.</returns>
+    private async ValueTask DisposeContainersAsync(Exception? failure)
     {
-        if (ValkeyContainer is { } valkey)
-        {
-            await valkey.DisposeAsync();
-            ValkeyContainer = null;
-        }
+        IContainer?[] containers =
+        [
+            ValkeyContainer,
+            GarnetContainer,
+            GarnetWithoutLuaContainer,
+            ValkeyClusterContainer,
+            GarnetClusterContainer,
+        ];
+        ValkeyContainer = null;
+        GarnetContainer = null;
+        GarnetWithoutLuaContainer = null;
+        ValkeyClusterContainer = null;
+        GarnetClusterContainer = null;
+        var created = containers.OfType<IContainer>();
 
-        if (GarnetContainer is { } garnet)
-        {
-            await garnet.DisposeAsync();
-            GarnetContainer = null;
-        }
-
-        if (GarnetWithoutLuaContainer is { } garnetWithoutLua)
-        {
-            await garnetWithoutLua.DisposeAsync();
-            GarnetWithoutLuaContainer = null;
-        }
-
-        if (ValkeyClusterContainer is { } valkeyCluster)
-        {
-            await valkeyCluster.DisposeAsync();
-            ValkeyClusterContainer = null;
-        }
-
-        if (GarnetClusterContainer is { } garnetCluster)
-        {
-            await garnetCluster.DisposeAsync();
-            GarnetClusterContainer = null;
-        }
+        await RespDisposal.DisposeEachAsync(created, failure, TimeProvider.System);
     }
 }
