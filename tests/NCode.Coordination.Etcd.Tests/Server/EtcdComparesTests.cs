@@ -107,6 +107,24 @@ public sealed class EtcdComparesTests
 
     #endregion
 
+    #region NoneCreatedSince Tests
+
+    [Fact]
+    public void NoneCreatedSince_RangeAndRevision_ComparesEveryCreationBelowTheNextRevision()
+    {
+        var compare = EtcdCompares.NoneCreatedSince(Key, RangeEnd, 7);
+
+        var json = Serialize(compare);
+
+        Assert.Equal(
+            "{\"compare\":[{\"result\":\"LESS\",\"target\":\"CREATE\",\"key\":\"YS8=\",\"range_end\":\"YTA=\","
+                + "\"create_revision\":\"8\"}],\"success\":[],\"failure\":[]}",
+            json
+        );
+    }
+
+    #endregion
+
     #region UnchangedSince Tests
 
     [Fact]
