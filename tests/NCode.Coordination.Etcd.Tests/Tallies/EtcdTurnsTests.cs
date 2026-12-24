@@ -43,6 +43,8 @@ public sealed class EtcdTurnsTests : IDisposable
 
     private static CoordinationKey Key { get; } = Keyspace.CreateKey("a");
 
+    private static EtcdKeys Keys { get; } = EtcdTestScope.CreateKeys();
+
     private MockRepository Mocks { get; } = new(MockBehavior.Strict);
 
     private EtcdQueuedHandler Handler { get; } = new();
@@ -54,8 +56,6 @@ public sealed class EtcdTurnsTests : IDisposable
     private FakeLogger<EtcdTurns> Logger { get; } = new();
 
     private EtcdTestScope Scope { get; } = new();
-
-    private static EtcdKeys Keys { get; } = EtcdTestScope.CreateKeys();
 
     private EtcdTally Tally { get; } = new(Key, Keys, EtcdKeys.Counters);
 

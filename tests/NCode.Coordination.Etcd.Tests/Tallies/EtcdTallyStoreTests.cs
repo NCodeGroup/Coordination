@@ -56,6 +56,8 @@ public sealed class EtcdTallyStoreTests : IDisposable
 
     private static TimeToLive TimeToLive { get; } = new(Minute);
 
+    private static EtcdKeys Keys { get; } = EtcdTestScope.CreateKeys();
+
     private EtcdQueuedHandler Handler { get; } = new();
 
     private EtcdRecordingJitter Jitter { get; } = new();
@@ -63,8 +65,6 @@ public sealed class EtcdTallyStoreTests : IDisposable
     private FakeTimeProvider Time { get; } = new(Start);
 
     private EtcdTestScope Scope { get; } = new();
-
-    private static EtcdKeys Keys { get; } = EtcdTestScope.CreateKeys();
 
     private EtcdTally Tally { get; } = new(Key, Keys, EtcdKeys.Counters);
 
