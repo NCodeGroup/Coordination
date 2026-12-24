@@ -52,6 +52,9 @@ jobs:
         run: ./build/Test-DotnetSupport.ps1
       - name: Check the decision index
         run: ./.template/Test-AdrIndex.ps1
+      # The build fails a project that compiles against a Microsoft.Extensions package of another major (ADR-1066).
+      - name: Check the band check
+        run: ./build/Test-BandCheck.ps1
       # The Definition of Done builds, tests and, for a library, packs, as build/dod.ps1 says.
       - name: Definition of Done
         if: hashFiles('**/*.csproj', '**/*.sln', '**/*.slnx') != ''

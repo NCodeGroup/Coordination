@@ -22,7 +22,7 @@ packages, `System.Threading.RateLimiting` and `System.Text.Json` alike. `Microso
 and `Microsoft.Extensions.TimeProvider.Testing` come from the dotnet/extensions repository, whose versions carry the
 .NET major and a monthly minor: 10.11.1, published 2026-11-20, is their newest of major 10, and it depends on the
 10.0 band. GHSA-jhxf-6qff-p2jg (CVE-2026-128145) affects `System.Text.Json` 10.0.0 to 10.0.15 and 11.0.0. The
-providers' clients ask for the band or below it: Npgsql 10.0.4 for Microsoft.Extensions.Logging.Abstractions 10.0.0,
+providers' clients ask for the band or below it: Npgsql 10.0.4 for Microsoft.Extensions.Logging.Abstractions 10.0.0 ([ADR-1031](1031-the-postgresql-provider-speaks-through-npgsql-and-can-share-the-hosts-data-source.md) keeps the provider on Npgsql's LTS line),
 StackExchange.Redis 3.6.0 for 10.0.16, and Testcontainers 4.17.0, which only the tests reference, for 8.0.3
 (nuget.org and the GitHub advisory database, read 2026-12-24).
 
@@ -48,7 +48,9 @@ on; a build target fails a project that compiles against another major.**
 3. **The build enforces it.** `Directory.Build.props` holds the target `CoordinationBandPackages`, which runs once the
    references resolve in every project that targets .NET and fails the build with `NCC1066`, naming each package of
    another major the project compiles against. It reads the major from the target framework, so a project that moves
-   to another target framework moves its band with it.
+   to another target framework moves its band with it. `build/Test-BandCheck.ps1`, which CI runs, builds the fixtures in
+   `tests/BandFixtures` to prove it: a direct reference and a transitive one of another major fail with `NCC1066`, and
+   a reference on the band builds.
 4. **Updates stay in the band.** Dependabot ignores a new major of `Microsoft.Extensions.*`,
    `System.Threading.RateLimiting` and `System.Text.Json` and offers each patch or minor of the band, as it ignores a
    new major of the .NET SDK. A new major of these packages arrives with the target framework that matches it, in a
