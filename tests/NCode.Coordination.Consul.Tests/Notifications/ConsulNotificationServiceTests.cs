@@ -101,7 +101,9 @@ public sealed class ConsulNotificationServiceTests : IDisposable
         var store = ConsulScriptedServers.CreateStore(Scope, handler, time);
         var watches = ConsulScriptedServers.CreateWatches(store);
 
-        return new ConsulNotificationService(store, watches);
+        var tallies = ConsulScriptedServers.CreateTopicTallies(store);
+
+        return new ConsulNotificationService(store, watches, tallies);
     }
 
     private IAsyncEnumerator<Notification> Subscribe(ConsulScriptedHandler handler)
@@ -138,9 +140,10 @@ public sealed class ConsulNotificationServiceTests : IDisposable
         var time = new FakeTimeProvider(Start);
         var store = ConsulScriptedServers.CreateStore(Scope, handler, time);
         var watches = ConsulScriptedServers.CreateWatches(store);
+        var tallies = ConsulScriptedServers.CreateTopicTallies(store);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulNotificationService(null!, watches)
+            new ConsulNotificationService(null!, watches, tallies)
         );
 
         Assert.Equal("store", exception.ParamName);
@@ -152,12 +155,28 @@ public sealed class ConsulNotificationServiceTests : IDisposable
         var handler = new ConsulScriptedHandler();
         var time = new FakeTimeProvider(Start);
         var store = ConsulScriptedServers.CreateStore(Scope, handler, time);
+        var tallies = ConsulScriptedServers.CreateTopicTallies(store);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulNotificationService(store, null!)
+            new ConsulNotificationService(store, null!, tallies)
         );
 
         Assert.Equal("watches", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullTallies_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var time = new FakeTimeProvider(Start);
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, time);
+        var watches = ConsulScriptedServers.CreateWatches(store);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulNotificationService(store, watches, null!)
+        );
+
+        Assert.Equal("tallies", exception.ParamName);
     }
 
     #endregion

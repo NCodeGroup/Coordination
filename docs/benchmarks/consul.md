@@ -51,28 +51,28 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 
 | Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| consul-21 | occurrence | 13,736 | 2.00 | 2.82 | 9.93 | 23.29 | 0 | - | - |
-| consul-21 | record-swap | 14,796 | 1.77 | 3.03 | 9.59 | 26.35 | 0 | - | - |
-| consul-21 | record-swap-spread | 14,459 | 1.80 | 3.08 | 9.91 | 26.66 | 0 | - | - |
-| consul-21 | counter | 1,062 | 0.68 | 33.99 | 320.33 | 623.76 | 346 | - | - |
-| consul-21 | counter-hosts | 1,381 | 0.51 | 23.05 | 289.64 | 604.41 | 316 | - | - |
-| consul-21 | lease | 4,198 | 5.98 | 13.03 | 28.10 | 56.30 | 0 | - | - |
-| consul-21 | notification | 792 | 0.99 | 51.83 | 353.09 | 553.73 | 372 | 3 of 9,205 | 49 |
-| consul-21 | record-watch | 11,710 | 2.21 | 3.79 | 12.91 | 31.67 | 0 | 1,574 of 130,220 | 0 |
-| consul-21 | record-watch-spread | 13,911 | 1.84 | 3.33 | 10.88 | 24.32 | 0 | 1,603 of 166,511 | 0 |
-| consul-21 | set-add | 6,852 | 3.93 | 5.74 | 18.37 | 50.57 | 0 | - | - |
-| consul-21 | set-add-hosts | 6,995 | 3.84 | 5.58 | 18.79 | 33.58 | 0 | - | - |
-| consul-20 | occurrence | 14,406 | 1.92 | 2.55 | 9.77 | 30.56 | 0 | - | - |
-| consul-20 | record-swap | 13,304 | 1.95 | 3.32 | 11.58 | 29.65 | 0 | - | - |
-| consul-20 | record-swap-spread | 14,657 | 1.76 | 2.98 | 10.75 | 46.62 | 0 | - | - |
-| consul-20 | counter | 2,341 | 0.43 | 8.05 | 243.13 | 563.91 | 312 | - | - |
-| consul-20 | counter-hosts | 2,566 | 0.39 | 5.24 | 228.77 | 553.09 | 325 | - | - |
-| consul-20 | lease | 7,103 | 3.76 | 5.47 | 18.58 | 34.41 | 0 | - | - |
-| consul-20 | notification | 1,736 | 0.59 | 10.62 | 277.20 | 595.66 | 338 | 2 of 21,101 | 49 |
-| consul-20 | record-watch | 14,139 | 1.81 | 3.22 | 10.56 | 32.42 | 0 | 1,570 of 168,140 | 0 |
-| consul-20 | record-watch-spread | 14,054 | 1.77 | 3.48 | 11.11 | 41.90 | 0 | 1,597 of 169,333 | 0 |
-| consul-20 | set-add | 7,406 | 3.59 | 5.53 | 17.51 | 30.59 | 0 | - | - |
-| consul-20 | set-add-hosts | 7,096 | 3.77 | 5.60 | 18.60 | 40.81 | 0 | - | - |
+| consul-21 | occurrence | 10,909 | 2.17 | 5.09 | 12.24 | 38.93 | 0 | - | - |
+| consul-21 | record-swap | 4,515 | 6.47 | 11.44 | 23.41 | 65.13 | 0 | - | - |
+| consul-21 | record-swap-spread | 5,841 | 4.40 | 9.45 | 20.84 | 54.63 | 0 | - | - |
+| consul-21 | counter | 5,006 | 5.87 | 10.65 | 15.89 | 47.66 | 0 | - | - |
+| consul-21 | counter-hosts | 3,069 | 1.41 | 36.20 | 93.88 | 208.50 | 0 | - | - |
+| consul-21 | lease | 5,752 | 4.58 | 7.21 | 22.65 | 41.16 | 0 | - | - |
+| consul-21 | notification | 21,032 | 1.47 | 1.83 | 3.09 | 19.21 | 0 | 32 of 251,744 | 49 |
+| consul-21 | record-watch | 12,744 | 2.01 | 3.61 | 11.74 | 26.54 | 0 | 1,575 of 152,411 | 0 |
+| consul-21 | record-watch-spread | 13,008 | 1.94 | 3.70 | 11.70 | 29.08 | 0 | 1,605 of 154,762 | 0 |
+| consul-21 | set-add | 6,456 | 4.06 | 6.48 | 20.13 | 38.32 | 0 | - | - |
+| consul-21 | set-add-hosts | 6,165 | 4.36 | 6.71 | 19.83 | 33.89 | 0 | - | - |
+| consul-20 | occurrence | 15,288 | 1.85 | 2.40 | 8.50 | 23.04 | 0 | - | - |
+| consul-20 | record-swap | 13,336 | 1.89 | 3.49 | 11.70 | 30.02 | 0 | - | - |
+| consul-20 | record-swap-spread | 13,163 | 1.93 | 3.41 | 12.54 | 32.59 | 0 | - | - |
+| consul-20 | counter | 26,865 | 1.15 | 1.48 | 2.70 | 34.41 | 0 | - | - |
+| consul-20 | counter-hosts | 3,270 | 1.89 | 34.30 | 84.62 | 158.60 | 0 | - | - |
+| consul-20 | lease | 2,088 | 14.28 | 21.80 | 46.57 | 83.62 | 0 | - | - |
+| consul-20 | notification | 10,339 | 1.93 | 7.77 | 14.99 | 21.75 | 0 | 33 of 112,227 | 48 |
+| consul-20 | record-watch | 4,180 | 6.78 | 11.77 | 26.88 | 57.82 | 0 | 1,570 of 51,377 | 0 |
+| consul-20 | record-watch-spread | 3,831 | 7.61 | 12.32 | 23.67 | 47.54 | 0 | 1,605 of 46,127 | 0 |
+| consul-20 | set-add | 2,080 | 14.15 | 20.61 | 42.38 | 94.87 | 0 | - | - |
+| consul-20 | set-add-hosts | 3,232 | 8.44 | 14.75 | 36.22 | 75.61 | 0 | - | - |
 
 ### Eight callers on a counter
 
@@ -83,28 +83,27 @@ Concurrency 8, warm-up 2 s and 10 s measured per workload.
 
 | Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| consul-21 | counter | 2,689 | 0.37 | 0.60 | 52.39 | 550.84 | 29 | - | - |
-| consul-21 | counter-hosts | 3,230 | 0.29 | 0.52 | 32.54 | 498.20 | 46 | - | - |
-| consul-20 | counter | 3,528 | 0.25 | 0.50 | 32.44 | 530.54 | 43 | - | - |
-| consul-20 | counter-hosts | 2,297 | 0.42 | 0.63 | 54.54 | 613.37 | 34 | - | - |
+| consul-21 | counter | 10,367 | 0.73 | 1.07 | 1.59 | 4.93 | 0 | - | - |
+| consul-21 | counter-hosts | 2,744 | 0.69 | 2.37 | 49.20 | 99.91 | 0 | - | - |
+| consul-20 | counter | 10,958 | 0.68 | 1.02 | 1.61 | 2.81 | 0 | - | - |
+| consul-20 | counter-hosts | 2,880 | 0.67 | 2.25 | 50.64 | 98.62 | 0 | - | - |
 
 ## Reading
 
 - **A counter's writers ([ADR-1064](../decisions/1064-the-consul-providers-counters-sequences-and-topics-share-a-transaction-per-provider-and-providers-that-contend-take-turns.md)).**
-  With 32 callers on one counter, `counter` fails 346 increments in 10 seconds on Consul 2.1 and 312 on Consul 2.0,
-  and `counter-hosts`, spread over 4 hosts, 316 and 325, each as `unavailable` after the last of its 8 attempts, and
-  the slowest increment takes 550 ms to 625 ms. With 8 callers, 29 to 46 fail. Each increment reads the counter, then
-  writes it in a transaction that holds only while no other writer changed it, so the callers of one counter contend
-  for its key as the etcd provider's did before
-  [ADR-1060](../decisions/1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md);
-  ADR-1064 gives Consul the same shared transactions and turns.
-- **A topic's publishers.** `notification`'s 32 publishers contend for the topic's key the same way and fail 372 and
-  338 publishes. The subscriber receives 3 of 9,205 and 2 of 21,101 messages and resyncs 49 times, about every 250 ms:
-  its blocking reads are paced to one each 250 ms when the key churns, and a topic keeps only its last 16 messages, so
-  the subscriber falls more than 16 behind between reads and resyncs, as
+  The increments of one provider share a transaction, and providers that contend for a counter take turns behind a
+  session-locked key, as the etcd provider's do
+  ([ADR-1060](../decisions/1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md)).
+  With 32 callers on one counter, `counter` fails no increment in 10 seconds, at 5,006 and 26,865 increments a second,
+  and `counter-hosts`, spread over 4 hosts that take turns, fails none, at about 3,100 and 3,300 a second. With 8
+  callers, no increment fails either.
+- **A topic's publishers.** `notification`'s 32 publishers share transactions the same way and fail no publish, at
+  21,032 and 10,339 a second. The subscriber receives 32 of 251,744 and 33 of 112,227 messages and resyncs 49 and 48
+  times, about every 250 ms: its blocking reads are paced to one each 250 ms when the key churns, and a topic keeps only
+  its last 16 messages, so the subscriber falls more than 16 behind between reads and resyncs, as
   [ADR-1043](../decisions/1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
   has it.
 - **Watches ([ADR-1059](../decisions/1059-the-watches-of-one-consul-key-or-prefix-share-one-loop-of-blocking-reads.md)).**
   A record watch delivers what each answer of its blocking reads changed, and a watch that reads slowly takes the
-  latest answer, so `record-watch` delivers about 1,600 of the 130,000 to 170,000 changes written, with no resync.
+  latest answer, so `record-watch` delivers about 1,600 of the 46,000 to 155,000 changes written, with no resync.
 - **A set's adds.** 32 callers that add members of their own to one set fail no add, on one host or on four.

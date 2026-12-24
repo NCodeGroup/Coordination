@@ -53,7 +53,9 @@ public sealed class ConsulCounterServiceTests : IDisposable
         var time = new FakeTimeProvider(Start);
         var store = ConsulScriptedServers.CreateStore(Scope, handler, time);
 
-        return new ConsulCounterService(store);
+        var tallies = ConsulScriptedServers.CreateCounterTallies(store);
+
+        return new ConsulCounterService(store, tallies);
     }
 
     #region Constructor Tests
@@ -61,9 +63,28 @@ public sealed class ConsulCounterServiceTests : IDisposable
     [Fact]
     public void Constructor_NullStore_Throws()
     {
-        var exception = Assert.Throws<ArgumentNullException>(() => new ConsulCounterService(null!));
+        var handler = new ConsulScriptedHandler();
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, TimeProvider.System);
+        var tallies = ConsulScriptedServers.CreateCounterTallies(store);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulCounterService(null!, tallies)
+        );
 
         Assert.Equal("store", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullTallies_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, TimeProvider.System);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulCounterService(store, null!)
+        );
+
+        Assert.Equal("tallies", exception.ParamName);
     }
 
     #endregion

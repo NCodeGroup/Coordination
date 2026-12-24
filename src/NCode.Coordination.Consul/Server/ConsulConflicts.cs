@@ -62,6 +62,18 @@ internal class ConsulConflicts(int maxAttempts, TimeProvider time, IConsulJitter
     }
 
     /// <summary>
+    /// Waits a random time, up to a ceiling.
+    /// </summary>
+    /// <param name="ceiling">The longest time to wait.</param>
+    /// <param name="cancellationToken">The token that cancels the wait.</param>
+    /// <returns>A task that completes when the wait is over.</returns>
+    public async ValueTask PauseAsync(TimeSpan ceiling, CancellationToken cancellationToken)
+    {
+        var delay = Jitter.Next(ceiling);
+        await Task.Delay(delay, Time, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Runs an attempt until it is done or the attempts are used up, waiting a random time before each repeat.
     /// </summary>
     /// <typeparam name="T">The type that the attempt returns.</typeparam>
@@ -84,8 +96,7 @@ internal class ConsulConflicts(int maxAttempts, TimeProvider time, IConsulJitter
             if (attempts > 0)
             {
                 var ceiling = Ceiling(attempts);
-                var delay = Jitter.Next(ceiling);
-                await Task.Delay(delay, Time, cancellationToken).ConfigureAwait(false);
+                await PauseAsync(ceiling, cancellationToken).ConfigureAwait(false);
             }
 
             var (done, result) = await attempt(cancellationToken).ConfigureAwait(false);
