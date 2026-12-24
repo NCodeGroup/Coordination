@@ -8,7 +8,9 @@ namespace NCode.Coordination.Etcd.Tallies.Tests;
 
 public sealed class EtcdTallyPlanTests
 {
-    private const long Limit = 5;
+    private const long StoredCount = 5;
+
+    private const long Limit = StoredCount;
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
@@ -57,7 +59,7 @@ public sealed class EtcdTallyPlanTests
     [Fact]
     public void Constructor_TwoCallsOnOneTally_GivesEachTheCountAfterItsOwnStep()
     {
-        var tally = CreateTally("a", 5);
+        var tally = CreateTally("a", StoredCount);
         var first = CreateCall((tally, 1, long.MaxValue, Short));
         var second = CreateCall((tally, 10, long.MaxValue, Short));
 
@@ -72,7 +74,7 @@ public sealed class EtcdTallyPlanTests
     [Fact]
     public void Constructor_StepPastItsLimit_AppliesItAndStopsTheCall()
     {
-        var first = CreateTally("a", 5);
+        var first = CreateTally("a", StoredCount);
         var second = CreateTally("b", 0);
         var call = CreateCall((first, 1, Limit, Short), (second, 1, long.MaxValue, Short));
 
@@ -101,7 +103,7 @@ public sealed class EtcdTallyPlanTests
     [Fact]
     public void Constructor_CallPastItsLimit_LeavesTheNextCallToApply()
     {
-        var tally = CreateTally("a", 5);
+        var tally = CreateTally("a", StoredCount);
         var first = CreateCall((tally, 1, Limit, Short));
         var second = CreateCall((tally, 1, long.MaxValue, Short));
 
@@ -138,7 +140,7 @@ public sealed class EtcdTallyPlanTests
     [Fact]
     public void Constructor_LaterStepPastTheLargestCount_TakesTheEarlierStepsBack()
     {
-        var first = CreateTally("a", 5);
+        var first = CreateTally("a", StoredCount);
         var second = CreateTally("b", long.MaxValue);
         var failing = CreateCall(
             (first, 1, long.MaxValue, Short),
@@ -154,7 +156,7 @@ public sealed class EtcdTallyPlanTests
     [Fact]
     public void Constructor_CallAfterOneThatWasTakenBack_AppliesToTheCountBeforeIt()
     {
-        var first = CreateTally("a", 5);
+        var first = CreateTally("a", StoredCount);
         var second = CreateTally("b", long.MaxValue);
         var failing = CreateCall(
             (first, 1, long.MaxValue, Short),

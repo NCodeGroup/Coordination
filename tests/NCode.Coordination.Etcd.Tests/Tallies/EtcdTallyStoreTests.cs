@@ -26,6 +26,16 @@ public sealed class EtcdTallyStoreTests : IDisposable
 
     private const long LaterRevision = 41;
 
+    private const long LeaseSeconds = 60;
+
+    private const long LeftRevision = 42;
+
+    private const long TurnCount = 8;
+
+    private const long ChangedRevision = 6;
+
+    private const long WrittenCount = StoredCount + 1;
+
     private static DateTimeOffset Start { get; } = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
@@ -195,12 +205,12 @@ public sealed class EtcdTallyStoreTests : IDisposable
 
         var plan = await store.ApplyAsync(group, TestContext.Current.CancellationToken);
 
-        Assert.Equal([6L], plan.Results[0]?.Counts);
+        Assert.Equal([WrittenCount], plan.Results[0]?.Counts);
         var transactions = TransactionsOf(Handler);
         Assert.Equal(2, transactions.Count);
         var counts = CountsWritten(transactions[1]);
-        Assert.Equal([6L], counts);
-        Assert.Equal(StoredCount + 1, Tally.Count);
+        Assert.Equal([WrittenCount], counts);
+        Assert.Equal(WrittenCount, Tally.Count);
         Assert.Equal(WrittenRevision, Tally.Revision);
     }
 
@@ -228,7 +238,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
 
         var plan = await store.ApplyAsync(group, TestContext.Current.CancellationToken);
 
-        Assert.Equal([6L], plan.Results[0]?.Counts);
+        Assert.Equal([WrittenCount], plan.Results[0]?.Counts);
         var transactions = TransactionsOf(Handler);
         var request = Assert.Single(transactions);
         Assert.Equal(ReadRevision, request.Compare[0].ModRevision);
@@ -240,7 +250,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var store = CreateStore(1);
         var group = CreateGroup();
         var read = Held(ReadRevision, Empty);
-        var granted = Granted(Lease, 60);
+        var granted = Granted(Lease, LeaseSeconds);
         var written = Held(WrittenRevision, Done);
         Answer(read);
         Answer(granted);
@@ -258,8 +268,8 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var store = CreateStore(2);
         var group = CreateGroup();
         Tally.Store(StoredCount, ReadRevision);
-        var stored = Stored(Key, 8, 6);
-        var refused = Refused(6, stored);
+        var stored = Stored(Key, 8, ChangedRevision);
+        var refused = Refused(ChangedRevision, stored);
         var written = Held(7, Done);
         Answer(refused);
         Answer(written);
@@ -269,7 +279,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         Assert.Equal([9L], plan.Results[0]?.Counts);
         var transactions = TransactionsOf(Handler);
         Assert.Equal(2, transactions.Count);
-        Assert.Equal(6, transactions[1].Compare[0].ModRevision);
+        Assert.Equal(ChangedRevision, transactions[1].Compare[0].ModRevision);
     }
 
     [Fact]
@@ -278,7 +288,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var store = CreateStore(1);
         var group = CreateGroup();
         Tally.Store(long.MaxValue, ReadRevision);
-        var granted = Granted(Lease, 60);
+        var granted = Granted(Lease, LeaseSeconds);
         var read = Held(5, Empty);
         var written = Held(6, Done);
         Answer(read);
@@ -312,7 +322,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var store = CreateStore(EtcdTallyStore.AttemptsBeforeTurn + 1);
         var group = CreateGroup();
         AnswerLostAttempts();
-        AnswerTurn(8);
+        AnswerTurn(TurnCount);
         var written = Held(LaterRevision, Done, Done);
         Answer(written);
 
@@ -331,10 +341,10 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var store = CreateStore(EtcdTallyStore.AttemptsBeforeTurn + 1);
         var group = CreateGroup();
         AnswerLostAttempts();
-        AnswerTurn(8);
+        AnswerTurn(TurnCount);
         var stored = Stored(Key, 9, LaterRevision);
         var refused = Refused(LaterRevision, stored);
-        var left = Held(42, Done);
+        var left = Held(LeftRevision, Done);
         Answer(refused);
         Answer(left);
 
@@ -356,7 +366,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         AnswerTurn(long.MaxValue);
         var stored = Stored(Key, long.MaxValue, 9);
         var read = Held(LaterRevision, stored);
-        var left = Held(42, Done);
+        var left = Held(LeftRevision, Done);
         Answer(read);
         Answer(left);
 

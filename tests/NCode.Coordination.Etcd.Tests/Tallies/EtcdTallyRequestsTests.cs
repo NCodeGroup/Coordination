@@ -14,6 +14,10 @@ public sealed class EtcdTallyRequestsTests
 
     private const long TurnRevision = 40;
 
+    private const long StoredCount = 5;
+
+    private const long StoredRevision = 3;
+
     private const long LoadedCount = 7;
 
     private const long LoadedRevision = 9;
@@ -102,7 +106,7 @@ public sealed class EtcdTallyRequestsTests
     [Fact]
     public void Write_StoredTally_PutsTheSumAndKeepsItsLease()
     {
-        var tally = CreateTally("a", 5, 3);
+        var tally = CreateTally("a", StoredCount, StoredRevision);
         var plan = CreatePlan(long.MaxValue, tally);
 
         var request = EtcdTallyRequests.Write([tally], plan, Leases, null);
@@ -111,7 +115,7 @@ public sealed class EtcdTallyRequestsTests
         Assert.NotNull(operation.RequestPut);
         Assert.Equal(tally.Name, operation.RequestPut.Key);
         var state = EtcdStates.Read(operation.RequestPut.Value);
-        Assert.Equal(6, state.Count);
+        Assert.Equal(StoredCount + 1, state.Count);
         Assert.True(operation.RequestPut.IgnoreLease);
         Assert.Equal(0, operation.RequestPut.Lease);
     }
@@ -135,7 +139,7 @@ public sealed class EtcdTallyRequestsTests
     [Fact]
     public void Write_NoTurn_HoldsWhileTheTallyIsUnchangedAndNoTurnWaits()
     {
-        var tally = CreateTally("a", 5, 3);
+        var tally = CreateTally("a", StoredCount, StoredRevision);
         var plan = CreatePlan(long.MaxValue, tally);
 
         var request = EtcdTallyRequests.Write([tally], plan, Leases, null);
@@ -147,7 +151,7 @@ public sealed class EtcdTallyRequestsTests
                 Assert.Equal(EtcdCompare.Targets.Mod, compare.Target);
                 Assert.Equal(EtcdCompare.Results.Equal, compare.Result);
                 Assert.Equal(tally.Name, compare.Key);
-                Assert.Equal(3, compare.ModRevision);
+                Assert.Equal(StoredRevision, compare.ModRevision);
             },
             compare =>
             {
@@ -163,7 +167,7 @@ public sealed class EtcdTallyRequestsTests
     [Fact]
     public void Write_Turn_HoldsWhileTheTurnIsPresentAndDeletesIt()
     {
-        var tally = CreateTally("a", 5, 3);
+        var tally = CreateTally("a", StoredCount, StoredRevision);
         var plan = CreatePlan(long.MaxValue, tally);
         var turn = new EtcdTurn([FirstTurn], TurnRevision);
 
@@ -182,9 +186,9 @@ public sealed class EtcdTallyRequestsTests
     [Fact]
     public void Write_TallyPastItsLimitAndOneNoStepReached_ReadsBothAgainWhenItFails()
     {
-        var first = CreateTally("a", 5, 3);
-        var second = CreateTally("b", 5, 3);
-        var plan = CreatePlan(5, first, second);
+        var first = CreateTally("a", StoredCount, StoredRevision);
+        var second = CreateTally("b", StoredCount, StoredRevision);
+        var plan = CreatePlan(StoredCount, first, second);
 
         var request = EtcdTallyRequests.Write([first, second], plan, Leases, null);
 
