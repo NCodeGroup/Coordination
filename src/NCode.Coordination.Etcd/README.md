@@ -95,7 +95,8 @@ profile's consistency and `durability.durable`, each but sequences `expiry.serve
   counter go together in its next transaction, each with a count, a limit and an outcome of its own.
 - **Sequences**: next and reserve read, then write the last number handed out the same way; a sequence never expires.
 - **Sets**: each member is a key with its own time to live; an add counts the members first, so a set holds at most
-  10,000 live members.
+  10,000 live members, and writes in a transaction that holds while no member was created since the count, so the adds
+  of members that are present never hold up a new one.
 - **Sessions**: a session is an etcd lease of whole seconds, at least 2, that holds a marker key in its keyspace. A
   keep-alive renews the lease and close revokes it, and when the lease ends etcd deletes every key bound to the
   session. A record, a member or a grant bound to a session is written only while its marker is present.

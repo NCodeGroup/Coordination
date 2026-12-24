@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Recipes;
 
 namespace NCode.Coordination.Locks;
@@ -11,12 +13,29 @@ namespace NCode.Coordination.Locks;
 /// <param name="leases">The lease operations the writer's lock is built on.</param>
 /// <param name="records">The record operations the readers' registrations are built on.</param>
 /// <param name="watches">The record watches a writer waits on for the readers to leave.</param>
+/// <param name="logger">The logger of the leases the service can't give back.</param>
+// ADR-1062 rules 1 and 4.
 internal class DefaultReadWriteLockService(
     ILeaseService leases,
     IRecordService records,
-    IRecordWatchService watches
+    IRecordWatchService watches,
+    ILogger<DefaultReadWriteLockService> logger
 ) : IReadWriteLockService
 {
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DefaultReadWriteLockService"/> class that logs nothing, for a host
+    /// that registers no logging.
+    /// </summary>
+    /// <param name="leases">The lease operations the writer's lock is built on.</param>
+    /// <param name="records">The record operations the readers' registrations are built on.</param>
+    /// <param name="watches">The record watches a writer waits on for the readers to leave.</param>
+    public DefaultReadWriteLockService(
+        ILeaseService leases,
+        IRecordService records,
+        IRecordWatchService watches
+    )
+        : this(leases, records, watches, NullLogger<DefaultReadWriteLockService>.Instance) { }
+
     /// <summary>
     /// Gets the segment of the resource's key that names the writer's lease.
     /// </summary>
@@ -52,6 +71,11 @@ internal class DefaultReadWriteLockService(
     /// Gets the record watches that report a reader leaving.
     /// </summary>
     private IRecordWatchService Watches { get; } = watches;
+
+    /// <summary>
+    /// Gets the logger of the leases the service can't give back.
+    /// </summary>
+    private ILogger Logger { get; } = logger;
 
     /// <inheritdoc />
     public async ValueTask<ReadLockGrant?> AcquireReadAsync(
@@ -102,14 +126,14 @@ internal class DefaultReadWriteLockService(
             catch
             {
                 await Leases
-                    .ReleaseQuietlyAsync(probe.Grant, options, CancellationToken.None)
+                    .ReleaseQuietlyAsync(probe.Grant, Logger, options, CancellationToken.None)
                     .ConfigureAwait(false);
                 throw;
             }
 
             // Holding the probe while the registration is written keeps every writer out of that moment.
             var released = await Leases
-                .ReleaseQuietlyAsync(probe.Grant, options, CancellationToken.None)
+                .ReleaseQuietlyAsync(probe.Grant, Logger, options, CancellationToken.None)
                 .ConfigureAwait(false);
 
             if (written.Status == RecordWriteStatus.SessionEnded)
@@ -190,7 +214,7 @@ internal class DefaultReadWriteLockService(
         catch
         {
             await Leases
-                .ReleaseQuietlyAsync(grant, options, CancellationToken.None)
+                .ReleaseQuietlyAsync(grant, Logger, options, CancellationToken.None)
                 .ConfigureAwait(false);
             throw;
         }

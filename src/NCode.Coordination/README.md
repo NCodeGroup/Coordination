@@ -32,3 +32,13 @@ token-bucket rate limiters, and cache invalidation, each built only on the primi
 
 The repository's [README](https://github.com/NCodeGroup/Coordination#readme) has a quick start and the usage of each
 part.
+
+## Logging
+
+The recipes log, at `Warning`, each failure that they go on from, with an event id from the band of 1000 to 1999, as
+[ADR-1062](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1062-the-recipes-log-a-lease-or-leadership-they-could-not-give-back-or-watch-with-ids-from-the-core-band.md)
+says: 1001 when a read-write lock or single-flight can't give back a lease, which then ends with its time to live or
+its session, 1002 when a singleton can't give up its leadership, which then ends with its session, and 1003 when a
+singleton's watch of its leadership fails, which cancels its work and has it campaign again. Each entry carries the
+failure as its exception, and none names a key or a role, since they can name a tenant. A host that registers no
+logging gets none.

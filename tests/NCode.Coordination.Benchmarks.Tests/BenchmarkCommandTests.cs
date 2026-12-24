@@ -17,6 +17,7 @@ public sealed class BenchmarkCommandTests
         BenchmarkWorkloadNames.Notification,
         BenchmarkWorkloadNames.RecordWatch,
         BenchmarkWorkloadNames.RecordWatchSpread,
+        BenchmarkWorkloadNames.SetAdd,
     ];
 
     private static readonly string[] CounterRunArguments =

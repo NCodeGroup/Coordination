@@ -71,6 +71,8 @@ internal static class EtcdBenchmark
                 BenchmarkWorkloadNames.Notification,
                 BenchmarkWorkloadNames.RecordWatch,
                 BenchmarkWorkloadNames.RecordWatchSpread,
+                BenchmarkWorkloadNames.SetAdd,
+                BenchmarkWorkloadNames.SetAddHosts,
             ]
         );
 

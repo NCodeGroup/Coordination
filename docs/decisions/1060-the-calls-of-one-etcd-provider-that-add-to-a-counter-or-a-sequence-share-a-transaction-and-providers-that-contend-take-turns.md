@@ -1,6 +1,6 @@
 # 1060. The calls of one etcd provider that add to a counter or a sequence share a transaction, and providers that contend take turns
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1063)
 - **Date:** 2026-12-23
 - **Deciders:** NCode Group
 - **Amends:** 1048

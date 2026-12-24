@@ -1,6 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NCode.Coordination.Logging;
 using NCode.Coordination.Recipes;
 
 namespace NCode.Coordination.Singletons;
@@ -10,12 +13,30 @@ namespace NCode.Coordination.Singletons;
 /// leadership ends.
 /// </summary>
 /// <param name="elections">The election operations the singleton is built on.</param>
-internal class DefaultSingletonService(IElectionService elections) : ISingletonService
+/// <param name="logger">The logger of the resignations and watches that fail.</param>
+// ADR-1062 rules 1 and 4.
+internal class DefaultSingletonService(
+    IElectionService elections,
+    ILogger<DefaultSingletonService> logger
+) : ISingletonService
 {
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DefaultSingletonService"/> class that logs nothing, for a host that
+    /// registers no logging.
+    /// </summary>
+    /// <param name="elections">The election operations the singleton is built on.</param>
+    public DefaultSingletonService(IElectionService elections)
+        : this(elections, NullLogger<DefaultSingletonService>.Instance) { }
+
     /// <summary>
     /// Gets the election operations that choose and watch the leader of a role.
     /// </summary>
     private IElectionService Elections { get; } = elections;
+
+    /// <summary>
+    /// Gets the logger of the resignations and watches that fail.
+    /// </summary>
+    private ILogger Logger { get; } = logger;
 
     /// <inheritdoc />
     public async ValueTask<bool> RunAsync(
@@ -150,9 +171,10 @@ internal class DefaultSingletonService(IElectionService elections) : ISingletonS
             // The work finished, or the leadership ended, or the call was cancelled.
             return false;
         }
-        catch (CoordinationException)
+        catch (CoordinationException exception)
         {
             // A failed watch cannot vouch for the leadership.
+            Logger.LeadershipWatchFailed(exception);
             await lost.CancelAsync().ConfigureAwait(false);
             return false;
         }
@@ -171,7 +193,8 @@ internal class DefaultSingletonService(IElectionService elections) : ISingletonS
     }
 
     /// <summary>
-    /// Gives up a leadership, treating a provider failure as the leadership ending with its session.
+    /// Gives up a leadership, treating a provider failure as the leadership ending with its session, and logging the
+    /// failure.
     /// </summary>
     /// <param name="leadership">The leadership to give up.</param>
     /// <param name="options">Options for the call, or null for none.</param>
@@ -191,9 +214,10 @@ internal class DefaultSingletonService(IElectionService elections) : ISingletonS
                 .ResignAsync(leadership, options, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (CoordinationException)
+        catch (CoordinationException exception)
         {
             // The leadership still ends with its session.
+            Logger.LeadershipResignFailed(exception);
             return false;
         }
     }

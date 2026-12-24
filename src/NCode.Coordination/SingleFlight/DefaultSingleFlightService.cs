@@ -1,6 +1,8 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Recipes;
 
 namespace NCode.Coordination.SingleFlight;
@@ -10,9 +12,23 @@ namespace NCode.Coordination.SingleFlight;
 /// </summary>
 /// <param name="records">The record operations the value is stored with.</param>
 /// <param name="leases">The lease operations the fetching caller's turn is built on.</param>
-internal class DefaultSingleFlightService(IRecordService records, ILeaseService leases)
-    : ISingleFlightService
+/// <param name="logger">The logger of the leases the service can't give back.</param>
+// ADR-1062 rules 1 and 4.
+internal class DefaultSingleFlightService(
+    IRecordService records,
+    ILeaseService leases,
+    ILogger<DefaultSingleFlightService> logger
+) : ISingleFlightService
 {
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DefaultSingleFlightService"/> class that logs nothing, for a host
+    /// that registers no logging.
+    /// </summary>
+    /// <param name="records">The record operations the value is stored with.</param>
+    /// <param name="leases">The lease operations the fetching caller's turn is built on.</param>
+    public DefaultSingleFlightService(IRecordService records, ILeaseService leases)
+        : this(records, leases, NullLogger<DefaultSingleFlightService>.Instance) { }
+
     /// <summary>
     /// Gets the segment of the key that names the lease the fetching caller holds.
     /// </summary>
@@ -27,6 +43,11 @@ internal class DefaultSingleFlightService(IRecordService records, ILeaseService 
     /// Gets the lease operations that give one caller the turn to fetch.
     /// </summary>
     private ILeaseService Leases { get; } = leases;
+
+    /// <summary>
+    /// Gets the logger of the leases the service can't give back.
+    /// </summary>
+    private ILogger Logger { get; } = logger;
 
     /// <inheritdoc />
     public async ValueTask<StoredRecord> GetOrFetchAsync(
@@ -94,7 +115,7 @@ internal class DefaultSingleFlightService(IRecordService records, ILeaseService 
             finally
             {
                 await Leases
-                    .ReleaseQuietlyAsync(lease.Grant, options, CancellationToken.None)
+                    .ReleaseQuietlyAsync(lease.Grant, Logger, options, CancellationToken.None)
                     .ConfigureAwait(false);
             }
         }

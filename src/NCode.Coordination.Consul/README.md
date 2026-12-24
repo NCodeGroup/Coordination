@@ -132,6 +132,13 @@ An operation that reads, then writes, tries again when another writer changed wh
 `MaxConflictAttempts` times, 8 by default, each time after a random delay of up to 10 ms, doubled after each try, at
 most 200 ms; then it fails as `unavailable`, with nothing written.
 
+A counter, a sequence or a topic that many callers write at once runs out of those tries: in the [benchmark's
+run](https://github.com/NCodeGroup/Coordination/blob/main/docs/benchmarks/consul.md) of 2026-12-24, 32 callers on one
+counter failed about 300 increments in 10 seconds, and 8 callers about 40.
+[ADR-1064](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1064-the-consul-providers-counters-sequences-and-topics-share-a-transaction-per-provider-and-providers-that-contend-take-turns.md)
+gives them the etcd provider's shared transactions and turns, which the provider doesn't have yet; until then a caller
+retries an `unavailable` failure, which wrote nothing.
+
 A time to live is a deadline on the host's clock, and a sweep deletes what is past it every `SweepInterval`, 5 seconds
 by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster sets on most nodes. Each sweep reads which
 keyspaces have held a key with a time to live and lists the expiry index of each, a request for each keyspace even when

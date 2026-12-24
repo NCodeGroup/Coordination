@@ -77,8 +77,8 @@ The [guarantees](guarantees.md) page lists what each provider declares. The READ
 [NCode.Coordination.Etcd](../../src/NCode.Coordination.Etcd/README.md) and
 [NCode.Coordination.Consul](../../src/NCode.Coordination.Consul/README.md) give each provider's options,
 profiles, primitives and limits, and the [RESP](../benchmarks/resp.md),
-[PostgreSQL](../benchmarks/postgresql.md) and [etcd](../benchmarks/etcd.md) benchmarks measure those providers under
-load.
+[PostgreSQL](../benchmarks/postgresql.md), [etcd](../benchmarks/etcd.md) and [Consul](../benchmarks/consul.md)
+benchmarks measure those providers under load.
 
 ## Writing a Provider
 

@@ -36,6 +36,8 @@ says, and every record, occurrence and counter it writes expires soon after the 
 | notification | Publishes to one topic that one subscriber reads | A settings change's path, each publish one put of the topic's key that the subscription's watch reads, [ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md) |
 | record-watch | Swaps the caller's own record under a prefix that one watcher reads | A watch's cost in one keyspace, each change read from the prefix's watch stream |
 | record-watch-spread | Swaps the caller's own record in a keyspace of its own, each keyspace with one watcher | The changes per second etcd sustains with a watch stream per keyspace, [ADR-1056](../decisions/1056-the-watches-of-one-etcd-key-or-prefix-share-one-stream-while-it-hasnt-passed-their-revision.md) |
+| set-add | Adds the caller's own member to one set that every caller shares, again and again | A set of live nodes that each node announces itself in at each heartbeat, each add a count and a transaction that compares the creation of the set's members, [ADR-1063](../decisions/1063-an-etcd-sets-add-compares-only-the-creation-of-the-sets-members.md) |
+| set-add-hosts | The same adds, the callers spread over 4 hosts, each with a provider of its own | The same set on a cluster |
 
 ## Results
 
@@ -45,7 +47,8 @@ kernel 7.0.0-48-generic, and Docker engine 29.10.2 with 20 CPUs and 30.6 GiB of 
 directory in memory, so a commit's fsync writes no disk; on a member whose data is on disk, each commit also waits for
 its fsync.
 
-The workloads that increment a counter ran on another machine, [below](#a-counters-writers).
+The workloads that increment a counter ran on another machine, [below](#a-counters-writers), and those that add to a
+set ran on 2026-12-24, [below](#a-sets-adds).
 
 Concurrency 32, warm-up 2 s and 10 s measured per workload.
 
@@ -110,6 +113,33 @@ The same with `--concurrency 1`, without `counter-hosts`, which needs a caller f
 | etcd-35 | record-swap | 1,605 | 0.60 | 0.74 | 1.09 | 4.36 | 0 | - | - |
 | etcd-35 | counter | 775 | 1.25 | 1.48 | 2.20 | 5.02 | 0 | - | - |
 
+### A set's adds
+
+The workloads that add to a set, on the same machine as the first table, on 2026-12-24:
+`dotnet run -c Release --project benchmarks/NCode.Coordination.Etcd.Benchmarks -- --workload set-add --workload set-add-hosts --output artifacts/benchmarks/etcd-set.md`.
+Each add compares the creation revisions of the set's members
+([ADR-1063](../decisions/1063-an-etcd-sets-add-compares-only-the-creation-of-the-sets-members.md)).
+
+Concurrency 32, warm-up 2 s and 10 s measured per workload.
+
+| Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| etcd-37 | set-add | 8,402 | 3.27 | 5.49 | 12.76 | 22.77 | 0 | - | - |
+| etcd-37 | set-add-hosts | 9,060 | 3.06 | 5.00 | 11.66 | 22.72 | 0 | - | - |
+| etcd-35 | set-add | 9,699 | 2.89 | 4.65 | 10.42 | 21.57 | 0 | - | - |
+| etcd-35 | set-add-hosts | 10,091 | 2.80 | 4.38 | 9.88 | 22.54 | 0 | - | - |
+
+The rejected option of ADR-1063, an add that compares the modification revisions of the set's members, measured with
+the same workloads on etcd 3.7, with the `counter` workload beside them:
+
+Concurrency 32, warm-up 2 s and 10 s measured per workload.
+
+| Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| etcd-37 | counter | 33,240 | 0.94 | 1.15 | 1.68 | 4.48 | 0 | - | - |
+| etcd-37 | set-add | 8,364 | 2.28 | 3.49 | 4.78 | 532.42 | 284 | - | - |
+| etcd-37 | set-add-hosts | 8,353 | 2.07 | 3.18 | 4.47 | 344.99 | 334 | - | - |
+
 ### Watch streams beside the writes
 
 `record-swap` ran with 32 callers against members started as the benchmark starts them and given to it by `--etcd-37`
@@ -151,6 +181,12 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
   where one caller completes 796 and 775, since the increments that wait for the counter share its next transaction.
   Spread over 4 hosts, the same callers complete 4,494 and 4,340 a second, as the hosts' transactions take turns, and
   the longest increment takes 129 ms and 125 ms. No increment fails.
+- **A set's adds ([ADR-1063](../decisions/1063-an-etcd-sets-add-compares-only-the-creation-of-the-sets-members.md)).**
+  With 32 callers that add members of their own to one set, `set-add` completes 8,402 adds a second on etcd 3.7 and
+  9,699 on etcd 3.5, and `set-add-hosts`, spread over 4 hosts, 9,060 and 10,091, with no failure and the slowest add
+  under 23 ms. An add that compared the modification revisions of the set's members, the rejected option, failed 284 and
+  334 of the adds on etcd 3.7 and the slowest took 532 ms: each add of a member that is present replaced it, which failed the compare
+  of every new member's add, so the new members starved.
 - **Shared watch streams ([ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md) and [ADR-1056](../decisions/1056-the-watches-of-one-etcd-key-or-prefix-share-one-stream-while-it-hasnt-passed-their-revision.md)).**
   With 32 callers, one topic's subscriber receives 144,105 of 144,105 and 118,362 of 118,362 of the messages published
   at 10,900 and 9,980 a second on etcd 3.7 and 3.5, and one prefix's watcher 167,847 of 167,847 and 102,424 of 102,424

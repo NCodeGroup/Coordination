@@ -40,6 +40,9 @@ offers. Every document in `docs/` has a line here.
 - [benchmarks/etcd.md](benchmarks/etcd.md): the etcd provider's throughput and latency under concurrent load on etcd
   3.7 and 3.5, from a run of its benchmark
   ([ADR-1044](decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
+- [benchmarks/consul.md](benchmarks/consul.md): the Consul provider's throughput and latency under concurrent load on
+  Consul 2.1 and 2.0, from a run of its benchmark
+  ([ADR-1044](decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
 - [api-compatibility.md](api-compatibility.md): how the public API of the published packages evolves and is checked,
   and how the package validation baseline is kept.
 

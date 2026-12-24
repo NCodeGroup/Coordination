@@ -44,6 +44,27 @@ internal static class EtcdCompares
     }
 
     /// <summary>
+    /// Builds the compare that holds when no key of a range has been created after a revision: every creation revision
+    /// of the range is below the next one. A write to a key that is present, which keeps its creation revision, leaves
+    /// the compare holding.
+    /// </summary>
+    /// <param name="key">The first key of the range, inclusive.</param>
+    /// <param name="rangeEnd">The end of the range, exclusive.</param>
+    /// <param name="revision">The revision of the read.</param>
+    /// <returns>The compare.</returns>
+    public static EtcdCompare NoneCreatedSince(byte[] key, byte[] rangeEnd, long revision)
+    {
+        return new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Less,
+            Target = EtcdCompare.Targets.Create,
+            Key = key,
+            RangeEnd = rangeEnd,
+            CreateRevision = revision + 1,
+        };
+    }
+
+    /// <summary>
     /// Builds the compare that holds while the key that a revision created is present.
     /// </summary>
     /// <param name="key">The key's bytes.</param>

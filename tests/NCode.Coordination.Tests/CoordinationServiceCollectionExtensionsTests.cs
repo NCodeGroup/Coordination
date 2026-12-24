@@ -153,6 +153,24 @@ public sealed class CoordinationServiceCollectionExtensionsTests : IDisposable
         Assert.IsType<DefaultCacheInvalidationService>(cacheInvalidationService);
     }
 
+    [Fact]
+    public async Task AddCoordination_WithLogging_ResolvesTheRecipesThatLog()
+    {
+        var services = new ServiceCollection();
+        services.AddMetrics();
+        services.AddLogging();
+        services.AddCoordination(_ => { });
+        await using var serviceProvider = services.BuildServiceProvider();
+
+        var readWriteLockService = serviceProvider.GetRequiredService<IReadWriteLockService>();
+        var singletonService = serviceProvider.GetRequiredService<ISingletonService>();
+        var singleFlightService = serviceProvider.GetRequiredService<ISingleFlightService>();
+
+        Assert.IsType<DefaultReadWriteLockService>(readWriteLockService);
+        Assert.IsType<DefaultSingletonService>(singletonService);
+        Assert.IsType<DefaultSingleFlightService>(singleFlightService);
+    }
+
     [Theory]
     [InlineData(typeof(ILockService), typeof(DefaultLockService))]
     [InlineData(typeof(IReadWriteLockService), typeof(DefaultReadWriteLockService))]
