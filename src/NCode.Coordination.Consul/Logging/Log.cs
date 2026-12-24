@@ -84,4 +84,17 @@ internal static partial class Log
         Message = "A blocking read of a watched key failed; the read is made again from the index of the last answer after a pause."
     )]
     public static partial void WatchReadFailed(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that a session that held a turn to write couldn't be destroyed, so other writers wait until it ends with
+    /// its time to live.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.TurnNotGivenUp,
+        Level = LogLevel.Warning,
+        Message = "A session that held a turn to write couldn't be destroyed; other writers wait until it ends with its time to live."
+    )]
+    public static partial void TurnNotGivenUp(this ILogger logger, Exception exception);
 }

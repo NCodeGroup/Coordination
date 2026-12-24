@@ -43,4 +43,9 @@ internal static class EventIds
     /// A loop's blocking read failed as unavailable, and the loop reads again from the index of its last answer.
     /// </summary>
     public const int WatchReadFailed = Base + 6;
+
+    /// <summary>
+    /// A session that held a turn to write couldn't be destroyed, and ends with its time to live.
+    /// </summary>
+    public const int TurnNotGivenUp = Base + 7;
 }
