@@ -8,6 +8,8 @@ namespace NCode.Coordination.Etcd.Tallies.Tests;
 
 public sealed class EtcdTallyPlanTests
 {
+    private const long Limit = 5;
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
@@ -72,7 +74,7 @@ public sealed class EtcdTallyPlanTests
     {
         var first = CreateTally("a", 5);
         var second = CreateTally("b", 0);
-        var call = CreateCall((first, 1, 5, Short), (second, 1, long.MaxValue, Short));
+        var call = CreateCall((first, 1, Limit, Short), (second, 1, long.MaxValue, Short));
 
         var plan = new EtcdTallyPlan([call]);
 
@@ -88,7 +90,7 @@ public sealed class EtcdTallyPlanTests
     {
         var first = CreateTally("a", 4);
         var second = CreateTally("b", 0);
-        var call = CreateCall((first, 1, 5, Short), (second, 1, long.MaxValue, Short));
+        var call = CreateCall((first, 1, Limit, Short), (second, 1, long.MaxValue, Short));
 
         var plan = new EtcdTallyPlan([call]);
 
@@ -100,7 +102,7 @@ public sealed class EtcdTallyPlanTests
     public void Constructor_CallPastItsLimit_LeavesTheNextCallToApply()
     {
         var tally = CreateTally("a", 5);
-        var first = CreateCall((tally, 1, 5, Short));
+        var first = CreateCall((tally, 1, Limit, Short));
         var second = CreateCall((tally, 1, long.MaxValue, Short));
 
         var plan = new EtcdTallyPlan([first, second]);

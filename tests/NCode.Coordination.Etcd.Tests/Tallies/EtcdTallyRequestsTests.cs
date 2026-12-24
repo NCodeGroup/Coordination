@@ -14,6 +14,10 @@ public sealed class EtcdTallyRequestsTests
 
     private const long TurnRevision = 40;
 
+    private const long LoadedCount = 7;
+
+    private const long LoadedRevision = 9;
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
@@ -282,8 +286,8 @@ public sealed class EtcdTallyRequestsTests
     public void Load_ResultsBeforeTheTallies_ReadsTheLastRanges()
     {
         var tally = CreateTally("a", 0, 0);
-        var value = EtcdStates.Write(tally.Key, 7);
-        var stored = new EtcdKeyValue { Value = value, ModRevision = 9 };
+        var value = EtcdStates.Write(tally.Key, LoadedCount);
+        var stored = new EtcdKeyValue { Value = value, ModRevision = LoadedRevision };
         var range = new EtcdRangeResponse { Kvs = [stored] };
         var response = new EtcdTxnResponse
         {
@@ -292,8 +296,8 @@ public sealed class EtcdTallyRequestsTests
 
         EtcdTallyRequests.Load(response, [tally]);
 
-        Assert.Equal(7, tally.Count);
-        Assert.Equal(9, tally.Revision);
+        Assert.Equal(LoadedCount, tally.Count);
+        Assert.Equal(LoadedRevision, tally.Revision);
     }
 
     #endregion

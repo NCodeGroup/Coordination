@@ -19,6 +19,14 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 {
     private const int MaxConflictAttempts = EtcdSettings.DefaultMaxConflictAttempts;
 
+    private const long ReadCount = 5;
+
+    private const long ReadRevision = 3;
+
+    private const long FirstWriteRevision = 4;
+
+    private const long SecondWriteRevision = 5;
+
     private static TimeSpan Bound { get; } = TimeSpan.FromSeconds(30);
 
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
@@ -117,8 +125,8 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 
     private void AnswerRead(params IEnumerable<CoordinationKey> keys)
     {
-        var stored = keys.Select(key => Stored(key, 5, 3));
-        var read = Held(3, stored);
+        var stored = keys.Select(key => Stored(key, ReadCount, ReadRevision));
+        var read = Held(ReadRevision, stored);
         Answer(read);
     }
 
@@ -178,13 +186,13 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var tallies = CreateTallies(Handler);
         AnswerRead(First);
         var write = Handler.AnswerWritable();
-        var written = Held(5, Done);
+        var written = Held(SecondWriteRevision, Done);
         Answer(written);
         var running = tallies.AddAsync(ToFirst, token).AsTask();
         var second = tallies.AddAsync(ToFirst, token).AsTask();
         var third = tallies.AddAsync(ToFirst, token).AsTask();
 
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         var results = await Task.WhenAll(running, second, third).WaitAsync(Bound, token);
@@ -194,7 +202,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         Assert.Equal(3, transactions.Count);
         var last = CountsWritten(transactions[2]);
         Assert.Equal([8L], last);
-        Assert.Equal(4, transactions[2].Compare[0].ModRevision);
+        Assert.Equal(FirstWriteRevision, transactions[2].Compare[0].ModRevision);
     }
 
     [Fact]
@@ -202,7 +210,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
     {
         var token = TestContext.Current.CancellationToken;
         var tallies = CreateTallies(Handler);
-        var written = Held(4, Done);
+        var written = Held(FirstWriteRevision, Done);
         AnswerRead(First);
         Answer(written);
         AnswerRead(First);
@@ -224,7 +232,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var write = Handler.AnswerWritable();
         var running = tallies.AddAsync(ToFirst, token).AsTask();
         AnswerRead(Second);
-        var written = Held(5, Done);
+        var written = Held(SecondWriteRevision, Done);
         Answer(written);
 
         var second = tallies.AddAsync(ToSecond, token).AsTask();
@@ -232,7 +240,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 
         Assert.Equal([6L], result.Counts);
         Assert.False(running.IsCompleted);
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
         await SettleAsync(running);
     }
@@ -248,10 +256,10 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var batch = tallies.AddAsync(ToFirstAndSecond, token).AsTask();
         var later = tallies.AddAsync(ToSecond, token).AsTask();
         AnswerRead(First, Second);
-        var written = Held(5, Done, Done);
+        var written = Held(SecondWriteRevision, Done, Done);
         Answer(written);
 
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         var results = await Task.WhenAll(running, batch, later).WaitAsync(Bound, token);
@@ -273,13 +281,13 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var first = tallies.AddAsync(ToFirst, token).AsTask();
         var second = tallies.AddAsync(ToSecond, token).AsTask();
         var both = tallies.AddAsync(ToFirstAndSecond, token).AsTask();
-        var single = Held(5, Done);
+        var single = Held(SecondWriteRevision, Done);
         Answer(single);
         Answer(single);
         var pair = Held(6, Done, Done);
         Answer(pair);
 
-        var held = Held(4, Done, Done);
+        var held = Held(FirstWriteRevision, Done, Done);
         await EndAsync(write, held);
 
         var results = await Task.WhenAll(running, first, second, both).WaitAsync(Bound, token);
@@ -300,13 +308,13 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var running = tallies.AddAsync(ToFirst, token).AsTask();
         var withSecond = tallies.AddAsync(ToFirstAndSecond, token).AsTask();
         var withThird = tallies.AddAsync(ToFirstAndThird, token).AsTask();
-        var written = Held(5, Done, Done);
+        var written = Held(SecondWriteRevision, Done, Done);
         AnswerRead(First, Second);
         Answer(written);
         AnswerRead(First, Third);
         Answer(written);
 
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         await Task.WhenAll(running, withSecond, withThird).WaitAsync(Bound, token);
@@ -324,7 +332,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var tallies = CreateTallies(Handler);
         AnswerRead(First);
         var write = Handler.AnswerWritable();
-        var written = Held(5, Done);
+        var written = Held(SecondWriteRevision, Done);
         Answer(written);
         var running = tallies.AddAsync(ToFirst, token).AsTask();
         var canceled = tallies.AddAsync(ToFirst, source.Token).AsTask();
@@ -332,7 +340,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 
         await source.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         await SettleAsync(running);
@@ -348,14 +356,14 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var tallies = CreateTallies(Handler);
         AnswerRead(First);
         var write = Handler.AnswerWritable();
-        var written = Held(5, Done);
+        var written = Held(SecondWriteRevision, Done);
         Answer(written);
         var canceled = tallies.AddAsync(ToFirst, source.Token).AsTask();
         var next = tallies.AddAsync(ToFirst, token).AsTask();
 
         await source.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         var result = await SettleAsync(next);
@@ -374,7 +382,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var second = tallies.AddAsync(ToFirst, token).AsTask();
         var third = tallies.AddAsync(ToFirst, token).AsTask();
 
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         await SettleAsync(running);
@@ -395,7 +403,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var running = tallies.AddAsync(ToFirst, token).AsTask();
         var next = tallies.AddAsync(ToFirst, token).AsTask();
         AnswerRead(First);
-        var written = Held(5, Done);
+        var written = Held(SecondWriteRevision, Done);
         Answer(written);
 
         await EndAsync(write, "not JSON");
@@ -414,14 +422,14 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var tallies = CreateTallies(Handler);
         AnswerRead(First);
         var write = Handler.AnswerWritable();
-        var written = Held(5, Done);
+        var written = Held(SecondWriteRevision, Done);
         Answer(written);
         var tooMuch = new EtcdTallyStep(First, long.MaxValue, long.MaxValue, TimeToLive);
         var running = tallies.AddAsync(ToFirst, token).AsTask();
         var overflowing = tallies.AddAsync([tooMuch], token).AsTask();
         var last = tallies.AddAsync(ToFirst, token).AsTask();
 
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         await SettleAsync(running);
@@ -441,7 +449,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var tallies = CreateTallies(recorder);
         AnswerRead(First);
         var write = Handler.AnswerWritable();
-        var written = Held(5, Done);
+        var written = Held(SecondWriteRevision, Done);
         Answer(written);
         FlowRecorder.Caller.Value = "running";
         var running = tallies.AddAsync(ToFirst, token).AsTask();
@@ -449,7 +457,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var waiting = tallies.AddAsync(ToFirst, token).AsTask();
         FlowRecorder.Caller.Value = null;
 
-        var held = Held(4, Done);
+        var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
 
         await Task.WhenAll(running, waiting).WaitAsync(Bound, token);

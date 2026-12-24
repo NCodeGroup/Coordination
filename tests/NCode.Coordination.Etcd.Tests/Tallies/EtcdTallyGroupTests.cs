@@ -8,6 +8,10 @@ namespace NCode.Coordination.Etcd.Tallies.Tests;
 
 public sealed class EtcdTallyGroupTests
 {
+    private const long StoredCount = 1;
+
+    private const long StoredRevision = 3;
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static EtcdTally CreateTally(string name)
@@ -119,8 +123,8 @@ public sealed class EtcdTallyGroupTests
     public void IsKnown_EveryCountKnown_ReturnsTrue()
     {
         var group = CreateGroup(2);
-        group.Tallies[0].Store(1, 3);
-        group.Tallies[1].Store(1, 3);
+        group.Tallies[0].Store(StoredCount, StoredRevision);
+        group.Tallies[1].Store(StoredCount, StoredRevision);
 
         Assert.True(group.IsKnown);
     }
@@ -129,7 +133,7 @@ public sealed class EtcdTallyGroupTests
     public void IsKnown_OneCountUnknown_ReturnsFalse()
     {
         var group = CreateGroup(2);
-        group.Tallies[0].Store(1, 3);
+        group.Tallies[0].Store(StoredCount, StoredRevision);
 
         Assert.False(group.IsKnown);
     }
@@ -142,8 +146,8 @@ public sealed class EtcdTallyGroupTests
     public void Forget_KnownCounts_LeavesEachUnknown()
     {
         var group = CreateGroup(2);
-        group.Tallies[0].Store(1, 3);
-        group.Tallies[1].Store(1, 3);
+        group.Tallies[0].Store(StoredCount, StoredRevision);
+        group.Tallies[1].Store(StoredCount, StoredRevision);
 
         group.Forget();
 

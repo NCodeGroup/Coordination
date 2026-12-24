@@ -25,6 +25,14 @@ public sealed class EtcdTurnsTests : IDisposable
 
     private const long OwnRevision = 40;
 
+    private const long Lease = 171;
+
+    private const long EarlierRevision = 39;
+
+    private const long LookedCount = 7;
+
+    private const long LookedRevision = 41;
+
     private static DateTimeOffset Start { get; } = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
 
     private static TimeSpan Bound { get; } = TimeSpan.FromSeconds(30);
@@ -74,7 +82,7 @@ public sealed class EtcdTurnsTests : IDisposable
 
     private void AnswerJoin(params IEnumerable<long> turns)
     {
-        var granted = Granted(171, EtcdLeaseTerm.MinimumSeconds);
+        var granted = Granted(Lease, EtcdLeaseTerm.MinimumSeconds);
         Handler.Answer(HttpStatusCode.OK, granted);
         var waiting = Turns(turns);
         var joined = Held(OwnRevision, Done, waiting, Empty);
@@ -84,7 +92,7 @@ public sealed class EtcdTurnsTests : IDisposable
     private void AnswerLook(params IEnumerable<long> turns)
     {
         var waiting = Turns(turns);
-        var stored = Stored(Key, 7, 41);
+        var stored = Stored(Key, LookedCount, LookedRevision);
         var looked = Held(42, waiting, stored);
         Handler.Answer(HttpStatusCode.OK, looked);
     }
@@ -222,8 +230,8 @@ public sealed class EtcdTurnsTests : IDisposable
     public async Task TakeAsync_EarlierTurns_LooksUntilNoneIsLeft()
     {
         var turns = CreateTurns(FirstToken);
-        AnswerJoin(38, 39, OwnRevision);
-        AnswerLook(39, OwnRevision);
+        AnswerJoin(38, EarlierRevision, OwnRevision);
+        AnswerLook(EarlierRevision, OwnRevision);
         AnswerLook(OwnRevision);
 
         var turn = await turns.TakeAsync([Tally], TestContext.Current.CancellationToken);
@@ -236,22 +244,22 @@ public sealed class EtcdTurnsTests : IDisposable
     public async Task TakeAsync_ItsTurnComes_LoadsTheCountOfThatLook()
     {
         var turns = CreateTurns(FirstToken);
-        AnswerJoin(39, OwnRevision);
+        AnswerJoin(EarlierRevision, OwnRevision);
         AnswerLook(OwnRevision);
 
         await turns.TakeAsync([Tally], TestContext.Current.CancellationToken);
 
         Assert.True(Tally.IsKnown);
-        Assert.Equal(7, Tally.Count);
-        Assert.Equal(41, Tally.Revision);
+        Assert.Equal(LookedCount, Tally.Count);
+        Assert.Equal(LookedRevision, Tally.Revision);
     }
 
     [Fact]
     public async Task TakeAsync_ItsKeyEndsWhileItWaits_TakesALaterTurn()
     {
         var turns = CreateTurns(FirstToken, SecondToken);
-        AnswerJoin(39, OwnRevision);
-        AnswerLook(39);
+        AnswerJoin(EarlierRevision, OwnRevision);
+        AnswerLook(EarlierRevision);
         AnswerJoin(OwnRevision);
 
         var turn = await turns.TakeAsync([Tally], TestContext.Current.CancellationToken);
@@ -266,7 +274,7 @@ public sealed class EtcdTurnsTests : IDisposable
     {
         var jitter = new EtcdRecordingJitter { Delay = TimeSpan.FromHours(1) };
         var turns = CreateTurns(jitter, FirstToken);
-        AnswerJoin(39, OwnRevision);
+        AnswerJoin(EarlierRevision, OwnRevision);
         Handler.Answer(HttpStatusCode.OK, NoAnswer);
         var taking = turns.TakeAsync([Tally], TestContext.Current.CancellationToken).AsTask();
         Assert.False(taking.IsCompleted);
@@ -288,7 +296,7 @@ public sealed class EtcdTurnsTests : IDisposable
         using var source = new CancellationTokenSource();
         var jitter = new EtcdRecordingJitter { Delay = TimeSpan.FromHours(1) };
         var turns = CreateTurns(jitter, FirstToken);
-        AnswerJoin(39, OwnRevision);
+        AnswerJoin(EarlierRevision, OwnRevision);
         Handler.Answer(HttpStatusCode.OK, NoAnswer);
         var taking = turns.TakeAsync([Tally], source.Token).AsTask();
 
@@ -304,7 +312,7 @@ public sealed class EtcdTurnsTests : IDisposable
     public async Task TakeAsync_TheKeysAreAnsweredWithoutARevision_GivesUpAndThrowsUnavailable()
     {
         var turns = CreateTurns(FirstToken);
-        var granted = Granted(171, EtcdLeaseTerm.MinimumSeconds);
+        var granted = Granted(Lease, EtcdLeaseTerm.MinimumSeconds);
         Handler.Answer(HttpStatusCode.OK, granted);
         Handler.Answer(HttpStatusCode.OK, HeldWithoutRevision);
         Handler.Answer(HttpStatusCode.OK, NoAnswer);
@@ -323,7 +331,7 @@ public sealed class EtcdTurnsTests : IDisposable
         using var source = new CancellationTokenSource();
         await source.CancelAsync();
         var turns = CreateTurns(FirstToken);
-        var granted = Granted(171, EtcdLeaseTerm.MinimumSeconds);
+        var granted = Granted(Lease, EtcdLeaseTerm.MinimumSeconds);
         Handler.Answer(HttpStatusCode.OK, granted);
         Handler.Answer(HttpStatusCode.OK, NoAnswer);
 
@@ -338,7 +346,7 @@ public sealed class EtcdTurnsTests : IDisposable
     public async Task TakeAsync_ALookFails_GivesUpAndThrowsTheFailure()
     {
         var turns = CreateTurns(FirstToken);
-        AnswerJoin(39, OwnRevision);
+        AnswerJoin(EarlierRevision, OwnRevision);
         Handler.Answer(HttpStatusCode.BadRequest, NoAnswer);
         Handler.Answer(HttpStatusCode.OK, NoAnswer);
 

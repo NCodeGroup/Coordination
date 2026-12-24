@@ -11,6 +11,14 @@ namespace NCode.Coordination.Etcd.Tallies.Tests;
 
 public sealed class EtcdTallyTests
 {
+    private const long LoadedCount = 7;
+
+    private const long LoadedRevision = 3;
+
+    private const long StoredCount = 8;
+
+    private const long StoredRevision = 4;
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static CoordinationKey Key { get; } = Keyspace.CreateKey("a");
@@ -116,21 +124,21 @@ public sealed class EtcdTallyTests
     public void Load_StoredCount_KnowsTheCount()
     {
         var tally = CreateTally();
-        var value = EtcdStates.Write(Key, 7);
-        var stored = new EtcdKeyValue { Value = value, ModRevision = 3 };
+        var value = EtcdStates.Write(Key, LoadedCount);
+        var stored = new EtcdKeyValue { Value = value, ModRevision = LoadedRevision };
 
         tally.Load(stored);
 
         Assert.True(tally.IsKnown);
-        Assert.Equal(7, tally.Count);
-        Assert.Equal(3, tally.Revision);
+        Assert.Equal(LoadedCount, tally.Count);
+        Assert.Equal(LoadedRevision, tally.Revision);
     }
 
     [Fact]
     public void Load_Absent_KnowsACountOfZero()
     {
         var tally = CreateTally();
-        tally.Store(7, 3);
+        tally.Store(LoadedCount, LoadedRevision);
 
         tally.Load(null);
 
@@ -148,11 +156,11 @@ public sealed class EtcdTallyTests
     {
         var tally = CreateTally();
 
-        tally.Store(8, 4);
+        tally.Store(StoredCount, StoredRevision);
 
         Assert.True(tally.IsKnown);
-        Assert.Equal(8, tally.Count);
-        Assert.Equal(4, tally.Revision);
+        Assert.Equal(StoredCount, tally.Count);
+        Assert.Equal(StoredRevision, tally.Revision);
     }
 
     [Fact]
@@ -160,7 +168,7 @@ public sealed class EtcdTallyTests
     {
         var tally = CreateTally();
 
-        tally.Store(8, null);
+        tally.Store(StoredCount, null);
 
         Assert.False(tally.IsKnown);
     }
@@ -173,7 +181,7 @@ public sealed class EtcdTallyTests
     public void Forget_KnownCount_LeavesTheCountUnknown()
     {
         var tally = CreateTally();
-        tally.Store(8, 4);
+        tally.Store(StoredCount, StoredRevision);
 
         tally.Forget();
 
