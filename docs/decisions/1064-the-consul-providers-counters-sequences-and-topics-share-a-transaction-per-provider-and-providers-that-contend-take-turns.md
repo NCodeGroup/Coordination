@@ -1,6 +1,6 @@
 # 1064. The Consul provider's counters, sequences and topics share a transaction per provider, and providers that contend take turns
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-24
 - **Deciders:** NCode Group
 - **Amends:** 1040
@@ -50,13 +50,14 @@ call.**
    [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
    has it.
 2. **Turns.** An instance whose transaction lost three tries takes a turn, as ADR-1060 rules 5 to 7 have it, held by
-   a key under the counter's, sequence's or topic's key that a session of the provider's own locks, in place of rule
-   8's lease, so the turn ends when the session ends. The plan that builds it measures the shortest session time to
-   live Consul grants and the time a dead holder holds the others up, and records them in this record's References.
+   held by a key that a session of the provider's own locks, in place of rule 8's lease, so the turn ends when the
+   session ends. The session has the shortest time to live Consul grants, 10 seconds, deletes its keys and has no lock
+   delay; a holder that dies holds the others up for about 20 seconds, as the References record. The turn's key is
+   named for the lowest-sorted key path of the group, and a group holds the writes of one keyspace, so two groups that
+   share a key share a turn. A group holds at most 20 counters or 20 sequences, and at most 4 topics, each with at most
+   `MessagesPerTopic` messages, which keeps a transaction under 64 operations and its body under half a megabyte.
 3. **What stays.** ADR-1040 rule 4's loop stays for every other operation, a set's add among them, and
    `MaxConflictAttempts` of 3 or less turns turns off, as on etcd.
-4. **Until it lands.** The Consul benchmark's test accepts errors in its `counter`, `counter-hosts` and `notification`
-   rows, and only in those; the change that builds this record's design requires `0` there as in every other row.
 
 ## Options considered
 
@@ -75,11 +76,12 @@ call.**
 
 ## Consequences
 
-- Until the design lands, a hot Consul counter, sequence or topic fails some calls as `unavailable` with
-  `OutcomeUnknown` false, which a caller may retry.
-- The work ports the etcd provider's shared transactions and turns to Consul's transactions and sessions, in a
-  follow-up issue of #190.
-- You chose wrong if, once built, a Consul counter's turns hold its writers up longer than its callers' timeouts
+- A hot Consul counter, sequence or topic fails no call for contention alone: the calls of one instance share a
+  transaction and the instances take turns. The Consul benchmark's `counter`, `counter-hosts` and `notification`
+  rows report `0` errors, as every other row does.
+- A caller whose group waits for a turn waits up to about 20 seconds when the holder died, and fails as `unavailable`
+  after that.
+- You chose wrong if a Consul counter's turns hold its writers up longer than its callers' timeouts
   because a dead holder's session outlives them. Then a record weighs a count per instance, summed on read.
 
 ## References
@@ -90,5 +92,8 @@ call.**
   a topic's key and its recent messages
 - [ADR-1060](1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md),
   the design this record takes
+- A test run with `curl` against `hashicorp/consul` `2.1.1`, a development agent, in Docker, on 2026-12-26: a session
+  of 1, 5 or 9 seconds is refused as outside 10 seconds to 24 hours, one of 10 seconds is created, and a key it holds
+  is released about 20 seconds after its creation when it is never renewed
 - A run of `benchmarks/NCode.Coordination.Consul.Benchmarks` on 2026-12-24, [docs/benchmarks/consul.md](../benchmarks/consul.md)
 - Issue [#190](https://github.com/NCodeGroup/Coordination/issues/190)
