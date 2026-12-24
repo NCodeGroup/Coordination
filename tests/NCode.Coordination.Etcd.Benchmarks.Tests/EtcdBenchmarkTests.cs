@@ -25,6 +25,8 @@ public sealed class EtcdBenchmarkTests
             "notification",
             "record-watch",
             "record-watch-spread",
+            "set-add",
+            "set-add-hosts",
         ];
 
         var folder = Path.GetTempPath();
