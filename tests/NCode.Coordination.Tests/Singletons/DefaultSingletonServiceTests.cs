@@ -4,7 +4,10 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NCode.Coordination.InProcess.Tests;
+using NCode.Coordination.Logging;
 using NCode.Coordination.Recipes.Tests;
 
 namespace NCode.Coordination.Singletons.Tests;
@@ -96,6 +99,84 @@ public sealed class DefaultSingletonServiceTests
         Assert.True(completed);
         Assert.Equal(2, totalCalls);
         Assert.True(firstToken.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenTheWatchFails_LogsTheFailure()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = InProcessTesting.CreateTime();
+        await using var services = RecipeTesting.Build(time);
+        var elections = services.GetRequiredService<IElectionService>();
+        var failure = new CoordinationException(
+            CoordinationErrorCodes.Unavailable,
+            outcomeUnknown: false,
+            "The provider is unreachable."
+        );
+        var failing = new StoppingWatchElections(elections, failure);
+        var logger = new FakeLogger<DefaultSingletonService>();
+        var singletons = new DefaultSingletonService(failing, logger);
+        var role = CreateRole();
+        var session = await RecipeTesting.OpenSessionAsync(services, cancellationToken);
+        var candidate = new SingletonCandidate(session);
+        var calls = new int[1];
+
+        async ValueTask Work(Leadership leadership, CancellationToken token)
+        {
+            if (Interlocked.Increment(ref calls[0]) != 1)
+            {
+                return;
+            }
+
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+        }
+
+        var completed = await singletons.RunAsync(role, candidate, Work, null, cancellationToken);
+
+        Assert.True(completed);
+        var records = logger.Collector.GetSnapshot();
+        Assert.NotEmpty(records);
+        Assert.All(records, record =>
+        {
+            Assert.Equal(EventIds.LeadershipWatchFailed, record.Id.Id);
+            Assert.Equal(LogLevel.Warning, record.Level);
+            Assert.Same(failure, record.Exception);
+        });
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenTheResignationFails_LogsTheFailureAndReturnsTrue()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = InProcessTesting.CreateTime();
+        await using var services = RecipeTesting.Build(time);
+        var elections = services.GetRequiredService<IElectionService>();
+        var failure = new CoordinationException(
+            CoordinationErrorCodes.Unavailable,
+            outcomeUnknown: false,
+            "The provider is unreachable."
+        );
+        var failing = new FailingResignElections(elections, failure);
+        var logger = new FakeLogger<DefaultSingletonService>();
+        var singletons = new DefaultSingletonService(failing, logger);
+        var role = CreateRole();
+        var session = await RecipeTesting.OpenSessionAsync(services, cancellationToken);
+        var candidate = new SingletonCandidate(session);
+
+        var completed = await singletons.RunAsync(
+            role,
+            candidate,
+            (_, _) => ValueTask.CompletedTask,
+            null,
+            cancellationToken
+        );
+
+        Assert.True(completed);
+        var records = logger.Collector.GetSnapshot();
+        var record = Assert.Single(records);
+        Assert.Equal(EventIds.LeadershipResignFailed, record.Id.Id);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        Assert.Same(failure, record.Exception);
     }
 
     [Fact]
@@ -288,6 +369,45 @@ public sealed class DefaultSingletonServiceTests
     }
 
     #endregion
+
+    private sealed class FailingResignElections(
+        IElectionService inner,
+        CoordinationException failure
+    ) : IElectionService
+    {
+        public ValueTask<ElectionResult> TryLeadAsync(
+            CoordinationKey role,
+            ReadOnlyMemory<byte> value,
+            LeaseTerms terms,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => inner.TryLeadAsync(role, value, terms, options, cancellationToken);
+
+        public ValueTask<bool> RenewAsync(
+            Leadership leadership,
+            TimeToLive timeToLive,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => inner.RenewAsync(leadership, timeToLive, options, cancellationToken);
+
+        public ValueTask<bool> ResignAsync(
+            Leadership leadership,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => ValueTask.FromException<bool>(failure);
+
+        public ValueTask<ElectionView> ReadAsync(
+            CoordinationKey role,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => inner.ReadAsync(role, options, cancellationToken);
+
+        public IAsyncEnumerable<ElectionView> WatchAsync(
+            CoordinationKey role,
+            OperationOptions? options,
+            CancellationToken cancellationToken
+        ) => inner.WatchAsync(role, options, cancellationToken);
+    }
 
     private sealed class StoppingWatchElections(
         IElectionService inner,
