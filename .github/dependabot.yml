@@ -37,6 +37,14 @@ updates:
       # release, so a host can share its data source with it (ADR-1031 rule 1). Issue #47 tracks the next LTS's line.
       - dependency-name: "Npgsql"
         update-types: ["version-update:semver-major"]
+      # The packages depend on the Microsoft.Extensions band of their target framework's major (ADR-1066), so a new
+      # major of the band's packages comes with a planned move to the framework that matches it.
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Threading.RateLimiting"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "System.Text.Json"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget:
         patterns: ["*"]

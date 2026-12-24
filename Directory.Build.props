@@ -8,4 +8,27 @@
     <!-- dotnet test reads coverage.runsettings, so build/dod.ps1's Coverage stage measures this repository's assemblies only. -->
     <RunSettingsFilePath>$(MSBuildThisFileDirectory)coverage.runsettings</RunSettingsFilePath>
   </PropertyGroup>
+  <!-- The .NET band (ADR-1066): a project that targets .NET compiles only against the Microsoft.Extensions,
+       System.Threading.RateLimiting and System.Text.Json packages of its target framework's major, so each package
+       runs on the shared framework of the target it ships for. A reference of another major fails the build. -->
+  <Target
+    Name="CoordinationBandPackages"
+    AfterTargets="ResolveAssemblyReferences"
+    Condition="'$(TargetFramework)' != '' and '$([MSBuild]::GetTargetFrameworkIdentifier($(TargetFramework)))' == '.NETCoreApp'"
+  >
+    <PropertyGroup>
+      <_CoordinationBandMajor>$([System.Version]::Parse($([MSBuild]::GetTargetFrameworkVersion($(TargetFramework)))).Major)</_CoordinationBandMajor>
+    </PropertyGroup>
+    <ItemGroup>
+      <_CoordinationOffBandPackage
+        Include="%(ReferencePath.NuGetPackageId) %(ReferencePath.NuGetPackageVersion)"
+        Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferencePath.NuGetPackageId)/%(ReferencePath.NuGetPackageVersion)', '^(Microsoft\.Extensions\.[^/]+|System\.Threading\.RateLimiting|System\.Text\.Json)/(?!$(_CoordinationBandMajor)\.)'))"
+      />
+    </ItemGroup>
+    <Error
+      Condition="'@(_CoordinationOffBandPackage)' != ''"
+      Code="NCC1066"
+      Text="$(MSBuildProjectName) targets $(TargetFramework) but compiles against @(_CoordinationOffBandPackage, ', '): pin each in Directory.Packages.props at a version of the $(_CoordinationBandMajor).0 band (docs/decisions/1066-a-package-depends-on-the-microsoft-extensions-band-of-its-target-frameworks-major-and-the-build-enforces-it.md)."
+    />
+  </Target>
 </Project>
