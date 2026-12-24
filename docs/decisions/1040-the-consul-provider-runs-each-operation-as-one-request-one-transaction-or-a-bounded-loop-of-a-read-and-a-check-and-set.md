@@ -1,6 +1,6 @@
 # 1040. The Consul provider runs each operation as one request, one transaction or a bounded loop of a read and a check-and-set
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1064)
 - **Date:** 2026-11-29
 - **Deciders:** NCode Group
 
