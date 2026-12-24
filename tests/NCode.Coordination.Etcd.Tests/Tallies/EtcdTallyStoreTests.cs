@@ -40,6 +40,12 @@ public sealed class EtcdTallyStoreTests : IDisposable
 
     private const long CountAfterTurn = TurnCount + 1;
 
+    private const long ChangedCount = 8;
+
+    private const long RewrittenRevision = 7;
+
+    private const long CountAfterChange = ChangedCount + 1;
+
     private static DateTimeOffset Start { get; } = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
@@ -272,15 +278,15 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var store = CreateStore(2);
         var group = CreateGroup();
         Tally.Store(StoredCount, ReadRevision);
-        var stored = Stored(Key, 8, ChangedRevision);
+        var stored = Stored(Key, ChangedCount, ChangedRevision);
         var refused = Refused(ChangedRevision, stored);
-        var written = Held(7, Done);
+        var written = Held(RewrittenRevision, Done);
         Answer(refused);
         Answer(written);
 
         var plan = await store.ApplyAsync(group, TestContext.Current.CancellationToken);
 
-        Assert.Equal([9L], plan.Results[0]?.Counts);
+        Assert.Equal([CountAfterChange], plan.Results[0]?.Counts);
         var transactions = TransactionsOf(Handler);
         Assert.Equal(2, transactions.Count);
         Assert.Equal(ChangedRevision, transactions[1].Compare[0].ModRevision);
