@@ -201,7 +201,7 @@ internal class EtcdTallies(
     /// </summary>
     /// <param name="group">The group that ended.</param>
     /// <returns>The groups to run, which share no tally.</returns>
-    private List<EtcdTallyGroup> Finish(EtcdTallyGroup group)
+    private EtcdTallyGroup[] Finish(EtcdTallyGroup group)
     {
         using var scope = Gate.EnterScope();
 
@@ -213,6 +213,12 @@ internal class EtcdTallies(
         foreach (var call in group.Calls)
         {
             Release(call);
+        }
+
+        // Most groups end with no call waiting, and then need neither collection.
+        if (Waiting.Count == 0)
+        {
+            return [];
         }
 
         List<EtcdTallyGroup> formed = [];
@@ -245,7 +251,7 @@ internal class EtcdTallies(
             waited.Start();
         }
 
-        return formed;
+        return formed.ToArray();
     }
 
     /// <summary>
