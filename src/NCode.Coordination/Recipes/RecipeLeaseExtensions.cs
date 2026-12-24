@@ -1,6 +1,9 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using Microsoft.Extensions.Logging;
+using NCode.Coordination.Logging;
+
 namespace NCode.Coordination.Recipes;
 
 /// <summary>
@@ -49,19 +52,24 @@ internal static class RecipeLeaseExtensions
         }
 
         /// <summary>
-        /// Gives a lease back, treating a provider failure as the lease ending with its time to live or its session.
+        /// Gives a lease back, treating a provider failure as the lease ending with its time to live or its session,
+        /// and logging the failure.
         /// </summary>
         /// <param name="grant">The grant of the lease to give back.</param>
+        /// <param name="logger">The logger of the recipe that gives the lease back.</param>
         /// <param name="options">Options for the call, or null for none.</param>
         /// <param name="cancellationToken">The token that cancels the call.</param>
         /// <returns>True when the lease was released; false when it was not, or the provider failed.</returns>
+        // ADR-1062 rule 1.
         public async ValueTask<bool> ReleaseQuietlyAsync(
             LeaseGrant grant,
+            ILogger logger,
             OperationOptions? options,
             CancellationToken cancellationToken
         )
         {
             ArgumentNullException.ThrowIfNull(leases);
+            ArgumentNullException.ThrowIfNull(logger);
 
             try
             {
@@ -69,9 +77,10 @@ internal static class RecipeLeaseExtensions
                     .ReleaseAsync(grant, options, cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (CoordinationException)
+            catch (CoordinationException exception)
             {
                 // The lease still ends with its time to live or its session.
+                logger.LeaseReleaseFailed(exception);
                 return false;
             }
         }

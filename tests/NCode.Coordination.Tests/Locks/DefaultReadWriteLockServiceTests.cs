@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NCode.Coordination.InProcess.Tests;
+using NCode.Coordination.Logging;
 using NCode.Coordination.Recipes.Tests;
 
 namespace NCode.Coordination.Locks.Tests;
@@ -348,6 +351,35 @@ public sealed class DefaultReadWriteLockServiceTests
         );
 
         Assert.Equal("The watch ended without a failure.", exception.Message);
+    }
+
+    [Fact]
+    public async Task AcquireWriteAsync_WhenTheWaitAndTheReleaseFail_LogsTheReleaseFailure()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var time = InProcessTesting.CreateTime();
+        await using var services = RecipeTesting.Build(time);
+        var leases = services.GetRequiredService<ILeaseService>();
+        var records = services.GetRequiredService<IRecordService>();
+        var locks = CreateLocks(services);
+        var failingLeases = new FailingReleaseLeases(leases);
+        var ending = new EndingWatches();
+        var logger = new FakeLogger<DefaultReadWriteLockService>();
+        var endingLocks = new DefaultReadWriteLockService(failingLeases, records, ending, logger);
+        var resource = CreateResource();
+        var read = await locks.AcquireReadAsync(resource, Terms, null, cancellationToken);
+        Assert.NotNull(read);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            endingLocks.AcquireWriteAsync(resource, Terms, null, cancellationToken).AsTask()
+        );
+
+        var logged = logger.Collector.GetSnapshot();
+        var record = Assert.Single(logged);
+        Assert.Equal(EventIds.LeaseReleaseFailed, record.Id.Id);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        var exception = Assert.IsType<CoordinationException>(record.Exception);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
     }
 
     [Fact]
