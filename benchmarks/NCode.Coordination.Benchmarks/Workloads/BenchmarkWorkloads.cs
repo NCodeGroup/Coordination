@@ -24,6 +24,8 @@ internal static class BenchmarkWorkloads
         new NotificationWorkload(),
         new RecordWatchWorkload(keyspacePerWorker: false),
         new RecordWatchWorkload(keyspacePerWorker: true),
+        new SetWorkload(isSpread: false),
+        new SetWorkload(isSpread: true),
     ];
 
     /// <summary>

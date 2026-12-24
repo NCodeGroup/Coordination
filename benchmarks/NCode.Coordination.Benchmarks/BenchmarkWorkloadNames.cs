@@ -53,4 +53,15 @@ public static class BenchmarkWorkloadNames
     /// The name of the workload that swaps each caller's own record in a keyspace of its own, each keyspace with one watcher.
     /// </summary>
     public const string RecordWatchSpread = "record-watch-spread";
+
+    /// <summary>
+    /// The name of the workload that adds a member of each worker's own to one shared set from every worker.
+    /// </summary>
+    public const string SetAdd = "set-add";
+
+    /// <summary>
+    /// The name of the workload that adds a member of each worker's own to one shared set from every worker, the
+    /// workers spread over several hosts.
+    /// </summary>
+    public const string SetAddHosts = "set-add-hosts";
 }
