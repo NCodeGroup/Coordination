@@ -129,10 +129,8 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 | etcd-35 | set-add | 9,699 | 2.89 | 4.65 | 10.42 | 21.57 | 0 | - | - |
 | etcd-35 | set-add-hosts | 10,091 | 2.80 | 4.38 | 9.88 | 22.54 | 0 | - | - |
 
-The same workloads on etcd 3.7, with the `counter` workload beside them, when each add compared the modification
-revisions of the set's members, as
-[ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)
-rule 9 had it:
+The rejected option of ADR-1063, an add that compares the modification revisions of the set's members, measured with
+the same workloads on etcd 3.7, with the `counter` workload beside them:
 
 Concurrency 32, warm-up 2 s and 10 s measured per workload.
 
@@ -186,8 +184,8 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 - **A set's adds ([ADR-1063](../decisions/1063-an-etcd-sets-add-compares-only-the-creation-of-the-sets-members.md)).**
   With 32 callers that add members of their own to one set, `set-add` completes 8,402 adds a second on etcd 3.7 and
   9,699 on etcd 3.5, and `set-add-hosts`, spread over 4 hosts, 9,060 and 10,091, with no failure and the slowest add
-  under 23 ms. When each add compared the modification revisions of the set's members, 284 and 334 of the adds failed
-  on etcd 3.7 and the slowest took 532 ms: each add of a member that is present replaced it, which failed the compare
+  under 23 ms. An add that compared the modification revisions of the set's members, the rejected option, failed 284 and
+  334 of the adds on etcd 3.7 and the slowest took 532 ms: each add of a member that is present replaced it, which failed the compare
   of every new member's add, so the new members starved.
 - **Shared watch streams ([ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md) and [ADR-1056](../decisions/1056-the-watches-of-one-etcd-key-or-prefix-share-one-stream-while-it-hasnt-passed-their-revision.md)).**
   With 32 callers, one topic's subscriber receives 144,105 of 144,105 and 118,362 of 118,362 of the messages published

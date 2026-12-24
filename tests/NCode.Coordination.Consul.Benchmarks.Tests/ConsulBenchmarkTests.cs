@@ -11,7 +11,7 @@ public sealed class ConsulBenchmarkTests
     #region Provider Property Tests
 
     [BenchmarkServerFact]
-    public async Task Provider_AgainstDocker_ReportsEveryWorkloadOnEachServer()
+    public async Task Provider_AgainstDocker_ReportsEveryWorkloadOnEachServerWithZeroErrorsExceptWhereWritesContend()
     {
         string[] servers = ["consul-21", "consul-20"];
         string[] workloads =
@@ -69,7 +69,8 @@ public sealed class ConsulBenchmarkTests
                     )
                 )
                 .ToList();
-            Assert.Equal(servers.Length * workloads.Length, rows.Count);
+            var expectedRowCount = servers.Length * workloads.Length;
+            Assert.Equal(expectedRowCount, rows.Count);
 
             foreach (var row in rows)
             {

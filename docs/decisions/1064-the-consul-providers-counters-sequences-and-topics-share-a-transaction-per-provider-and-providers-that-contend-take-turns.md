@@ -46,7 +46,9 @@ call.**
 1. **Shared transactions.** ADR-1060 rules 1 to 4 hold for the Consul provider's counters, batches and sequences as
    they do for etcd's, and for its topics: the publishes of one instance that wait for a topic go together in its next
    transaction, each message numbered in the order the publishes came, at most `MessagesPerTopic` messages a
-   transaction.
+   transaction. The transaction writes the topic's key with its recent messages, as
+   [ADR-1043](1043-consul-notifications-keep-a-topics-recent-messages-in-its-key-and-watches-diff-blocking-reads.md)
+   has it.
 2. **Turns.** An instance whose transaction lost three tries takes a turn, as ADR-1060 rules 5 to 7 have it, held by
    a key under the counter's, sequence's or topic's key that a session of the provider's own locks, in place of rule
    8's lease, so the turn ends when the session ends. The plan that builds it measures the shortest session time to
