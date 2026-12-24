@@ -27,6 +27,16 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 
     private const long SecondWriteRevision = 5;
 
+    private const long CountAfterOneStep = ReadCount + 1;
+
+    private const long CountAfterTwoSteps = ReadCount + 2;
+
+    private const long CountAfterThreeSteps = ReadCount + 3;
+
+    private const string RunningCaller = "running";
+
+    private const string WaitingCaller = "waiting";
+
     private static TimeSpan Bound { get; } = TimeSpan.FromSeconds(30);
 
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
@@ -197,11 +207,11 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 
         var results = await Task.WhenAll(running, second, third).WaitAsync(Bound, token);
         var counts = results.Select(result => result.Counts[0]);
-        Assert.Equal([6L, 7L, 8L], counts);
+        Assert.Equal([CountAfterOneStep, CountAfterTwoSteps, CountAfterThreeSteps], counts);
         var transactions = TransactionsOf(Handler);
         Assert.Equal(3, transactions.Count);
         var last = CountsWritten(transactions[2]);
-        Assert.Equal([8L], last);
+        Assert.Equal([CountAfterThreeSteps], last);
         Assert.Equal(FirstWriteRevision, transactions[2].Compare[0].ModRevision);
     }
 
@@ -238,7 +248,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var second = tallies.AddAsync(ToSecond, token).AsTask();
         var result = await SettleAsync(second);
 
-        Assert.Equal([6L], result.Counts);
+        Assert.Equal([CountAfterOneStep], result.Counts);
         Assert.False(running.IsCompleted);
         var held = Held(FirstWriteRevision, Done);
         await EndAsync(write, held);
@@ -263,11 +273,11 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         await EndAsync(write, held);
 
         var results = await Task.WhenAll(running, batch, later).WaitAsync(Bound, token);
-        Assert.Equal([6L, 6L], results[1].Counts);
-        Assert.Equal([7L], results[2].Counts);
+        Assert.Equal([CountAfterOneStep, CountAfterOneStep], results[1].Counts);
+        Assert.Equal([CountAfterTwoSteps], results[2].Counts);
         var transactions = TransactionsOf(Handler);
         var last = CountsWritten(transactions[^1]);
-        Assert.Equal([6L, 7L], last);
+        Assert.Equal([CountAfterOneStep, CountAfterTwoSteps], last);
     }
 
     [Fact]
@@ -291,9 +301,9 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         await EndAsync(write, held);
 
         var results = await Task.WhenAll(running, first, second, both).WaitAsync(Bound, token);
-        Assert.Equal([7L], results[1].Counts);
-        Assert.Equal([7L], results[2].Counts);
-        Assert.Equal([8L, 8L], results[3].Counts);
+        Assert.Equal([CountAfterTwoSteps], results[1].Counts);
+        Assert.Equal([CountAfterTwoSteps], results[2].Counts);
+        Assert.Equal([CountAfterThreeSteps, CountAfterThreeSteps], results[3].Counts);
         var transactions = TransactionsOf(Handler);
         Assert.Equal(5, transactions.Count);
     }
@@ -345,7 +355,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 
         await SettleAsync(running);
         var result = await SettleAsync(last);
-        Assert.Equal([7L], result.Counts);
+        Assert.Equal([CountAfterTwoSteps], result.Counts);
     }
 
     [Fact]
@@ -367,7 +377,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         await EndAsync(write, held);
 
         var result = await SettleAsync(next);
-        Assert.Equal([7L], result.Counts);
+        Assert.Equal([CountAfterTwoSteps], result.Counts);
     }
 
     [Fact]
@@ -410,7 +420,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
 
         await Assert.ThrowsAsync<CoordinationException>(() => running);
         var result = await SettleAsync(next);
-        Assert.Equal([6L], result.Counts);
+        Assert.Equal([CountAfterOneStep], result.Counts);
         var transactions = TransactionsOf(Handler);
         Assert.Equal(4, transactions.Count);
     }
@@ -438,7 +448,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdCounterService.OverflowMessage, exception.Message);
         var result = await SettleAsync(last);
-        Assert.Equal([7L], result.Counts);
+        Assert.Equal([CountAfterTwoSteps], result.Counts);
     }
 
     [Fact]
@@ -451,9 +461,9 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         var write = Handler.AnswerWritable();
         var written = Held(SecondWriteRevision, Done);
         Answer(written);
-        FlowRecorder.Caller.Value = "running";
+        FlowRecorder.Caller.Value = RunningCaller;
         var running = tallies.AddAsync(ToFirst, token).AsTask();
-        FlowRecorder.Caller.Value = "waiting";
+        FlowRecorder.Caller.Value = WaitingCaller;
         var waiting = tallies.AddAsync(ToFirst, token).AsTask();
         FlowRecorder.Caller.Value = null;
 
@@ -461,7 +471,7 @@ public sealed class EtcdTalliesTests(EtcdServers servers) : IDisposable
         await EndAsync(write, held);
 
         await Task.WhenAll(running, waiting).WaitAsync(Bound, token);
-        Assert.Equal(["running", "running", "waiting"], recorder.Callers);
+        Assert.Equal([RunningCaller, RunningCaller, WaitingCaller], recorder.Callers);
     }
 
     [EtcdServerTheory]

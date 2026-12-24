@@ -36,6 +36,10 @@ public sealed class EtcdTallyStoreTests : IDisposable
 
     private const long WrittenCount = StoredCount + 1;
 
+    private const long TurnReadRevision = 9;
+
+    private const long CountAfterTurn = TurnCount + 1;
+
     private static DateTimeOffset Start { get; } = new(2026, 12, 23, 0, 0, 0, TimeSpan.Zero);
 
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
@@ -122,7 +126,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var granted = Granted(Lease, EtcdLeaseTerm.MinimumSeconds);
         Answer(granted);
         var waiting = Turns(TurnRevision);
-        var stored = Stored(Key, count, 9);
+        var stored = Stored(Key, count, TurnReadRevision);
         var joined = Held(TurnRevision, Done, waiting, stored);
         Answer(joined);
     }
@@ -328,7 +332,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
 
         var plan = await store.ApplyAsync(group, TestContext.Current.CancellationToken);
 
-        Assert.Equal([9L], plan.Results[0]?.Counts);
+        Assert.Equal([CountAfterTurn], plan.Results[0]?.Counts);
         var transactions = TransactionsOf(Handler);
         var write = transactions[^1];
         Assert.Equal(TurnRevision, write.Compare[1].CreateRevision);
@@ -342,7 +346,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var group = CreateGroup();
         AnswerLostAttempts();
         AnswerTurn(TurnCount);
-        var stored = Stored(Key, 9, LaterRevision);
+        var stored = Stored(Key, CountAfterTurn, LaterRevision);
         var refused = Refused(LaterRevision, stored);
         var left = Held(LeftRevision, Done);
         Answer(refused);
@@ -364,7 +368,7 @@ public sealed class EtcdTallyStoreTests : IDisposable
         var group = CreateGroup();
         AnswerLostAttempts();
         AnswerTurn(long.MaxValue);
-        var stored = Stored(Key, long.MaxValue, 9);
+        var stored = Stored(Key, long.MaxValue, TurnReadRevision);
         var read = Held(LaterRevision, stored);
         var left = Held(LeftRevision, Done);
         Answer(read);

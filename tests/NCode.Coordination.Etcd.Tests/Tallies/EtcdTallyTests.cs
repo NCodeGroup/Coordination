@@ -11,6 +11,12 @@ namespace NCode.Coordination.Etcd.Tallies.Tests;
 
 public sealed class EtcdTallyTests
 {
+    private const int TallyNamesInAWrite = 3;
+
+    private const int TurnNamesInAWrite = 2;
+
+    private const int TurnNamesOfSlack = 3;
+
     private const long LoadedCount = 7;
 
     private const long LoadedRevision = 3;
@@ -111,9 +117,12 @@ public sealed class EtcdTallyTests
         var value = EtcdStates.Write(Key, long.MaxValue);
 
         // A write in a turn compares, puts and reads the tally, and compares and deletes the turn.
-        var write = (3 * tally.Name.Length) + (2 * turn.Length) + value.Length;
+        var write =
+            (TallyNamesInAWrite * tally.Name.Length)
+            + (TurnNamesInAWrite * turn.Length)
+            + value.Length;
 
-        Assert.InRange(tally.RequestBytes, write, write + (3 * turn.Length));
+        Assert.InRange(tally.RequestBytes, write, write + (TurnNamesOfSlack * turn.Length));
     }
 
     #endregion

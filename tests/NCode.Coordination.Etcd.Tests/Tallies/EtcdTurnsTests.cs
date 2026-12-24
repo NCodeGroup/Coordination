@@ -37,6 +37,8 @@ public sealed class EtcdTurnsTests : IDisposable
 
     private static TimeSpan Bound { get; } = TimeSpan.FromSeconds(30);
 
+    private static TimeSpan LongPause { get; } = TimeSpan.FromHours(1);
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static CoordinationKey Key { get; } = Keyspace.CreateKey("a");
@@ -272,7 +274,7 @@ public sealed class EtcdTurnsTests : IDisposable
     [Fact]
     public async Task TakeAsync_NoTurnWithinTheRequestTimeout_GivesUpAndThrowsUnavailable()
     {
-        var jitter = new EtcdRecordingJitter { Delay = TimeSpan.FromHours(1) };
+        var jitter = new EtcdRecordingJitter { Delay = LongPause };
         var turns = CreateTurns(jitter, FirstToken);
         AnswerJoin(EarlierRevision, OwnRevision);
         Handler.Answer(HttpStatusCode.OK, NoAnswer);
@@ -294,7 +296,7 @@ public sealed class EtcdTurnsTests : IDisposable
     public async Task TakeAsync_CanceledWhileItWaits_GivesUpAndThrowsOperationCanceled()
     {
         using var source = new CancellationTokenSource();
-        var jitter = new EtcdRecordingJitter { Delay = TimeSpan.FromHours(1) };
+        var jitter = new EtcdRecordingJitter { Delay = LongPause };
         var turns = CreateTurns(jitter, FirstToken);
         AnswerJoin(EarlierRevision, OwnRevision);
         Handler.Answer(HttpStatusCode.OK, NoAnswer);
