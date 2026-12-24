@@ -1,6 +1,6 @@
 # 1048. The etcd provider runs each operation as one request, or a bounded loop of a read and a conditional transaction
 
-- **Status:** Proposed (amended by 1060)
+- **Status:** Proposed (amended by 1060 and 1063)
 - **Date:** 2026-11-29
 - **Deciders:** NCode Group
 - **Amends:** 1012
