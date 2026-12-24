@@ -119,10 +119,12 @@ set, whose own keys are its members, so a set needs a decision of its own.
 
 ## Consequences
 
-- One hot counter counts thousands of increments a second, and contention alone fails no call at the measured loads. The
-  benchmark's `counter` and `counter-hosts` workloads hold that: neither may report an error.
-- A turn is a hand-over between processes, so a counter that many nodes write with one caller each counts about 450 to
-  650 a second, no faster than a loop per call, each node its share.
+- One hot counter counts thousands of increments a second from 8 callers an instance: 2,694 to 20,173 in the last column
+  of the table under [Context](#context), measured on 2026-12-23, where contention alone failed no call. The benchmark's
+  `counter` and `counter-hosts` workloads hold that: neither may report an error.
+- A turn is a hand-over between processes, so a counter that many nodes write with few callers each counts about as fast
+  as a loop per call does, each node its share. In the same table, measured on 2026-12-23, 4 instances of 1 caller each
+  count 524 a second against the loop's 570, and 16 instances of 4 callers each count 458 against its 403.
 - A process that dies while it holds a turn stops the other writers of that turn's keys for up to 2 seconds and etcd's
   delay in ending a lease; readers never wait. `unavailable` from the queue means that turns did not move for a whole
   request timeout, which is a fault to look at and not a load.
