@@ -545,10 +545,19 @@ failover, a server cut off from the others refusing reads and writes, and one se
 restart, and the profiles' declarations stand.
 [ADR-1058](../decisions/1058-the-consul-providers-runs-drop-their-own-connections-and-fail-over-and-restart-clusters-of-their-own-and-its-profiles-declarations-stand.md)
 
+### D51. First-consumer packages
+
+NCode.Identity consumes NCode.Coordination as released 0.y.z packages from nuget.org while both repositories change
+together, pinned at one release in its `Directory.Packages.props` and taken in a plan; it takes no source dependency,
+private feed or package of an unreleased commit, tries an unreleased change from a locally packed folder, and takes
+the first stable release the same way.
+[ADR-1065](../decisions/1065-ncode-identity-takes-ncode-coordinations-releases-from-nuget-org-while-both-change-together.md)
+
 ## Open Questions
 
 - **Q1.** How NCode.Identity consumes the packages while both repositories change together: prerelease packages from a
-  feed, or a source dependency.
+  feed, or a source dependency. Decided: [D51](#d51-first-consumer-packages),
+  [ADR-1065](../decisions/1065-ncode-identity-takes-ncode-coordinations-releases-from-nuget-org-while-both-change-together.md).
 - **Q2.** Whether the etcd provider takes a permissively licensed .NET client package or writes its own gRPC message
   definitions from the etcd API reference; copying etcd's own `.proto` files is ruled out, because they are another
   project's files. Decided: [D44](#d44-etcd-client),
