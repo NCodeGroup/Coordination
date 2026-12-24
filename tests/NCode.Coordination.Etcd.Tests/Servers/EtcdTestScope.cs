@@ -9,6 +9,7 @@ using NCode.Coordination.Etcd.Keys;
 using NCode.Coordination.Etcd.Leases;
 using NCode.Coordination.Etcd.Ownership;
 using NCode.Coordination.Etcd.Server;
+using NCode.Coordination.Etcd.Tallies;
 using NCode.Coordination.Etcd.Watches;
 
 namespace NCode.Coordination.Etcd.Tests.Servers;
@@ -57,6 +58,56 @@ internal sealed class EtcdTestScope : IDisposable
     /// <returns>The watches.</returns>
     public static EtcdWatches CreateWatches(EtcdServer server) =>
         new(server, TimeProvider.System, NullLogger<EtcdWatches>.Instance);
+
+    /// <summary>
+    /// Creates the store of the counters or sequences of a service under test, whose turns are timed on the system
+    /// clock and log nothing.
+    /// </summary>
+    /// <param name="server">The seam that the store writes to.</param>
+    /// <param name="leases">The lease layer over the seam.</param>
+    /// <param name="conflicts">The loop over the store's attempts.</param>
+    /// <returns>The store.</returns>
+    public static EtcdTallyStore CreateTallyStore(
+        EtcdServer server,
+        EtcdLeases leases,
+        EtcdConflicts conflicts
+    )
+    {
+        var tokens = new EtcdRandomTokens();
+        var turns = new EtcdTurns(
+            server,
+            leases,
+            conflicts,
+            tokens,
+            TimeProvider.System,
+            NullLogger<EtcdTurns>.Instance
+        );
+
+        return new EtcdTallyStore(server, leases, conflicts, turns);
+    }
+
+    /// <summary>
+    /// Creates the counters or sequences of a service under test.
+    /// </summary>
+    /// <param name="server">The seam that they are kept in.</param>
+    /// <param name="leases">The lease layer over the seam.</param>
+    /// <param name="conflicts">The loop over the attempts of a write.</param>
+    /// <param name="kind">The primitive whose counts they hold.</param>
+    /// <param name="maxRequestBytes">The most bytes of keys and values that a request may carry.</param>
+    /// <returns>The counters or sequences.</returns>
+    public static EtcdTallies CreateTallies(
+        EtcdServer server,
+        EtcdLeases leases,
+        EtcdConflicts conflicts,
+        EtcdTallyKind kind,
+        long maxRequestBytes = EtcdSettings.DefaultMaxRequestBytes
+    )
+    {
+        var store = CreateTallyStore(server, leases, conflicts);
+        var keys = CreateKeys();
+
+        return new EtcdTallies(store, keys, kind, maxRequestBytes);
+    }
 
     /// <summary>
     /// Gets the disposables that the scope disposes, in the order it took them.

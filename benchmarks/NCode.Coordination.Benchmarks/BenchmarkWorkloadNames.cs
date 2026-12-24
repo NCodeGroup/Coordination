@@ -29,6 +29,12 @@ public static class BenchmarkWorkloadNames
     public const string Counter = "counter";
 
     /// <summary>
+    /// The name of the workload that increments one shared counter from every worker, the workers spread over several
+    /// hosts.
+    /// </summary>
+    public const string CounterHosts = "counter-hosts";
+
+    /// <summary>
     /// The name of the workload that acquires and releases a lease of each worker's own.
     /// </summary>
     public const string Lease = "lease";

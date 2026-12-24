@@ -10,7 +10,7 @@ namespace NCode.Coordination.Etcd.Logging;
 /// can name a tenant. An entry that carries a failure as its exception carries the failure's own message too, which
 /// can name the endpoint that failed.
 /// </summary>
-// ADR-1035 rule 4.
+// ADR-1035 rule 4 and ADR-1061.
 internal static partial class Log
 {
     /// <summary>
@@ -73,4 +73,29 @@ internal static partial class Log
         Message = "A watch's stream carried a change without its key; the watch reads its keys again and resyncs."
     )]
     public static partial void WatchEventUnreadable(this ILogger logger);
+
+    /// <summary>
+    /// Logs that the lease of a session that failed to open could not be revoked and that etcd ends the lease when its
+    /// time to live passes.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.SessionLeaseRevokeFailed,
+        Level = LogLevel.Warning,
+        Message = "The lease of a session that failed to open could not be revoked; etcd ends it when its time to live passes."
+    )]
+    public static partial void SessionLeaseRevokeFailed(this ILogger logger, Exception exception);
+
+    /// <summary>
+    /// Logs that a turn that no write used could not be deleted and that etcd deletes it when its lease ends.
+    /// </summary>
+    /// <param name="logger">The logger.</param>
+    /// <param name="exception">The failure.</param>
+    [LoggerMessage(
+        EventId = EventIds.TurnReleaseFailed,
+        Level = LogLevel.Warning,
+        Message = "A turn to write counters or sequences could not be given up; the writers that wait for it go on when its lease ends."
+    )]
+    public static partial void TurnReleaseFailed(this ILogger logger, Exception exception);
 }

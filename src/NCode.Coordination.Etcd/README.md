@@ -91,7 +91,8 @@ profile's consistency and `durability.durable`, each but sequences `expiry.serve
 - **Occurrences**: one transaction that creates the key only when it is absent.
 - **Counters**: an increment reads the counter, then writes the sum in a transaction that holds only while no other
   writer changed it; its time to live applies when it creates the counter. A batch of up to 16 reads its counters in
-  one transaction and writes them in another.
+  one transaction and writes them in another. The increments and batches of one provider instance that wait for a
+  counter go together in its next transaction, each with a count, a limit and an outcome of its own.
 - **Sequences**: next and reserve read, then write the last number handed out the same way; a sequence never expires.
 - **Sets**: each member is a key with its own time to live; an add counts the members first, so a set holds at most
   10,000 live members.
@@ -114,6 +115,16 @@ profile's consistency and `durability.durable`, each but sequences `expiry.serve
 An operation that reads, then writes, tries again when another writer changed what it read, up to
 `MaxConflictAttempts` times, 8 by default, each after a random delay of up to 10 ms, doubled after each try, at most
 200 ms; then it fails as `unavailable`, with nothing written.
+
+A counter or a sequence that several provider instances write takes turns: a transaction that lost three tries puts a
+key under the counter's, attached to a lease of 2 seconds, and writes once no earlier such key is left, while the other
+instances' transactions wait. So a hot counter neither fails its callers nor starves a node, and an instance that dies
+holds the others up for the rest of its lease. `MaxConflictAttempts` of 3 or less turns this off.
+[ADR-1060](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md)
+says why.
+
+An increment canceled while it waits adds nothing. One canceled while its transaction runs ends its own wait only, since
+the transaction carries other callers' increments too, so it may have been added.
 
 A wait for a session's end or a release reads the key or the slots it waits on, and while they hold, watches them from
 that read's revision until etcd deletes one, so the wait ends at the deletion; each wait is a stream of etcd's watch of
@@ -146,11 +157,14 @@ at a higher cost.
 
 ## Logging
 
-The provider logs, at `Warning`, each failure that its watches go on from, with an event id from its band of 5000 to
-5999, as
+The provider logs, at `Warning`, each failure that it goes on from, with an event id from its band of 5000 to 5999, as
 [ADR-1035](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md)
-says: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, 5003 when a
-stream falls behind its check, 5004 when a stream carries a response longer than `MaxResponseBytes`, and 5005 when a
-stream carries a change without its key, which makes the watch read its keys again and resync. Each entry but 5003
-and 5005 carries the failure as its exception, whose message can name the endpoint that failed; no entry names a key
-or a topic, since they can name a tenant.
+and
+[ADR-1061](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1061-the-etcd-provider-logs-a-cleanup-that-fails-with-ids-from-its-band.md)
+say: 5001 when a watch's stream fails or can't be opened, 5002 when a watch's check can't read etcd, 5003 when a
+stream falls behind its check, 5004 when a stream carries a response longer than `MaxResponseBytes`, 5005 when a
+stream carries a change without its key, which makes the watch read its keys again and resync, 5006 when the lease of a
+session that failed to open can't be revoked, so it lasts until its time to live passes, and 5007 when a turn to write
+a counter or a sequence can't be given up, so the writers that wait for it go on when its lease ends. Each entry but
+5003 and 5005 carries the failure as its exception, whose message can name the endpoint that failed; no entry names a
+key or a topic, since they can name a tenant.

@@ -8,7 +8,7 @@ namespace NCode.Coordination.Etcd.Server;
 /// <summary>
 /// Builds the compares that guard the provider's transactions.
 /// </summary>
-// ADR-1048 rules 2 and 4.
+// ADR-1048 rules 2 and 4, and ADR-1060 rules 5 and 6.
 internal static class EtcdCompares
 {
     /// <summary>
@@ -23,6 +23,40 @@ internal static class EtcdCompares
             Result = EtcdCompare.Results.Equal,
             Target = EtcdCompare.Targets.Create,
             Key = key,
+        };
+    }
+
+    /// <summary>
+    /// Builds the compare that holds when a range has no key: the creation revision of every key of the range is 0.
+    /// </summary>
+    /// <param name="key">The first key of the range, inclusive.</param>
+    /// <param name="rangeEnd">The end of the range, exclusive.</param>
+    /// <returns>The compare.</returns>
+    public static EtcdCompare NoneIn(byte[] key, byte[] rangeEnd)
+    {
+        return new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Equal,
+            Target = EtcdCompare.Targets.Create,
+            Key = key,
+            RangeEnd = rangeEnd,
+        };
+    }
+
+    /// <summary>
+    /// Builds the compare that holds while the key that a revision created is present.
+    /// </summary>
+    /// <param name="key">The key's bytes.</param>
+    /// <param name="revision">The creation revision of the key.</param>
+    /// <returns>The compare.</returns>
+    public static EtcdCompare CreatedAt(byte[] key, long revision)
+    {
+        return new EtcdCompare
+        {
+            Result = EtcdCompare.Results.Equal,
+            Target = EtcdCompare.Targets.Create,
+            Key = key,
+            CreateRevision = revision,
         };
     }
 

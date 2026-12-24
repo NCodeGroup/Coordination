@@ -9,8 +9,8 @@ namespace NCode.Coordination.Etcd;
 /// <summary>
 /// What the provider takes from its host: the factory of its loggers and the clock that its leases and watches run on.
 /// </summary>
-/// <param name="LoggerFactory">The factory of the loggers of the failures that the watches go on from.</param>
-/// <param name="Time">The clock that the lease layer measures its leases on and the watches check on.</param>
+/// <param name="LoggerFactory">The factory of the loggers of the failures that the provider goes on from.</param>
+/// <param name="Time">The clock that the provider measures its leases, pauses and checks on.</param>
 internal sealed record EtcdHostServices(ILoggerFactory LoggerFactory, TimeProvider Time)
 {
     /// <summary>

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Time.Testing;
+using NCode.Coordination.Etcd.Tests.Servers;
 
 namespace NCode.Coordination.Etcd.Server.Tests;
 
@@ -31,12 +32,36 @@ public sealed class EtcdConflictsTests
 
     #endregion
 
+    #region PauseAsync Tests
+
+    [Theory]
+    [InlineData(3, 3)]
+    [InlineData(200, 200)]
+    [InlineData(201, 200)]
+    public async Task PauseAsync_Ceiling_DrawsADelayUpToItAndToTheLastCeiling(
+        int ceilingMilliseconds,
+        int expectedMilliseconds
+    )
+    {
+        var jitter = new EtcdRecordingJitter();
+        var time = new FakeTimeProvider(Start);
+        var conflicts = new EtcdConflicts(1, time, jitter);
+        var ceiling = TimeSpan.FromMilliseconds(ceilingMilliseconds);
+        var expected = TimeSpan.FromMilliseconds(expectedMilliseconds);
+
+        await conflicts.PauseAsync(ceiling, TestContext.Current.CancellationToken);
+
+        Assert.Equal([expected], jitter.Ceilings);
+    }
+
+    #endregion
+
     #region RunAsync Tests
 
     [Fact]
     public async Task RunAsync_FirstAttemptDone_ReturnsItsResultWithoutWaiting()
     {
-        var jitter = new RecordingJitter();
+        var jitter = new EtcdRecordingJitter();
         var time = new FakeTimeProvider(Start);
         var conflicts = new EtcdConflicts(3, time, jitter);
 
@@ -52,7 +77,7 @@ public sealed class EtcdConflictsTests
     [Fact]
     public async Task RunAsync_ConflictThenDone_WaitsOnceAndReturnsTheResult()
     {
-        var jitter = new RecordingJitter();
+        var jitter = new EtcdRecordingJitter();
         var time = new FakeTimeProvider(Start);
         var conflicts = new EtcdConflicts(3, time, jitter);
         var attempts = 0;
@@ -77,7 +102,7 @@ public sealed class EtcdConflictsTests
     {
         var delay = TimeSpan.FromMinutes(1);
         var bound = TimeSpan.FromSeconds(30);
-        var jitter = new RecordingJitter { Delay = delay };
+        var jitter = new EtcdRecordingJitter { Delay = delay };
         var time = new FakeTimeProvider(Start);
         var conflicts = new EtcdConflicts(3, time, jitter);
         var attempts = 0;
@@ -106,7 +131,7 @@ public sealed class EtcdConflictsTests
     [Fact]
     public async Task RunAsync_EveryAttemptConflicts_ThrowsUnavailableWithNothingWritten()
     {
-        var jitter = new RecordingJitter();
+        var jitter = new EtcdRecordingJitter();
         var time = new FakeTimeProvider(Start);
         var conflicts = new EtcdConflicts(3, time, jitter);
 
@@ -130,7 +155,7 @@ public sealed class EtcdConflictsTests
     [Fact]
     public async Task RunAsync_NullAttempt_Throws()
     {
-        var jitter = new RecordingJitter();
+        var jitter = new EtcdRecordingJitter();
         var time = new FakeTimeProvider(Start);
         var conflicts = new EtcdConflicts(3, time, jitter);
 
@@ -144,7 +169,7 @@ public sealed class EtcdConflictsTests
     [Fact]
     public async Task RunAsync_AnAttemptWithoutAResultConflictsThenIsDone_WaitsOnceAndRunsItAgain()
     {
-        var jitter = new RecordingJitter();
+        var jitter = new EtcdRecordingJitter();
         var time = new FakeTimeProvider(Start);
         var conflicts = new EtcdConflicts(3, time, jitter);
         var attempts = 0;
@@ -166,7 +191,7 @@ public sealed class EtcdConflictsTests
     [Fact]
     public async Task RunAsync_NullAttemptWithoutAResult_Throws()
     {
-        var jitter = new RecordingJitter();
+        var jitter = new EtcdRecordingJitter();
         var time = new FakeTimeProvider(Start);
         var conflicts = new EtcdConflicts(3, time, jitter);
         Func<CancellationToken, ValueTask<bool>> attempt = null!;
@@ -179,17 +204,4 @@ public sealed class EtcdConflictsTests
     }
 
     #endregion
-
-    private sealed class RecordingJitter : IEtcdJitter
-    {
-        public List<TimeSpan> Ceilings { get; } = [];
-
-        public TimeSpan Delay { get; init; } = TimeSpan.Zero;
-
-        public TimeSpan Next(TimeSpan ceiling)
-        {
-            Ceilings.Add(ceiling);
-            return Delay;
-        }
-    }
 }

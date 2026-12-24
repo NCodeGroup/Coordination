@@ -1,13 +1,23 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Net;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NCode.Coordination.Etcd.Leases;
+using NCode.Coordination.Etcd.Logging;
 using NCode.Coordination.Etcd.Tests.Servers;
 
 namespace NCode.Coordination.Etcd.Sessions.Tests;
 
 public sealed class EtcdSessionServiceTests : IDisposable
 {
+    private const string LeaseGranted = """{"ID":"171","TTL":"30"}""";
+
+    private const string MarkerTaken = """{"header":{"revision":"5"},"succeeded":false}""";
+
+    private const string LeaseRevoked = """{"header":{"revision":"6"}}""";
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static TimeSpan Duration { get; } = TimeSpan.FromSeconds(30);
@@ -15,6 +25,8 @@ public sealed class EtcdSessionServiceTests : IDisposable
     private static TimeToLive TimeToLive { get; } = new(Duration);
 
     private static SessionId Unissued { get; } = new(Keyspace, "session-1");
+
+    private FakeLogger<EtcdSessionService> Logger { get; } = new();
 
     private EtcdTestScope Scope { get; } = new();
 
@@ -27,14 +39,28 @@ public sealed class EtcdSessionServiceTests : IDisposable
         return CreateService(handler);
     }
 
-    private EtcdSessionService CreateService(EtcdScriptedHandler handler)
+    private EtcdSessionService CreateService(HttpMessageHandler handler)
     {
         var server = EtcdScriptedServers.Create(Scope, handler);
         var leases = new EtcdLeases(server, TimeProvider.System);
         var keys = EtcdTestScope.CreateKeys();
         var watches = EtcdTestScope.CreateWatches(server);
 
-        return new EtcdSessionService(server, leases, keys, watches);
+        return new EtcdSessionService(server, leases, keys, watches, Logger);
+    }
+
+    /// <summary>
+    /// Creates a handler that grants the lease of a session, refuses its marker and fails the revoke of the lease.
+    /// </summary>
+    /// <returns>The handler.</returns>
+    private static EtcdQueuedHandler AnswerARevokeThatFails()
+    {
+        var handler = new EtcdQueuedHandler();
+        handler.Answer(HttpStatusCode.OK, LeaseGranted);
+        handler.Answer(HttpStatusCode.OK, MarkerTaken);
+        handler.Answer(HttpStatusCode.InternalServerError, "{}");
+
+        return handler;
     }
 
     #region Constructor Tests
@@ -48,7 +74,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
         var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSessionService(null!, leases, keys, watches)
+            new EtcdSessionService(null!, leases, keys, watches, Logger)
         );
 
         Assert.Equal("server", exception.ParamName);
@@ -62,7 +88,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
         var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSessionService(server, null!, keys, watches)
+            new EtcdSessionService(server, null!, keys, watches, Logger)
         );
 
         Assert.Equal("leases", exception.ParamName);
@@ -76,7 +102,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
         var watches = EtcdTestScope.CreateWatches(server);
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSessionService(server, leases, null!, watches)
+            new EtcdSessionService(server, leases, null!, watches, Logger)
         );
 
         Assert.Equal("keys", exception.ParamName);
@@ -90,10 +116,25 @@ public sealed class EtcdSessionServiceTests : IDisposable
         var keys = EtcdTestScope.CreateKeys();
 
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new EtcdSessionService(server, leases, keys, null!)
+            new EtcdSessionService(server, leases, keys, null!, Logger)
         );
 
         Assert.Equal("watches", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullLogger_Throws()
+    {
+        var server = EtcdScriptedServers.Create(Scope);
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var keys = EtcdTestScope.CreateKeys();
+        var watches = EtcdTestScope.CreateWatches(server);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new EtcdSessionService(server, leases, keys, watches, null!)
+        );
+
+        Assert.Equal("logger", exception.ParamName);
     }
 
     #endregion
@@ -129,11 +170,7 @@ public sealed class EtcdSessionServiceTests : IDisposable
     [Fact]
     public async Task OpenAsync_MarkerExists_RevokesTheLeaseAndThrowsUnavailable()
     {
-        var service = CreateService(
-            """{"ID":"171","TTL":"30"}""",
-            """{"header":{"revision":"5"},"succeeded":false}""",
-            """{"header":{"revision":"6"}}"""
-        );
+        var service = CreateService(LeaseGranted, MarkerTaken, LeaseRevoked);
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
             service
@@ -144,6 +181,43 @@ public sealed class EtcdSessionServiceTests : IDisposable
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
         Assert.False(exception.OutcomeUnknown);
         Assert.Equal(EtcdSessionService.MarkerTakenMessage, exception.Message);
+        Assert.Equal(0, Logger.Collector.Count);
+    }
+
+    [Fact]
+    public async Task OpenAsync_TheRevokeAfterAFailureFails_ThrowsTheFailureOfTheOpening()
+    {
+        var handler = AnswerARevokeThatFails();
+        var service = CreateService(handler);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            service
+                .OpenAsync(Keyspace, TimeToLive, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        Assert.Equal(EtcdSessionService.MarkerTakenMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task OpenAsync_TheRevokeAfterAFailureFails_LogsAWarningWithTheFailureOfTheRevoke()
+    {
+        var handler = AnswerARevokeThatFails();
+        var service = CreateService(handler);
+
+        await Assert.ThrowsAsync<CoordinationException>(() =>
+            service
+                .OpenAsync(Keyspace, TimeToLive, null, TestContext.Current.CancellationToken)
+                .AsTask()
+        );
+
+        var records = Logger.Collector.GetSnapshot();
+        var record = Assert.Single(records);
+        Assert.Equal(EventIds.SessionLeaseRevokeFailed, record.Id.Id);
+        Assert.Equal(LogLevel.Warning, record.Level);
+        var logged = Assert.IsType<CoordinationException>(record.Exception);
+        Assert.Equal(CoordinationErrorCodes.Unavailable, logged.Code);
+        Assert.NotEqual(EtcdSessionService.MarkerTakenMessage, logged.Message);
     }
 
     #endregion

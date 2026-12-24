@@ -36,6 +36,42 @@ public sealed class EtcdComparesTests
 
     #endregion
 
+    #region NoneIn Tests
+
+    [Fact]
+    public void NoneIn_Range_ComparesTheCreationRevisionOfEveryKeyWithZero()
+    {
+        var compare = EtcdCompares.NoneIn(Key, RangeEnd);
+
+        var json = Serialize(compare);
+
+        Assert.Equal(
+            "{\"compare\":[{\"result\":\"EQUAL\",\"target\":\"CREATE\",\"key\":\"YS8=\",\"range_end\":\"YTA=\"}],"
+                + "\"success\":[],\"failure\":[]}",
+            json
+        );
+    }
+
+    #endregion
+
+    #region CreatedAt Tests
+
+    [Fact]
+    public void CreatedAt_KeyAndRevision_ComparesTheCreationRevision()
+    {
+        var compare = EtcdCompares.CreatedAt(Key, 7);
+
+        var json = Serialize(compare);
+
+        Assert.Equal(
+            "{\"compare\":[{\"result\":\"EQUAL\",\"target\":\"CREATE\",\"key\":\"YS8=\",\"create_revision\":\"7\"}],"
+                + "\"success\":[],\"failure\":[]}",
+            json
+        );
+    }
+
+    #endregion
+
     #region Present Tests
 
     [Fact]

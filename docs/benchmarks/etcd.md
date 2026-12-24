@@ -30,7 +30,8 @@ says, and every record, occurrence and counter it writes expires soon after the 
 | occurrence | Records a new occurrence | The replay guard's hot path, one transaction that creates the occurrence's key |
 | record-swap | Swaps the caller's own record against its last revision, all callers in one keyspace | A keyspace's writes per second, each one conditional transaction on the record's key |
 | record-swap-spread | The same swap, each caller in a keyspace of its own | The same writes spread across keyspaces |
-| counter | Increments one counter that every caller shares | A rate limit's hot counter, a read and a conditional transaction whose writers contend, the measure of [ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md) |
+| counter | Increments one counter that every caller shares | A rate limit's hot counter on one node, whose waiting increments share a transaction, [ADR-1060](../decisions/1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md) |
+| counter-hosts | Increments one counter that every caller shares, the callers spread over 4 hosts, each with a provider of its own | A rate limit's hot counter on a cluster, whose nodes contend for one key and take turns, [ADR-1060](../decisions/1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md) |
 | lease | Acquires and releases a lease bound to the caller's own session, all sessions in one keyspace | The refresh lease, a grant's and a release's transactions on the lease's key |
 | notification | Publishes to one topic that one subscriber reads | A settings change's path, each publish one put of the topic's key that the subscription's watch reads, [ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md) |
 | record-watch | Swaps the caller's own record under a prefix that one watcher reads | A watch's cost in one keyspace, each change read from the prefix's watch stream |
@@ -44,6 +45,8 @@ kernel 7.0.0-48-generic, and Docker engine 29.10.2 with 20 CPUs and 30.6 GiB of 
 directory in memory, so a commit's fsync writes no disk; on a member whose data is on disk, each commit also waits for
 its fsync.
 
+The workloads that increment a counter ran on another machine, [below](#a-counters-writers).
+
 Concurrency 32, warm-up 2 s and 10 s measured per workload.
 
 | Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
@@ -51,7 +54,6 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 | etcd-37 | occurrence | 19,266 | 1.47 | 2.41 | 4.98 | 10.26 | 0 | - | - |
 | etcd-37 | record-swap | 18,591 | 1.47 | 2.50 | 6.56 | 15.51 | 0 | - | - |
 | etcd-37 | record-swap-spread | 19,823 | 1.39 | 2.34 | 5.69 | 14.16 | 0 | - | - |
-| etcd-37 | counter | 1,360 | 0.79 | 24.18 | 313.65 | 601.08 | 311 | - | - |
 | etcd-37 | lease | 6,694 | 4.15 | 6.54 | 13.87 | 22.70 | 0 | - | - |
 | etcd-37 | notification | 10,900 | 2.32 | 3.00 | 33.44 | 49.75 | 0 | 144,105 of 144,105 | 0 |
 | etcd-37 | record-watch | 13,963 | 1.82 | 3.89 | 8.05 | 17.04 | 0 | 167,847 of 167,847 | 0 |
@@ -59,7 +61,6 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 | etcd-35 | occurrence | 22,501 | 1.27 | 2.01 | 4.18 | 10.70 | 0 | - | - |
 | etcd-35 | record-swap | 20,217 | 1.36 | 2.30 | 5.55 | 20.28 | 0 | - | - |
 | etcd-35 | record-swap-spread | 20,386 | 1.34 | 2.28 | 5.42 | 18.64 | 0 | - | - |
-| etcd-35 | counter | 1,304 | 0.82 | 25.38 | 300.03 | 556.74 | 335 | - | - |
 | etcd-35 | lease | 6,058 | 4.05 | 9.03 | 19.76 | 35.82 | 0 | - | - |
 | etcd-35 | notification | 9,980 | 2.22 | 6.55 | 14.36 | 30.15 | 0 | 118,362 of 118,362 | 0 |
 | etcd-35 | record-watch | 8,509 | 2.46 | 7.73 | 14.13 | 23.64 | 0 | 102,424 of 102,424 | 0 |
@@ -67,21 +68,47 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 
 ### One caller
 
-The workloads that hold one keyspace or one counter, or have a subscriber, run with one caller:
-`dotnet run -c Release --project benchmarks/NCode.Coordination.Etcd.Benchmarks -- --workload record-swap --workload counter --workload notification --workload record-watch --concurrency 1 --output artifacts/benchmarks/etcd-one-caller.md`.
+The workloads that hold one keyspace, or have a subscriber, run with one caller:
+`dotnet run -c Release --project benchmarks/NCode.Coordination.Etcd.Benchmarks -- --workload record-swap --workload notification --workload record-watch --concurrency 1 --output artifacts/benchmarks/etcd-one-caller.md`.
 
 Concurrency 1, warm-up 2 s and 10 s measured per workload.
 
 | Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | etcd-37 | record-swap | 2,634 | 0.38 | 0.47 | 0.75 | 4.19 | 0 | - | - |
-| etcd-37 | counter | 1,378 | 0.72 | 0.90 | 1.33 | 2.03 | 0 | - | - |
 | etcd-37 | notification | 2,720 | 0.36 | 0.43 | 0.70 | 3.86 | 0 | 32,542 of 32,542 | 0 |
 | etcd-37 | record-watch | 2,418 | 0.42 | 0.49 | 0.79 | 2.20 | 0 | 29,124 of 29,124 | 0 |
 | etcd-35 | record-swap | 3,059 | 0.32 | 0.41 | 0.67 | 1.45 | 0 | - | - |
-| etcd-35 | counter | 1,547 | 0.66 | 0.82 | 1.16 | 1.98 | 0 | - | - |
 | etcd-35 | notification | 3,026 | 0.34 | 0.39 | 0.50 | 1.78 | 0 | 36,231 of 36,231 | 0 |
 | etcd-35 | record-watch | 2,411 | 0.41 | 0.48 | 0.76 | 2.06 | 0 | 28,971 of 28,971 | 0 |
+
+### A counter's writers
+
+The workloads that increment a counter, with `record-swap`, which writes a key of each caller's own, beside them: run on
+2026-12-23 on a virtual machine with an Intel(R) Xeon(R) processor at 2.10 GHz and 4 logical processors, Ubuntu 24.04.5
+LTS with the Linux kernel 6.18.44, and Docker engine 29.10.1 with 4 CPUs and 15.7 GiB of memory, against the same
+images. These rows compare only with each other:
+`dotnet run -c Release --project benchmarks/NCode.Coordination.Etcd.Benchmarks -- --workload record-swap --workload counter --workload counter-hosts --output artifacts/benchmarks/etcd-counter.md`.
+
+Concurrency 32, warm-up 2 s and 10 s measured per workload.
+
+| Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| etcd-37 | record-swap | 8,263 | 3.45 | 6.24 | 10.46 | 21.01 | 0 | - | - |
+| etcd-37 | counter | 19,565 | 1.55 | 1.97 | 2.90 | 10.97 | 0 | - | - |
+| etcd-37 | counter-hosts | 4,494 | 1.64 | 29.05 | 67.99 | 129.18 | 0 | - | - |
+| etcd-35 | record-swap | 8,171 | 3.57 | 6.11 | 10.32 | 21.93 | 0 | - | - |
+| etcd-35 | counter | 20,602 | 1.50 | 1.83 | 2.32 | 12.44 | 0 | - | - |
+| etcd-35 | counter-hosts | 4,340 | 1.71 | 31.23 | 68.18 | 124.92 | 0 | - | - |
+
+The same with `--concurrency 1`, without `counter-hosts`, which needs a caller for each host:
+
+| Server | Workload | Ops/s | p50 (ms) | p90 (ms) | p99 (ms) | Max (ms) | Errors | Delivered | Resyncs |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| etcd-37 | record-swap | 1,655 | 0.58 | 0.70 | 1.12 | 5.77 | 0 | - | - |
+| etcd-37 | counter | 796 | 1.22 | 1.43 | 2.17 | 4.34 | 0 | - | - |
+| etcd-35 | record-swap | 1,605 | 0.60 | 0.74 | 1.09 | 4.36 | 0 | - | - |
+| etcd-35 | counter | 775 | 1.25 | 1.48 | 2.20 | 5.02 | 0 | - | - |
 
 ### Watch streams beside the writes
 
@@ -119,13 +146,11 @@ Concurrency 32, warm-up 2 s and 10 s measured per workload.
 
 ## Reading
 
-- **A counter's writers ([ADR-1048](../decisions/1048-the-etcd-provider-runs-each-operation-as-one-request-or-a-bounded-loop-of-a-read-and-a-conditional-transaction.md)).**
-  With 32 callers on one counter, `counter` completes 1,360 increments a second on etcd 3.7 and 1,304 on etcd 3.5, and
-  311 and 335 increments fail as `unavailable` once each of their attempts met another writer's change. With one
-  caller, an increment takes 0.72 ms at the median on etcd 3.7 and 0.66 ms on etcd 3.5, 1,378 and 1,547 increments a
-  second. An increment is a read and a conditional transaction, so one counter's writers contend and its increments a
-  second stay near what one caller sustains, as ADR-1048 expects. At this load contention exhausts the attempts of some
-  increments, the condition under which ADR-1048 says a record that weighs a lock per key supersedes it.
+- **A counter's writers ([ADR-1060](../decisions/1060-the-calls-of-one-etcd-provider-that-add-to-a-counter-or-a-sequence-share-a-transaction-and-providers-that-contend-take-turns.md)).**
+  With 32 callers on one counter, `counter` completes 19,565 increments a second on etcd 3.7 and 20,602 on etcd 3.5,
+  where one caller completes 796 and 775, since the increments that wait for the counter share its next transaction.
+  Spread over 4 hosts, the same callers complete 4,494 and 4,340 a second, as the hosts' transactions take turns, and
+  the longest increment takes 129 ms and 125 ms. No increment fails.
 - **Shared watch streams ([ADR-1051](../decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md) and [ADR-1056](../decisions/1056-the-watches-of-one-etcd-key-or-prefix-share-one-stream-while-it-hasnt-passed-their-revision.md)).**
   With 32 callers, one topic's subscriber receives 144,105 of 144,105 and 118,362 of 118,362 of the messages published
   at 10,900 and 9,980 a second on etcd 3.7 and 3.5, and one prefix's watcher 167,847 of 167,847 and 102,424 of 102,424
