@@ -12,6 +12,8 @@ public sealed class EtcdTallyPlanTests
 
     private const long Limit = StoredCount;
 
+    private const long CountAfterOneStep = StoredCount + 1;
+
     private static Keyspace Keyspace { get; } = new("prod", "tcell");
 
     private static TimeSpan Minute { get; } = TimeSpan.FromMinutes(1);
@@ -65,7 +67,7 @@ public sealed class EtcdTallyPlanTests
 
         var plan = new EtcdTallyPlan([first, second]);
 
-        Assert.Equal([6L], plan.Results[0]?.Counts);
+        Assert.Equal([CountAfterOneStep], plan.Results[0]?.Counts);
         Assert.Equal([16L], plan.Results[1]?.Counts);
         var change = Assert.Single(plan.Changes);
         Assert.Equal(16, change.Sum);
@@ -80,11 +82,11 @@ public sealed class EtcdTallyPlanTests
 
         var plan = new EtcdTallyPlan([call]);
 
-        Assert.Equal([6L], plan.Results[0]?.Counts);
+        Assert.Equal([CountAfterOneStep], plan.Results[0]?.Counts);
         Assert.Equal(0, plan.Results[0]?.ExceededIndex);
         var change = Assert.Single(plan.Changes);
         Assert.Same(first, change.Tally);
-        Assert.Equal(6, change.Sum);
+        Assert.Equal(CountAfterOneStep, change.Sum);
     }
 
     [Fact]
@@ -166,7 +168,7 @@ public sealed class EtcdTallyPlanTests
 
         var plan = new EtcdTallyPlan([failing, next]);
 
-        Assert.Equal([6L], plan.Results[1]?.Counts);
+        Assert.Equal([CountAfterOneStep], plan.Results[1]?.Counts);
     }
 
     [Fact]
