@@ -88,6 +88,7 @@ public sealed class ConsulTalliesTests : IDisposable
     public async Task AddAsync_WhenNothingRuns_RunsTheCallAlone()
     {
         var runner = CreateRunner();
+        runner.Release.SetResult();
         var tallies = new ConsulTallies<int, int>(runner, 4, 4);
 
         var result = await tallies.AddAsync(7, [TargetA], TestContext.Current.CancellationToken);
