@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using Microsoft.Extensions.Logging.Abstractions;
+using NCode.Coordination.Consul.Counters;
 using NCode.Coordination.Consul.Expiry;
 using NCode.Coordination.Consul.Keys;
+using NCode.Coordination.Consul.Notifications;
+using NCode.Coordination.Consul.Sequences;
 using NCode.Coordination.Consul.Server;
+using NCode.Coordination.Consul.Tallies;
 using NCode.Coordination.Consul.Watches;
 
 namespace NCode.Coordination.Consul.Tests.Servers;
@@ -84,6 +88,67 @@ internal static class ConsulScriptedServers
         var logger = NullLogger<ConsulWatches>.Instance;
 
         return new ConsulWatches(store, pauses, logger);
+    }
+
+    /// <summary>
+    /// Creates the turns that a store's calls take, which a store of the scripted attempts never takes.
+    /// </summary>
+    /// <param name="store">The store.</param>
+    /// <returns>The turns.</returns>
+    public static ConsulTurns CreateTurns(ConsulStore store) =>
+        new(store, NullLogger<ConsulTurns>.Instance);
+
+    /// <summary>
+    /// Creates the front end that groups the increments of counters over a store.
+    /// </summary>
+    /// <param name="store">The store.</param>
+    /// <returns>The front end.</returns>
+    public static ConsulTallies<CounterIncrement[], CounterBatchResult> CreateCounterTallies(
+        ConsulStore store
+    )
+    {
+        var turns = CreateTurns(store);
+        var runner = new ConsulCounterRunner(store, turns);
+
+        return new ConsulTallies<CounterIncrement[], CounterBatchResult>(
+            runner,
+            ConsulCounterRunner.MaxCounters,
+            int.MaxValue
+        );
+    }
+
+    /// <summary>
+    /// Creates the front end that groups the additions to sequences over a store.
+    /// </summary>
+    /// <param name="store">The store.</param>
+    /// <returns>The front end.</returns>
+    public static ConsulTallies<ConsulSequenceAdd, long> CreateSequenceTallies(ConsulStore store)
+    {
+        var turns = CreateTurns(store);
+        var runner = new ConsulSequenceRunner(store, turns);
+
+        return new ConsulTallies<ConsulSequenceAdd, long>(
+            runner,
+            ConsulSequenceRunner.MaxSequences,
+            int.MaxValue
+        );
+    }
+
+    /// <summary>
+    /// Creates the front end that groups the publishes to topics over a store.
+    /// </summary>
+    /// <param name="store">The store.</param>
+    /// <returns>The front end.</returns>
+    public static ConsulTallies<ConsulTopicPublish, bool> CreateTopicTallies(ConsulStore store)
+    {
+        var turns = CreateTurns(store);
+        var runner = new ConsulTopicRunner(store, turns);
+
+        return new ConsulTallies<ConsulTopicPublish, bool>(
+            runner,
+            ConsulTopicRunner.MaxTopics,
+            store.Server.Settings.MessagesPerTopic
+        );
     }
 
     /// <summary>
