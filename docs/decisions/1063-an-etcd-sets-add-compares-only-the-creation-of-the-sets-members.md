@@ -43,9 +43,9 @@ while no member was created since the count, whatever was replaced, removed or e
 2. **Why the limit holds.** Only a member created since the count can raise the count above the one read: a replace
    keeps its creation revision, and a removal or an expiry lowers the count. A member deleted and added again since the
    count has a new creation revision, so its add counts again.
-3. **Sets keep the loop.** Replaces no longer conflict with an add, so the adds that contend are those of members new
-   at the same moment, and a set takes no shared transaction or turn, which answers ADR-1060's last paragraph of its
-   Decision.
+3. **Sets keep the loop.** A replace of a present member doesn't conflict with an add, so the adds that contend are
+   those of members new at the same moment, and a set takes no shared transaction or turn, which answers ADR-1060's
+   last paragraph of its Decision.
 
 ## Options considered
 
