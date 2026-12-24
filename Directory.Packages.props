@@ -5,11 +5,12 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
-  <!-- GHSA-jhxf-6qff-p2jg (CVE-2026-128145): System.Text.Json 11.0.0 reaches the test and benchmark projects through
-       Microsoft.Extensions.Hosting 11.0.0. The pin takes the patched 11.0.1; remove it, and the transitive pinning
-       above, once Microsoft.Extensions.Hosting depends on 11.0.1 or later. -->
+  <!-- GHSA-jhxf-6qff-p2jg (CVE-2026-128145): System.Text.Json 10.0.0 to 10.0.15 are affected, and System.Text.Json
+       reaches the test and benchmark projects through Microsoft.Extensions.Hosting. The pin holds the patched 10.0.16
+       of the band (ADR-1066), and the transitive pinning above holds every package of the band at the version this
+       file names, whatever version a dependency asks for. -->
   <ItemGroup>
-    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
 
   <!-- Analyzers every project references: the banned APIs in build/BannedSymbols.txt. -->
@@ -43,23 +44,23 @@
   <ItemGroup>
     <PackageVersion
       Include="Microsoft.Extensions.DependencyInjection.Abstractions"
-      Version="11.0.1"
+      Version="10.0.16"
     />
-    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
   </ItemGroup>
 
   <!-- The recipes' rate limiters (NCode.Coordination): the .NET runtime's rate limiting package. -->
   <ItemGroup>
-    <PackageVersion Include="System.Threading.RateLimiting" Version="11.0.1" />
+    <PackageVersion Include="System.Threading.RateLimiting" Version="10.0.16" />
   </ItemGroup>
 
   <!-- The hosting (NCode.Coordination.Hosting): options bound from configuration, logging and health checks. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <PackageVersion
       Include="Microsoft.Extensions.Options.ConfigurationExtensions"
-      Version="11.0.1"
+      Version="10.0.16"
     />
   </ItemGroup>
 
@@ -91,11 +92,11 @@
 
   <!-- The composition's tests: the real container, metrics and host, the metric collector, the fake clock, and Moq. -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.1.0" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="10.11.1" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.1" />
     <PackageVersion Include="Moq" Version="4.21.0" />
   </ItemGroup>
 </Project>
