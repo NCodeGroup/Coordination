@@ -29,10 +29,6 @@ public sealed class ConsulBenchmarkTests
             "set-add-hosts",
         ];
 
-        // The writes to one hot key that Consul's loop of a read and a check-and-set can exhaust, which ADR-1064 gives
-        // a shared transaction per provider instance that the provider doesn't have yet.
-        string[] contended = ["counter", "counter-hosts", "notification"];
-
         var folder = Path.GetTempPath();
         var id = Guid.NewGuid();
         var path = Path.Combine(folder, $"consul-benchmark-{id:N}.md");
@@ -75,20 +71,7 @@ public sealed class ConsulBenchmarkTests
             foreach (var row in rows)
             {
                 var cells = row.Split('|', StringSplitOptions.TrimEntries);
-                if (!contended.Contains(cells[2]))
-                {
-                    Assert.Equal("0", cells[8]);
-                    continue;
-                }
-
-                // A contended row's Errors cell is a count, which parsing it checks, and its operations completed.
-                _ = long.Parse(cells[8], NumberStyles.AllowThousands, CultureInfo.InvariantCulture);
-                var rate = double.Parse(
-                    cells[3],
-                    NumberStyles.AllowThousands,
-                    CultureInfo.InvariantCulture
-                );
-                Assert.True(rate > 0, $"{cells[2]} completed nothing.");
+                Assert.Equal("0", cells[8]);
             }
         }
         finally
