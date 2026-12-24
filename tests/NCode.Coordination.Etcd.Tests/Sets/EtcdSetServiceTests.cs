@@ -156,6 +156,43 @@ public sealed class EtcdSetServiceTests : IDisposable
         Assert.Equal(EtcdSetService.MissingRevisionMessage, exception.Message);
     }
 
+    [Fact]
+    public async Task AddAsync_AbsentMember_ComparesOnlyTheCreationOfTheSetsMembers()
+    {
+        var handler = new EtcdScriptedHandler(
+            """{"header":{"revision":"4"},"count":"1"}""",
+            """{"ID":"171","TTL":"68"}""",
+            """{"header":{"revision":"5"},"succeeded":true}"""
+        );
+        var server = EtcdScriptedServers.Create(Scope, handler);
+        var leases = new EtcdLeases(server, TimeProvider.System);
+        var keys = EtcdTestScope.CreateKeys();
+        var conflicts = EtcdTestScope.CreateConflicts();
+        var service = new EtcdSetService(server, leases, keys, conflicts);
+        var key = Keyspace.CreateKey("set");
+        var member = KeySegment.FromString("m");
+
+        var added = await service.AddAsync(
+            key,
+            member,
+            TimeToLive,
+            null,
+            TestContext.Current.CancellationToken
+        );
+
+        Assert.True(added);
+        Assert.Collection(
+            handler.Uris,
+            uri => Assert.Equal("/v3/kv/range", uri?.AbsolutePath),
+            uri => Assert.Equal("/v3/lease/grant", uri?.AbsolutePath),
+            uri => Assert.Equal("/v3/kv/txn", uri?.AbsolutePath)
+        );
+        var txn = handler.Bodies[2];
+        Assert.Contains("\"target\":\"CREATE\",", txn, StringComparison.Ordinal);
+        Assert.Contains("\"create_revision\":\"5\"", txn, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"target\":\"MOD\"", txn, StringComparison.Ordinal);
+    }
+
     #endregion
 
     #region RemoveAsync Tests

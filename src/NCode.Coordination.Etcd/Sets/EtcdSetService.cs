@@ -19,7 +19,7 @@ namespace NCode.Coordination.Etcd.Sets;
 /// <param name="keys">The key encoding under the provider's prefix.</param>
 /// <param name="conflicts">The loop that repeats an attempt that another writer's change stopped.</param>
 /// <exception cref="ArgumentNullException">The server, the leases, the keys or the conflicts are null.</exception>
-// ADR-1015 rule 2 and ADR-1048 rules 1, 4 and 9.
+// ADR-1015 rule 2, ADR-1048 rules 1, 4 and 9, and ADR-1063.
 internal class EtcdSetService(
     EtcdServer server,
     EtcdLeases leases,
@@ -78,8 +78,9 @@ internal class EtcdSetService(
     /// <inheritdoc />
     /// <remarks>
     /// The operation counts the members, then writes the member in one transaction that holds only while no member
-    /// changed since the count, and repeats while one did. A set that holds the most members takes only a member that
-    /// is present, and fails as <c>limit-exceeded</c> for another, not applied.
+    /// was created since the count, and repeats while one was. A write to a member that is present, a removal or an
+    /// expiry since the count doesn't make it repeat, since none raises the count. A set that holds the most members
+    /// takes only a member that is present, and fails as <c>limit-exceeded</c> for another, not applied.
     /// </remarks>
     public async ValueTask<bool> AddAsync(
         CoordinationKey key,
@@ -274,7 +275,7 @@ internal class EtcdSetService(
     }
 
     /// <summary>
-    /// Writes a member, on a lease, while no member of the set changed since a revision.
+    /// Writes a member, on a lease, while no member of the set was created since a revision.
     /// </summary>
     /// <param name="start">The start of the names of the set's members.</param>
     /// <param name="end">The end of the names of the set's members, exclusive.</param>
@@ -284,8 +285,8 @@ internal class EtcdSetService(
     /// <param name="lease">The ID of the lease that the key is attached to.</param>
     /// <param name="cancellationToken">The token that cancels the call.</param>
     /// <returns>
-    /// Whether the write held, and whether the member was absent. The write doesn't hold when a member changed since
-    /// the revision, unless the member is present, which the transaction then replaces.
+    /// Whether the write held, and whether the member was absent. The write doesn't hold when a member was created
+    /// since the revision, unless the member is present, which the transaction then replaces.
     /// </returns>
     private async ValueTask<(bool Done, bool Added)> AddWhileUnchangedAsync(
         byte[] start,
@@ -309,7 +310,7 @@ internal class EtcdSetService(
             Compare =
             [
                 EtcdCompares.Absent(name),
-                EtcdCompares.UnchangedSince(start, end, revision),
+                EtcdCompares.NoneCreatedSince(start, end, revision),
             ],
             Success = [new EtcdRequestOp { RequestPut = put }],
             Failure = [new EtcdRequestOp { RequestTxn = replace }],
