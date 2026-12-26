@@ -34,6 +34,8 @@ public sealed class ConsulTurnsTests : IDisposable
 
     private ConsulTestScope Scope { get; } = new();
 
+    private FakeTimeProvider Time { get; } = new(Start);
+
     public void Dispose() => Scope.Dispose();
 
     private ConsulTurns CreateTurns(ConsulScriptedHandler handler, TimeSpan? requestTimeout = null)
@@ -56,10 +58,36 @@ public sealed class ConsulTurnsTests : IDisposable
     public void Constructor_NullStore_Throws()
     {
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulTurns(null!, NullLogger<ConsulTurns>.Instance)
+            new ConsulTurns(null!, Time, NullLogger<ConsulTurns>.Instance)
         );
 
         Assert.Equal("store", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullTime_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, Time);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulTurns(store, null!, NullLogger<ConsulTurns>.Instance)
+        );
+
+        Assert.Equal("time", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullLogger_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, Time);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulTurns(store, Time, null!)
+        );
+
+        Assert.Equal("logger", exception.ParamName);
     }
 
     #endregion
