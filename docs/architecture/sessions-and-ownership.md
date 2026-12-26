@@ -66,7 +66,9 @@ terms.
   it has seen and accepts the write only with a token at least that great. A fencing token is as strong as the
   provider's declared consistency. The RESP and PostgreSQL providers declare `consistency.linearizable-until-failover`,
   under which a failover can lose grants the old primary acknowledged, and a later grant can carry the token of a lost
-  one. The in-process provider declares `consistency.linearizable-within-process` ([guarantees](guarantees.md)).
+  one. The `etcd-cluster` and `consul-cluster` profiles declare `consistency.linearizable-across-failover`, under
+  which a later grant carries a greater token than every earlier grant's across a failover. The in-process provider
+  declares `consistency.linearizable-within-process` ([guarantees](guarantees.md)).
 
 Acquisition never blocks. A caller that acquires and finds the resource held gets that outcome at once.
 

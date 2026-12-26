@@ -53,12 +53,26 @@ Add the package to a project:
 dotnet add package NCode.Coordination
 ```
 
-A cluster's nodes share a server through a provider: add NCode.Coordination.Resp for Valkey or Garnet, or
-NCode.Coordination.PostgreSql for PostgreSQL. Add NCode.Coordination.Hosting for a node that holds a session and joins
-its cluster's membership for as long as it runs.
+A cluster's nodes share a server through a provider. Add the package of the one whose server the cluster already
+runs:
+
+| Provider | Package | Server | Profiles |
+| --- | --- | --- | --- |
+| RESP | NCode.Coordination.Resp | Valkey 7.2 or later, or Garnet | Valkey and Garnet |
+| PostgreSQL | NCode.Coordination.PostgreSql | PostgreSQL 15 or later | `postgresql-standalone`, `postgresql-asynchronous`, `postgresql-synchronous` |
+| etcd | NCode.Coordination.Etcd | etcd 3.5 or later | `etcd-cluster`, `etcd-single-member` |
+| Consul | NCode.Coordination.Consul | Consul, through its HTTP API | `consul-cluster`, `consul-single-server` |
+
+RESP and PostgreSQL declare `consistency.linearizable-until-failover`; the `etcd-cluster` and `consul-cluster`
+profiles declare `consistency.linearizable-across-failover`. The Consul provider serves every primitive but
+transactions. [Guarantees and Requirements](docs/architecture/guarantees.md) lists what each provider declares.
+
+Add NCode.Coordination.Hosting for a node that holds a session and joins its cluster's membership for as long as it
+runs.
 
 ```shell
 dotnet add package NCode.Coordination.Resp
+# or NCode.Coordination.PostgreSql, NCode.Coordination.Etcd or NCode.Coordination.Consul
 dotnet add package NCode.Coordination.Hosting
 ```
 
@@ -116,9 +130,35 @@ builder.Services.AddCoordination(coordination => coordination
     }));
 ```
 
-Each provider's readme says what it keeps and what its server needs:
-[NCode.Coordination.Resp](src/NCode.Coordination.Resp/README.md) and
-[NCode.Coordination.PostgreSql](src/NCode.Coordination.PostgreSql/README.md).
+The etcd and Consul providers are added the same way, and each names its provider with a constant:
+
+```csharp
+builder.Services.AddCoordination(coordination => coordination
+    .AddEtcdProvider(etcd =>
+    {
+        etcd.Endpoints.Add(new Uri("https://etcd-0.internal:2379"));
+        etcd.UserName = "coordinator";
+        etcd.Password = "...";
+    })
+    .AddConsulProvider(consul =>
+    {
+        consul.Address = new Uri("https://consul.internal:8501");
+        consul.Token = "...";
+    })
+    .Bind(new ProviderBinding(EtcdCoordinationBuilderExtensions.ProviderName))
+    .Bind(new ProviderBinding(ConsulCoordinationBuilderExtensions.ProviderName)
+    {
+        Keyspace = new Keyspace("billing"),
+    }));
+```
+
+Each provider refuses a connection to a server on another machine that doesn't use TLS, unless the host sets
+`AllowUnencryptedConnections`. Each provider's readme says what it keeps and what its server needs:
+[NCode.Coordination.Resp](src/NCode.Coordination.Resp/README.md),
+[NCode.Coordination.PostgreSql](src/NCode.Coordination.PostgreSql/README.md),
+[NCode.Coordination.Etcd](src/NCode.Coordination.Etcd/README.md) and
+[NCode.Coordination.Consul](src/NCode.Coordination.Consul/README.md). The `etcd-cluster` profile needs three or more
+voting members, and the `consul-cluster` profile three or more servers.
 
 ### Require what a feature relies on
 
