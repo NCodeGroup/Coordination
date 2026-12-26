@@ -205,15 +205,41 @@ aren't valid. A lease bound to the session ends with it, when the node stops or 
 ### Check a provider with the conformance kit
 
 NCode.Coordination.Testing holds a contract suite for each primitive. A provider's xUnit tests derive a sealed class from
-each suite and give it the provider, and, where they can, a way to advance its clock and to drop its connections:
+each suite and give it the provider, and, where they can, a way to advance its clock and to drop its connections. The
+four providers' test projects do so, as these classes of the lease suite show:
 
 ```csharp
-public sealed class ValkeyLeaseContractTests : LeaseContractTests
+public sealed class ValkeyLeaseContractTests(RespServers servers) : LeaseContractTests
 {
     protected override ValueTask<ConformanceTarget> CreateTargetAsync(CancellationToken cancellationToken) =>
-        ValueTask.FromResult(new ConformanceTarget(CreateProvider()));
+        RespConformance.CreateTargetAsync(servers.Valkey, RespProfiles.Valkey, cancellationToken);
+}
+
+public sealed class PostgreSql19LeaseContractTests(PgServers servers) : LeaseContractTests
+{
+    protected override ValueTask<ConformanceTarget> CreateTargetAsync(CancellationToken cancellationToken) =>
+        PgConformance.CreateTargetAsync(servers.PostgreSql19, PostgreSqlProfiles.Standalone, cancellationToken);
+}
+
+public sealed class Etcd37LeaseContractTests(EtcdServers servers) : LeaseContractTests
+{
+    protected override ValueTask<ConformanceTarget> CreateTargetAsync(CancellationToken cancellationToken) =>
+        EtcdConformance.CreateClusterTargetAsync(servers, EtcdImages.Release37, cancellationToken);
+}
+
+public sealed class Consul21LeaseContractTests(ConsulServers servers) : LeaseContractTests
+{
+    protected override ValueTask<ConformanceTarget> CreateTargetAsync(CancellationToken cancellationToken) =>
+        ConsulConformance.CreateClusterTargetAsync(servers, ConsulImages.Release21, cancellationToken);
 }
 ```
+
+Each is in its provider's test project, beside the classes of the other suites and servers, and builds its target in
+the project's `RespConformance`, `PgConformance`, `EtcdConformance` or `ConsulConformance` class:
+[ValkeyLeaseContractTests](tests/NCode.Coordination.Resp.Tests/Conformance/ValkeyLeaseContractTests.cs),
+[PostgreSql19LeaseContractTests](tests/NCode.Coordination.PostgreSql.Tests/Conformance/PostgreSql19LeaseContractTests.cs),
+[Etcd37LeaseContractTests](tests/NCode.Coordination.Etcd.Tests/Conformance/Etcd37LeaseContractTests.cs) and
+[Consul21LeaseContractTests](tests/NCode.Coordination.Consul.Tests/Conformance/Consul21LeaseContractTests.cs).
 
 ## Development
 

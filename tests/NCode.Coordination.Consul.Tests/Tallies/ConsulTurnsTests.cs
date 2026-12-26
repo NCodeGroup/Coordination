@@ -19,7 +19,7 @@ public sealed class ConsulTurnsTests : IDisposable
 
     private const string TransactionRoute = "/v1/txn";
 
-    private static TimeSpan ShortTimeout { get; } = TimeSpan.FromMilliseconds(200);
+    private static TimeSpan LongTimeout { get; } = TimeSpan.FromMinutes(10);
 
     private static TimeSpan Wait { get; } = TimeSpan.FromSeconds(30);
 
@@ -34,20 +34,21 @@ public sealed class ConsulTurnsTests : IDisposable
 
     private ConsulTestScope Scope { get; } = new();
 
+    private FakeTimeProvider Time { get; } = new(Start);
+
     public void Dispose() => Scope.Dispose();
 
     private ConsulTurns CreateTurns(ConsulScriptedHandler handler, TimeSpan? requestTimeout = null)
     {
-        var time = new FakeTimeProvider(Start);
         var store = ConsulScriptedServers.CreateStore(
             Scope,
             handler,
-            time,
+            Time,
             ConsulScriptedServers.MaxAttempts,
             requestTimeout
         );
 
-        return ConsulScriptedServers.CreateTurns(store);
+        return new ConsulTurns(store, Time, NullLogger<ConsulTurns>.Instance);
     }
 
     #region Constructor Tests
@@ -56,10 +57,36 @@ public sealed class ConsulTurnsTests : IDisposable
     public void Constructor_NullStore_Throws()
     {
         var exception = Assert.Throws<ArgumentNullException>(() =>
-            new ConsulTurns(null!, NullLogger<ConsulTurns>.Instance)
+            new ConsulTurns(null!, Time, NullLogger<ConsulTurns>.Instance)
         );
 
         Assert.Equal("store", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullTime_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, Time);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulTurns(store, null!, NullLogger<ConsulTurns>.Instance)
+        );
+
+        Assert.Equal("time", exception.ParamName);
+    }
+
+    [Fact]
+    public void Constructor_NullLogger_Throws()
+    {
+        var handler = new ConsulScriptedHandler();
+        var store = ConsulScriptedServers.CreateStore(Scope, handler, Time);
+
+        var exception = Assert.Throws<ArgumentNullException>(() =>
+            new ConsulTurns(store, Time, null!)
+        );
+
+        Assert.Equal("logger", exception.ParamName);
     }
 
     #endregion
@@ -169,13 +196,17 @@ public sealed class ConsulTurnsTests : IDisposable
             ConsulScriptedAnswer.Unanswered,
             Destroyed
         );
-        var turns = CreateTurns(handler, ShortTimeout);
+        var turns = CreateTurns(handler, LongTimeout);
+        var taking = turns.TakeAsync(TurnPath, TestContext.Current.CancellationToken).AsTask();
+        await handler.Holding.WaitAsync(Wait, TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await turns.TakeAsync(TurnPath, TestContext.Current.CancellationToken)
+        Time.Advance(LongTimeout);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            taking.WaitAsync(Wait, TestContext.Current.CancellationToken)
         );
-
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
         Assert.Equal(ConsulTurns.TimeoutMessage, exception.Message);
         Assert.Equal(DestroyRoute, handler.Requests[^1].Target);
     }

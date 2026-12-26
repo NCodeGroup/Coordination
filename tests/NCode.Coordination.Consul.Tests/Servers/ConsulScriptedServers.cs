@@ -103,12 +103,13 @@ internal static class ConsulScriptedServers
     }
 
     /// <summary>
-    /// Creates the turns that a store's calls take, which a store of the scripted attempts never takes.
+    /// Creates the turns that a store's calls take, which a store of the scripted attempts never takes, with a wait
+    /// for a turn bounded on the system clock, as the provider bounds it.
     /// </summary>
     /// <param name="store">The store.</param>
     /// <returns>The turns.</returns>
     public static ConsulTurns CreateTurns(ConsulStore store) =>
-        new(store, NullLogger<ConsulTurns>.Instance);
+        new(store, TimeProvider.System, NullLogger<ConsulTurns>.Instance);
 
     /// <summary>
     /// Creates the front end that groups the increments of counters over a store.

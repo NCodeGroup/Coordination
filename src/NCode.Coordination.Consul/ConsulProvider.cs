@@ -132,8 +132,10 @@ internal class ConsulProvider : ICoordinationProvider, IAsyncDisposable, IDispos
         // A watch's pauses run on the system clock too, as the waits between attempts do.
         var watchLogger = host.LoggerFactory.CreateLogger<ConsulWatches>();
         Watches = new ConsulWatches(Store, TimeProvider.System, watchLogger);
+
+        // A wait for a turn is bounded on the system clock too, as each of its requests is.
         var turnLogger = host.LoggerFactory.CreateLogger<ConsulTurns>();
-        Turns = new ConsulTurns(Store, turnLogger);
+        Turns = new ConsulTurns(Store, TimeProvider.System, turnLogger);
         var declared = Declare(profile);
         Declaration = new ProviderDeclaration(Name, declared) { Profile = profile.Name };
         Services = CreateServices();

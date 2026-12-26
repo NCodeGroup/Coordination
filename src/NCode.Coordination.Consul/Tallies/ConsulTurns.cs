@@ -15,10 +15,11 @@ namespace NCode.Coordination.Consul.Tallies;
 /// a key that a Consul session of the provider's own locks, and a session that ends gives its turn up.
 /// </summary>
 /// <param name="store">What the services of the primitives share.</param>
+/// <param name="time">The clock that a wait for a turn is bounded on.</param>
 /// <param name="logger">The logger that records a turn that couldn't be given up.</param>
-/// <exception cref="ArgumentNullException">The store or the logger is null.</exception>
+/// <exception cref="ArgumentNullException">The store, the clock or the logger is null.</exception>
 // ADR-1064 rule 2.
-internal sealed class ConsulTurns(ConsulStore store, ILogger<ConsulTurns> logger)
+internal sealed class ConsulTurns(ConsulStore store, TimeProvider time, ILogger<ConsulTurns> logger)
 {
     /// <summary>
     /// The message of the failure when other writers held the turn for as long as a request may take.
@@ -38,6 +39,11 @@ internal sealed class ConsulTurns(ConsulStore store, ILogger<ConsulTurns> logger
     private static readonly TimeSpan LastPauseCeiling = TimeSpan.FromMilliseconds(200);
 
     private ConsulStore Store { get; } = store ?? throw new ArgumentNullException(nameof(store));
+
+    /// <summary>
+    /// Gets the clock that a wait for a turn is bounded on.
+    /// </summary>
+    private TimeProvider Time { get; } = time ?? throw new ArgumentNullException(nameof(time));
 
     private ILogger<ConsulTurns> Logger { get; } =
         logger ?? throw new ArgumentNullException(nameof(logger));
@@ -59,7 +65,7 @@ internal sealed class ConsulTurns(ConsulStore store, ILogger<ConsulTurns> logger
     {
         ArgumentNullException.ThrowIfNull(turnPath);
 
-        using var timeout = new CancellationTokenSource(Store.Server.Settings.RequestTimeout);
+        using var timeout = new CancellationTokenSource(Store.Server.Settings.RequestTimeout, Time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             timeout.Token,
             cancellationToken
