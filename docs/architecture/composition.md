@@ -18,9 +18,10 @@ calls, and each returns the builder so calls chain:
 | `UseSingleNode` | Declares every caller to be in this process, so a provider that keeps `consistency.linearizable-within-process` meets a requirement of `consistency.linearizable-until-failover` or `consistency.linearizable-across-failover`. No other guarantee is relaxed. |
 
 A provider's configurator is an extension of the builder in the provider's own package: `AddInProcessProvider`,
-`AddRespProvider` and `AddPostgreSqlProvider`. `ICoordinationBuilder` and `ICoordinationProvider` use only BCL types,
-so the abstractions need no dependency injection package. This example registers two providers, binds one to every
-primitive it supports and the other to the `billing` keyspace and the keyspaces under it:
+`AddRespProvider`, `AddPostgreSqlProvider`, `AddEtcdProvider` and `AddConsulProvider`. `ICoordinationBuilder` and
+`ICoordinationProvider` use only BCL types, so the abstractions need no dependency injection package. This example
+registers two providers, binds one to every primitive it supports and the other to the `billing` keyspace and the
+keyspaces under it:
 
 ```csharp
 builder.Services.AddCoordination(coordination => coordination

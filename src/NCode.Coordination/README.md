@@ -22,7 +22,8 @@ checked against what each provider declares, and the start fails with every prob
 primitive's interface, such as `ILeaseService` or `IRecordService`, from dependency injection.
 
 The in-process provider keeps every primitive in the process's memory, for one node or a test. A cluster's nodes share
-a server through NCode.Coordination.Resp, for Valkey or Garnet, or NCode.Coordination.PostgreSql.
+a server through NCode.Coordination.Resp, for Valkey or Garnet, NCode.Coordination.PostgreSql, NCode.Coordination.Etcd
+or NCode.Coordination.Consul.
 
 ## Recipes
 

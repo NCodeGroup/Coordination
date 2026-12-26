@@ -18,17 +18,15 @@ maintainers say whether it fits.
   ([design](docs/designs/coordination.md#rollout-and-phases)).
 - **RESP.** The RESP provider with Valkey and Garnet profiles, covering every need of NCode.Identity, the first
   consumer.
-- **PostgreSQL.** A provider that needs no infrastructure beyond the database a service already runs, tracked in the
-  epic [#4](https://github.com/NCodeGroup/Coordination/issues/4), built on
+- **PostgreSQL.** A provider that needs no infrastructure beyond the database a service already runs, built on
   [ADR-1031](docs/decisions/1031-the-postgresql-provider-speaks-through-npgsql-and-can-share-the-hosts-data-source.md)
   to
   [ADR-1034](docs/decisions/1034-postgresql-notifications-and-watches-are-numbered-in-the-writing-transaction-kept-in-a-bounded-log-and-woken-by-notify.md)
   ([design](docs/designs/coordination.md#rollout-and-phases)).
 - **First-consumer adoption.** NCode.Identity moves its shared state onto NCode.Coordination, tracked in the
   cross-repository epic [NCodeGroup/planning#4](https://github.com/NCodeGroup/planning/issues/4).
-- **etcd and Consul.** Providers that keep sessions, leases and watches linearizable across failover, tracked in the
-  epics [#35](https://github.com/NCodeGroup/Coordination/issues/35) and
-  [#77](https://github.com/NCodeGroup/Coordination/issues/77); the etcd provider is built on
+- **etcd and Consul.** Providers that keep sessions, leases and watches linearizable across failover; the etcd
+  provider is built on
   [ADR-1046](docs/decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
   to
   [ADR-1051](docs/decisions/1051-etcd-notifications-are-numbered-by-their-topic-keys-version-and-watches-resume-from-the-last-revision-delivered.md),
