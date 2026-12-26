@@ -19,7 +19,7 @@ public sealed class ConsulTurnsTests : IDisposable
 
     private const string TransactionRoute = "/v1/txn";
 
-    private static TimeSpan ShortTimeout { get; } = TimeSpan.FromMilliseconds(200);
+    private static TimeSpan LongTimeout { get; } = TimeSpan.FromMinutes(10);
 
     private static TimeSpan Wait { get; } = TimeSpan.FromSeconds(30);
 
@@ -40,16 +40,15 @@ public sealed class ConsulTurnsTests : IDisposable
 
     private ConsulTurns CreateTurns(ConsulScriptedHandler handler, TimeSpan? requestTimeout = null)
     {
-        var time = new FakeTimeProvider(Start);
         var store = ConsulScriptedServers.CreateStore(
             Scope,
             handler,
-            time,
+            Time,
             ConsulScriptedServers.MaxAttempts,
             requestTimeout
         );
 
-        return ConsulScriptedServers.CreateTurns(store);
+        return new ConsulTurns(store, Time, NullLogger<ConsulTurns>.Instance);
     }
 
     #region Constructor Tests
@@ -197,13 +196,17 @@ public sealed class ConsulTurnsTests : IDisposable
             ConsulScriptedAnswer.Unanswered,
             Destroyed
         );
-        var turns = CreateTurns(handler, ShortTimeout);
+        var turns = CreateTurns(handler, LongTimeout);
+        var taking = turns.TakeAsync(TurnPath, TestContext.Current.CancellationToken).AsTask();
+        await handler.Holding.WaitAsync(Wait, TestContext.Current.CancellationToken);
 
-        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await turns.TakeAsync(TurnPath, TestContext.Current.CancellationToken)
+        Time.Advance(LongTimeout);
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(() =>
+            taking.WaitAsync(Wait, TestContext.Current.CancellationToken)
         );
-
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
         Assert.Equal(ConsulTurns.TimeoutMessage, exception.Message);
         Assert.Equal(DestroyRoute, handler.Requests[^1].Target);
     }
