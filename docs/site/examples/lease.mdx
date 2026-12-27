@@ -1,0 +1,26 @@
+---
+title: Refuse a write from a holder whose lease ran out
+description: Node A stalls past the end of its lease, node B takes over, and the ledger refuses A's late write by its fencing token.
+---
+
+## The scenario
+
+A shop's nodes write its ledger, one holder at a time. Node A takes the lease for 30 seconds, then stalls for 31, in a long garbage collection or on a slow disk. Its lease ends, and node B takes the lease and writes. Then node A wakes up, unaware, and writes too. The ledger has to refuse A's write, or A overwrites B's.
+
+## The code
+
+The sample runs on the in-process provider. `leases` is the `ILeaseService`, `cancellationToken` cancels the calls, and `clock` is a `FakeTimeProvider`, from `Microsoft.Extensions.TimeProvider.Testing`, that the provider expires leases by, so `clock.Advance` stands in for the stall.
+
+```cs snippet=LeaseExample
+```
+
+## What happened
+
+- Node A acquired the lease with a fencing token, then stalled for 31 seconds, past the lease's 30.
+- The lease had ended, so node B acquired it with a greater fencing token and wrote. The ledger now holds B's token as the greatest it has seen.
+- Node A wrote with its own token, lower than B's, so `TryWrite` refused it. A's lease proved nothing once it had ended; the token check kept the ledger right.
+- In a real system the ledger is a database, a file store or a service, and it stores the greatest token in the same write as the data.
+
+## Go further
+
+The [lease guide](/guides/lease/) tells when to use a lease, how to renew it, and the mistakes to avoid.

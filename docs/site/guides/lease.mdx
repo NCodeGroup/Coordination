@@ -1,0 +1,60 @@
+---
+title: Let one node own a resource
+description: A lease lets one node at a time own a resource, and its fencing token lets the resource refuse a holder whose lease ran out.
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A lease is the right to be the only holder of a resource for a limited time, proven by a number called a fencing token. It works like a meeting-room booking that ends by itself unless someone extends it, with a ticket number that the room checks at the door.
+
+## When to use it
+
+- One node runs tonight's invoices, and the others leave them alone.
+- One node writes a file or a table that two writers would corrupt.
+- One node drives a device, such as a printer, at a time.
+
+**Reach for something else when** several holders may share the resource at once (a semaphore), one node should stay in charge and tell the others where it is (an election), or the work happens once per hour or day (a claim).
+
+## How it works
+
+- `ILeaseService.TryAcquireAsync` never waits. It answers `Acquired` with a grant, `Held` when another holder has the lease, or `SessionEnded` when the session the lease was to be tied to has ended.
+- `LeaseTerms.ForTimeToLive` gives the lease a time to live, a duration the holder extends with `RenewAsync`. `LeaseTerms.ForSession` ties the lease to the node's session instead, so it lasts as long as the session does, and renewing it is an argument error.
+- `RenewAsync` returns false once the lease has ended. `ReleaseAsync` gives the lease back early. `WaitForReleaseAsync` completes once the resource has no holder, but holds nothing for the caller: another node may take the lease first.
+- The grant carries an owner token and a fencing token. The owner token alone renews and releases that grant, so a holder never releases a lease another holder took after its own ended. The fencing token is a number greater than every earlier grant's of the resource.
+- A lease alone doesn't protect a resource. A holder can pause, for a garbage collection or a slow disk, past the end of its lease and then write. So every write carries the grant's fencing token, and the resource refuses a write whose token is lower than the greatest it has seen.
+- A fencing token is as strong as the provider's declared consistency. Under `consistency.linearizable-until-failover`, a failover can lose a grant, and a later grant can carry the token of the lost one.
+
+The [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/sessions-and-ownership.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample takes the lease on `invoice-run` for 30 seconds through `leases`, the `ILeaseService` from the host's services, and `cancellationToken`.
+
+```cs snippet=LeaseGuide
+```
+
+- `TryAcquireAsync` grants the lease or answers that another holder has it, at once.
+- `result.Grant.FencingToken` goes with every write the lease guards.
+- `RenewAsync` extends the lease by another 30 seconds. When it returns false, the lease has ended and the work stops.
+- `ReleaseAsync` gives the lease back, so the next node doesn't wait for the 30 seconds to pass.
+
+The [lease example](/examples/lease/) shows the fencing token refusing a holder that woke up too late.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Trusting the lease without its token.**
+  - *You write* a check that the lease is held, then a write that carries no fencing token.
+  - *What happens:* the holder pauses past the end of its lease, a new holder takes over and writes, and the old holder's late write overwrites the new one.
+  - *Write instead:* send `Grant.FencingToken` with each write, and have the resource refuse a token lower than the greatest it has seen.
+- **Working on after a failed renewal.**
+  - *You write* `await leases.RenewAsync(grant, timeToLive, null, cancellationToken);` and ignore what it returns.
+  - *What happens:* the lease has ended, another node may hold it, and both do the work.
+  - *Write instead:* stop the work when `RenewAsync` returns false, and take the lease again with `TryAcquireAsync`.
+- **Waiting as if it were acquiring.**
+  - *You write* `await leases.WaitForReleaseAsync(resource, null, cancellationToken);` and start the work.
+  - *What happens:* the wait holds nothing, so another node may have taken the lease in the meantime.
+  - *Write instead:* call `TryAcquireAsync` after the wait, and work only when it answers `Acquired`.
+
+</Pitfalls>
