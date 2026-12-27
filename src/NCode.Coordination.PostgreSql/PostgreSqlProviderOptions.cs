@@ -21,7 +21,7 @@ public sealed class PostgreSqlProviderOptions
     public string? ConnectionString { get; set; }
 
     /// <summary>
-    /// Gets or sets a factory for the host's own <see cref="NpgsqlDataSource"/>. When set, the provider uses that
+    /// Gets or sets a factory for the host's own <c>NpgsqlDataSource</c>. When set, the provider uses that
     /// data source, filtered to the primary when it names several hosts, and never disposes it.
     /// </summary>
     /// <remarks>
