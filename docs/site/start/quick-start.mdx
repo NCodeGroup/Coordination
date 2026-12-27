@@ -1,0 +1,63 @@
+---
+title: Quick start
+description: This page installs the package, binds the in-process provider, starts the host and takes a lease that only one caller can hold.
+numbered: true
+---
+
+import { TabItem, Tabs } from '@ncodegroup/docs/components';
+
+## Install
+
+<Tabs syncKey="install">
+  <TabItem label=".NET CLI">
+
+    ```sh
+    dotnet add package NCode.Coordination
+    ```
+
+  </TabItem>
+  <TabItem label="Project file">
+
+    ```xml title="App.csproj"
+    <PackageReference Include="NCode.Coordination" />
+    ```
+
+  </TabItem>
+</Tabs>
+
+The sample runs in the .NET generic host, from `Microsoft.Extensions.Hosting`, which a worker service or an ASP.NET Core application already has.
+
+## Take a lease
+
+This sample registers the coordination services with the in-process provider, starts the host and tries to take the lease on the resource `invoice-run`, in the keyspace `shop`, for 30 seconds. Only the caller that gets the lease runs the invoices, and it then releases the lease.
+
+In a console application, the sample is the body of `Program.cs`, below `using` directives for `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Hosting` and `NCode.Coordination`, and a `cancellationToken` such as `CancellationToken.None`.
+
+```cs snippet=QuickStart
+```
+
+## What happened
+
+- `AddCoordination` registers the services, `AddInProcessProvider()` adds a provider that keeps its state in this process's memory, and `Bind` makes it serve every primitive it supports, in every keyspace.
+- `StartAsync` checks the composition before any hosted service starts. When a binding or a requirement can't be kept, it throws one `CoordinationCompositionException` whose `Failures` lists every problem, so a misconfigured node never starts.
+- `TryAcquireAsync` never waits: the lease is acquired, with a grant, or held by another caller.
+- The grant's `FencingToken` is greater than every earlier grant's of the resource. Send it with each write the lease protects, so the store can refuse a write from a holder whose lease ran out.
+- `ReleaseAsync` gives the lease up before its 30 seconds end. A holder that stops without releasing it loses it when its time to live runs out.
+
+## Use a server
+
+The in-process provider serves the callers of one process: a test, a sample or an application that runs as one process. For the nodes of a cluster, add the package of the provider whose server the cluster already runs, register it in place of `AddInProcessProvider()`, and bind its `ProviderName`.
+
+| Server | Package | Registration |
+| --- | --- | --- |
+| Valkey 7.2 or later, or Garnet | `NCode.Coordination.Resp` | `AddRespProvider` |
+| PostgreSQL 15 or later | `NCode.Coordination.PostgreSql` | `AddPostgreSqlProvider` |
+| etcd 3.5 or later | `NCode.Coordination.Etcd` | `AddEtcdProvider` |
+| Consul | `NCode.Coordination.Consul` | `AddConsulProvider` |
+
+Each provider declares the guarantees it keeps, and a feature that requires one its provider doesn't keep fails the start with `CoordinationCompositionException`. A host whose every caller is in one process can say so with `UseSingleNode()`, so the in-process provider meets a requirement of a guarantee that holds until failover or across failover.
+
+## Next steps
+
+- Look up a type in the [API reference](/reference/api/).
+- Read why the library works as it does in its [decision records](https://github.com/NCodeGroup/Coordination/tree/main/docs/decisions).

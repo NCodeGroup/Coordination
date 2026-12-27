@@ -1,0 +1,40 @@
+{
+  "$schema": "https://raw.githubusercontent.com/NCodeGroup/docs/main/schema/site.config.schema.json",
+  "title": "NCode.Coordination",
+  "description": "A .NET library that lets the nodes of a cluster agree on who is alive, who owns what, what happened once and what changed.",
+  "product": "Coordination",
+  "mark": "ncode",
+  "package": { "id": "NCode.Coordination" },
+  "repository": { "url": "https://github.com/NCodeGroup/Coordination", "branch": "main" },
+  "site": { "url": "https://coordination.ncode.io" },
+  "sidebar": [
+    { "label": "Start", "items": [{ "slug": "index", "label": "Overview" }, "start/quick-start"] },
+    { "label": "Providers", "items": [{ "autogenerate": { "directory": "providers" } }] },
+    { "label": "Guides", "items": [{ "autogenerate": { "directory": "guides" } }] },
+    { "label": "Examples", "items": [{ "autogenerate": { "directory": "examples" } }] },
+    { "label": "Concepts", "items": [{ "autogenerate": { "directory": "concepts" } }] },
+    {
+      "label": "Reference",
+      "items": [
+        { "label": "Decisions", "link": "https://github.com/NCodeGroup/Coordination/tree/main/docs/decisions" }
+      ]
+    }
+  ],
+  "social": [
+    { "label": "GitHub", "href": "https://github.com/NCodeGroup/Coordination" },
+    { "label": "NuGet", "href": "https://www.nuget.org/packages/NCode.Coordination/" }
+  ],
+  "apiReference": {
+    "projects": [
+      "src/NCode.Coordination.Abstractions/NCode.Coordination.Abstractions.csproj",
+      "src/NCode.Coordination/NCode.Coordination.csproj",
+      "src/NCode.Coordination.Hosting/NCode.Coordination.Hosting.csproj",
+      "src/NCode.Coordination.Resp/NCode.Coordination.Resp.csproj",
+      "src/NCode.Coordination.PostgreSql/NCode.Coordination.PostgreSql.csproj",
+      "src/NCode.Coordination.Etcd/NCode.Coordination.Etcd.csproj",
+      "src/NCode.Coordination.Consul/NCode.Coordination.Consul.csproj",
+      "src/NCode.Coordination.Testing/NCode.Coordination.Testing.csproj"
+    ]
+  },
+  "samples": ["tests/**/*.cs"]
+}

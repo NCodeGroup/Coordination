@@ -19,7 +19,7 @@ public sealed class RespProviderOptions
     public string? Configuration { get; set; }
 
     /// <summary>
-    /// Gets or sets a factory for the host's own <see cref="IConnectionMultiplexer"/>. When set, the provider uses
+    /// Gets or sets a factory for the host's own <c>IConnectionMultiplexer</c>. When set, the provider uses
     /// that connection and never disposes it.
     /// </summary>
     /// <remarks>
