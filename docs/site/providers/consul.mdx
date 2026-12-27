@@ -1,0 +1,54 @@
+---
+title: Consul
+description: Keep coordination state on a Consul datacenter you already run, so an acknowledged write survives a failover.
+sidebar:
+  order: 6
+---
+
+The Consul provider keeps coordination state in the key-value store of Consul 2.0 or later. It comes in the `NCode.Coordination.Consul` package and sends its own requests to Consul's HTTP API, so it needs no client library. On a datacenter of three or more servers, an acknowledged write survives a failover.
+
+## Choose it when
+
+- Your platform already runs Consul, such as for service discovery.
+- A failover must never lose a lease, an election or a record the server acknowledged.
+- You don't need transactions.
+
+## Choose another when
+
+- You need transactions: choose [etcd](/providers/etcd/).
+- You need expiry measured by the server for every primitive, or times to live shorter than 10 seconds: choose [RESP](/providers/resp/), [PostgreSQL](/providers/postgresql/) or [etcd](/providers/etcd/).
+
+## Set it up
+
+```sh
+dotnet add package NCode.Coordination.Consul
+```
+
+```cs snippet=ConsulProvider
+```
+
+- `Address` is the agent to call, and `Token` is the ACL token, sent only in the `X-Consul-Token` header.
+- The address uses `https` unless it is local, such as `localhost`. `AllowUnencryptedConnections` lifts that rule.
+- `Profile` names the datacenter's size: `consul-cluster`, the default, for three or more servers, or `consul-single-server`, for one server, such as on a development machine.
+- When the host starts, a probe checks the release, the leader, the number of servers the profile needs, and that the token can write under its prefix and create a session. It fails the start otherwise.
+
+## What it guarantees
+
+| Guarantee | What it means for you |
+| --- | --- |
+| `consistency.linearizable-across-failover` | With `consul-cluster`: each operation takes effect at one instant, and a failover loses no acknowledged write. |
+| `consistency.linearizable-until-failover` | With `consul-single-server`: the same while the one server serves. |
+| `durability.durable` | An acknowledged write survives a crash of the server or of a minority of its replicas. |
+| `expiry.server-clock` | Sessions and membership: Consul measures their time to live. |
+| `expiry.caller-clock` | Leases, records and the other primitives that expire: the calling node's clock, or Consul's, measures their time to live. |
+
+Counter batches are also atomic across partitions (`atomicity.across-partitions`). Record watches and notifications are delivered at most once, and a subscriber is told to resync whenever it may have missed one (`delivery.at-most-once-with-gap-detection`).
+
+## Good to know
+
+- Transactions are unsupported: Consul's transactions compare no values and have no else branch. A binding that lists them fails the start and gives that reason.
+- A session lasts at least 10 seconds, and Consul can end one that nobody renews up to twice its time to live late. A holder relies on its own deadline and its fencing token.
+- A counter, a sequence or a topic that many callers write at once can fail as `unavailable`, with nothing written. Retry such a call.
+- A topic keeps its last `MessagesPerTopic` messages, 16 by default and 1 to 64. A subscriber further behind resyncs.
+- The token's policy needs write on `key_prefix "ncode-coordination/"` and on `session_prefix ""`.
+- The [package's readme](https://github.com/NCodeGroup/Coordination/blob/main/src/NCode.Coordination.Consul/README.md) gives every option, the ACL policy and how each primitive is stored, and the [benchmark](https://github.com/NCodeGroup/Coordination/blob/main/docs/benchmarks/consul.md) measures the provider under load.
