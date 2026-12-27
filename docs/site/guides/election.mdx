@@ -1,0 +1,55 @@
+---
+title: Choose one node to lead
+description: An election names one leader of a role at a time, publishes its address to the others, and gives each term a fencing token.
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+An election picks one node as the leader of a role and tells the other nodes who it is. It works like a team that always has one captain on the pitch, with a substitute ready to take the armband.
+
+## When to use it
+
+- Run one scheduler for the whole cluster.
+- Send every write of a kind through one node.
+- Let the nodes find the leader's address.
+
+**Reach for something else when** the work is a short job with no standing leader: use a lease.
+
+## How it works
+
+- `IElectionService.TryLeadAsync` takes a role, a value and `LeaseTerms`, and never waits. It answers `Elected` with a leadership, `Led` when another node leads the role, or `SessionEnded` when the session the leadership was to be tied to has ended.
+- The value is up to 65,536 bytes that the other nodes read, such as the leader's address.
+- Each leadership has a term, a number greater than every earlier leader's of the role. The term is the leader's fencing token: a resource the leader writes to refuses a term lower than the greatest it has seen.
+- A leadership ends with the session or the time to live it was taken on. `RenewAsync` extends one taken for a time to live, and returns false once it has ended. `ResignAsync` gives it up.
+- `ReadAsync` returns the role's leader, or none. `WatchAsync` yields the current view, then each later term or vacancy, and may skip some in between.
+
+The [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/sessions-and-ownership.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample leads the role `scheduler` for 30 seconds through `elections`, the `IElectionService` from the host's services, and `cancellationToken`.
+
+```cs snippet=ElectionGuide
+```
+
+- `TryLeadAsync` elects the node and publishes its address, or answers `Led`.
+- `leadership.Leader.Term` goes with every write the leader makes.
+- `RenewAsync` extends the leadership by another 30 seconds. When it returns false, the node stops leading.
+- `ResignAsync` steps down, so another node can lead at once.
+
+The [election example](/examples/election/) shows a node that isn't elected finding the leader.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Leading on after a failed renewal.**
+  - *You write* `await elections.RenewAsync(leadership, timeToLive, null, cancellationToken);` and ignore what it returns.
+  - *What happens:* the leadership has ended, another node may lead, and two schedulers run.
+  - *Write instead:* stop leading when `RenewAsync` returns false, and send the term with every write so a resource refuses the old leader.
+- **Reading the leader once.**
+  - *You write* code that reads the leader's address at start and keeps it.
+  - *What happens:* the leader changes, and the node keeps sending work to one that no longer leads.
+  - *Write instead:* follow the role with `WatchAsync`, or read it again when a call to the leader fails.
+
+</Pitfalls>

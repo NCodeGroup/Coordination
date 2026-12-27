@@ -1,0 +1,26 @@
+---
+title: Find the leader to send it the work
+description: Two nodes try to lead the scheduler, one is elected, and the other reads the leader's address to send it the work.
+---
+
+## The scenario
+
+A shop runs one scheduler for its cluster. Every node tries to lead the role `scheduler`, and only one does. The others have to send their jobs to the leader, so they need its address.
+
+## The code
+
+The sample runs on the in-process provider. `elections` is the `IElectionService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=ElectionExample
+```
+
+## What happened
+
+- Node A tried to lead first, publishing its address, and was elected.
+- Node B tried next and was told `Led`, at once.
+- Node B read the role and got the leader's value, node A's address.
+- Had node A's leadership ended, a later read or watch would have shown the next leader, with a greater term.
+
+## Go further
+
+The [election guide](/guides/election/) tells how terms work and the mistakes to avoid.
