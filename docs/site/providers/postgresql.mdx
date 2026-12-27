@@ -1,0 +1,59 @@
+---
+title: PostgreSQL
+description: Keep coordination state in PostgreSQL tables, so it survives a restart without another server to run.
+sidebar:
+  order: 4
+---
+
+The PostgreSQL provider keeps coordination state in tables of one schema in a PostgreSQL database. It comes in the `NCode.Coordination.PostgreSql` package and talks to the database through Npgsql. Its state survives a restart of the server, and it needs no server beyond the database the application may already have.
+
+## Choose it when
+
+- Your application already uses PostgreSQL 15 or later.
+- State must survive a restart of the server, and you don't want to run another server for coordination.
+- You want to choose, by profile, how much a failover of the database may lose.
+
+## Choose another when
+
+- Latency matters most, and losing state at a failover is acceptable: choose [RESP](/providers/resp/).
+- An acknowledged write must survive a failover: choose [etcd](/providers/etcd/).
+
+## Set it up
+
+```sh
+dotnet add package NCode.Coordination.PostgreSql
+```
+
+```cs snippet=PostgreSqlProvider
+```
+
+- `ConnectionString` is an Npgsql connection string, and the provider builds its own data source. Set `DataSource` instead, to a factory that returns the host's own data source, which the provider uses and never disposes. Set exactly one of the two.
+- The connection uses TLS, `SSL Mode` set to `Require`, `VerifyCA` or `VerifyFull`, unless every host is local, such as `localhost`. `AllowUnencryptedConnections` lifts that rule.
+- `Schema` names the schema that holds the tables, `coordination` by default. With `ApplyMigrations` on, the default, the provider creates and updates its tables when the host starts. A team that applies schema changes itself turns it off and runs the scripts `PostgreSqlSchema.GetMigrations(schema)` returns, in order.
+- `Profile` names how the database replicates, which sets what the provider declares for durability:
+
+| Profile | For | Durability |
+| --- | --- | --- |
+| `postgresql-asynchronous`, the default | A primary whose standbys copy commits after it acknowledges them | `durability.replicated-asynchronously` |
+| `postgresql-standalone` | One server whose commits reach disk | `durability.durable` |
+| `postgresql-synchronous` | A primary that waits for a standby before it acknowledges a commit | `durability.durable` |
+
+When the host starts, a probe checks the server's version and the settings the profile needs, such as `fsync` and `synchronous_commit`, and fails the start otherwise.
+
+## What it guarantees
+
+| Guarantee | What it means for you |
+| --- | --- |
+| `consistency.linearizable-until-failover` | Each operation takes effect at one instant while the primary serves it. A failover can lose acknowledged writes. |
+| The profile's durability | `durability.durable`: an acknowledged write survives a crash. `durability.replicated-asynchronously`: losing the server loses only the writes not yet copied. |
+| `expiry.server-clock` | The server measures every time to live, so the nodes' clocks don't change when state expires. |
+| `atomicity.across-partitions` | The writes of a transaction or of a counter batch apply together or not at all. |
+
+Record watches and notifications are delivered at most once, and a subscriber is told to resync whenever it may have missed one (`delivery.at-most-once-with-gap-detection`).
+
+## Good to know
+
+- The provider holds one connection for listening. Reach PostgreSQL directly or through session pooling, never transaction pooling, and keep Npgsql's `Multiplexing` off.
+- Waiting for a release or a session's end reads the server every 100 milliseconds.
+- The provider needs no superuser role. With `ApplyMigrations` on, its role creates or owns the schema.
+- The [package's readme](https://github.com/NCodeGroup/Coordination/blob/main/src/NCode.Coordination.PostgreSql/README.md) gives every option, the role's privileges and the timeouts, and the [benchmark](https://github.com/NCodeGroup/Coordination/blob/main/docs/benchmarks/postgresql.md) measures the provider under load.
