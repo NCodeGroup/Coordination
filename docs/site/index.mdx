@@ -1,0 +1,32 @@
+---
+title: NCode.Coordination
+description: Why an application on several nodes needs coordination, where it is useful, and how NCode.Coordination provides it for .NET.
+hero:
+  title: Many nodes, one answer.
+  tagline: >-
+    Decide which node runs the job, who is still alive and what has already happened, on the server your cluster
+    already runs.
+---
+
+import { CardGrid, LinkCard } from '@ncodegroup/docs/components';
+
+**Why it is needed.** Run an application on more than one node and some questions stop having an obvious answer. Which node runs tonight's invoices? Is the node that held the printer still alive? Did another node already handle this webhook? Has this customer used up the hour's quota? A `lock` statement or an in-memory counter answers them inside one process only, and a wrong answer means the invoices go out twice.
+
+Each answer can be built by hand on a server the cluster already runs, and each has details that are easy to miss: a lock whose owner paused and came back, a counter that never expires, a change that happened while the connection was down. NCode.Coordination packages the answers as fourteen small building blocks, called *primitives*, behind .NET interfaces that are the same on in-process memory, Valkey or Garnet, PostgreSQL, etcd and Consul. Each provider declares what it guarantees, and the host refuses to start when a feature needs more than its provider gives.
+
+**Where it is useful.** Reach for it when:
+
+- one node at a time must run a job, or lead the others
+- the nodes together may use only so many of something, such as calls to a partner's API
+- a message, webhook or payment can arrive twice and must count once
+- a quota or a rate limit is shared by every node
+- nodes must know which of them are alive, or hear that something changed
+
+An application that only ever runs as one process doesn't need it, and it is not a database, a cache or a message broker.
+
+## Start here
+
+<CardGrid>
+  <LinkCard title="Quick start" description="Install the package, start a host and take a lease that only one caller can hold." href="/start/quick-start/" />
+  <LinkCard title="API reference" description="Every public type and member, generated from the code." href="/reference/api/" />
+</CardGrid>
