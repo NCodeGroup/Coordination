@@ -1,0 +1,26 @@
+---
+title: Notice when a worker leaves
+description: A node watches the group of workers and gets a new view without the worker that stopped.
+---
+
+## The scenario
+
+A shop shares its order processing among the nodes of the group `workers`. When a worker stops, the others have to notice, so they can share its part of the work among themselves.
+
+## The code
+
+The sample runs on the in-process provider. `sessions` is the `ISessionService`, `memberships` is the `IMembershipService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=MembershipExample
+```
+
+## What happened
+
+- `node-a` opened a session and joined `workers` with it.
+- The watch yielded the group as it was, with one member.
+- `node-a`'s session closed, which removed its entry, and the watch yielded a view with no members.
+- Each view held the whole group, so the watcher rebuilt its list from the view instead of counting changes.
+
+## Go further
+
+The [membership guide](/guides/membership/) tells what a member holds and the mistakes to avoid.

@@ -1,0 +1,54 @@
+---
+title: List the nodes in a group
+description: Membership lists the live nodes of a group, with each node's address and metadata, and follows the group as it changes.
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+Membership is the list of nodes that are in a group right now. It works like a sign-in sheet that crosses out whoever leaves, including anyone who left without signing out.
+
+## When to use it
+
+- List the workers to share the work among.
+- Show the live nodes on a status page.
+- Find a node's address to send it a request.
+
+**Reach for something else when** the question is who owns something: use a lease or an election.
+
+## How it works
+
+- `IMembershipService.JoinAsync` adds a `Member` to a group: its session, a node id, an address and metadata. The entry belongs to the session and ends with it.
+- A session that joins again replaces its own entry. A join whose node id another live session already holds answers `NodeIdTaken`.
+- `LeaveAsync` removes a session's entry. `ReadAsync` returns a `MembershipView`: the group's `Members` at a `Revision`.
+- `WatchAsync` yields the current view first, then later views. Each view is the whole group, and the watch may skip views in between, since membership is state, not a log of changes.
+- Membership is advisory. Two nodes can briefly see different lists, so the list never decides who owns something.
+
+The [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/sessions-and-ownership.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample opens a session and joins the group `workers` through `sessions`, the `ISessionService`, and `memberships`, the `IMembershipService` from the host's services, and `cancellationToken`.
+
+```cs snippet=MembershipGuide
+```
+
+- `OpenAsync` opens the session the entry belongs to.
+- `JoinAsync` adds the node as `node-a` with its address, and answers `Joined`.
+- `ReadAsync` lists the group's members as they are now.
+
+The [membership example](/examples/membership/) follows a group as a node leaves.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Treating each view as one change.**
+  - *You write* a watch loop that adds or removes one node for each view it gets.
+  - *What happens:* the watch skips views, so a node that joined and left in between is never seen, and the count drifts.
+  - *Write instead:* treat each view as the whole group, and rebuild from its `Members`.
+- **Treating the list as ownership.**
+  - *You write* code that picks the first member of the list as the one that runs a job.
+  - *What happens:* two nodes can briefly see different lists, so both may think they are first and run the job.
+  - *Write instead:* use a lease or an election for ownership, and membership only to find the nodes.
+
+</Pitfalls>
