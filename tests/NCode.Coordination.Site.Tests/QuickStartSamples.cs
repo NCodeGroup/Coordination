@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace NCode.Coordination.Site.Tests;
 
+// Holds the samples that the documentation site's quick start shows, so it mirrors no single type.
 public sealed class QuickStartSamples
 {
     #region TryAcquireAsync Tests
