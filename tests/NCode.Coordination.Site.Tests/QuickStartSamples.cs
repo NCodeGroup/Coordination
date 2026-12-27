@@ -15,7 +15,6 @@ public sealed class QuickStartSamples
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         string[] args = [];
-        var ran = false;
 
         // begin-snippet: QuickStart
         var builder = Host.CreateApplicationBuilder(args);
@@ -37,14 +36,14 @@ public sealed class QuickStartSamples
         {
             // Only the holder runs the invoices, and sends result.Grant.FencingToken
             // with each write, so a store can refuse a holder whose lease ran out.
-            ran = true;
+            Console.WriteLine($"Running the invoices with token {result.Grant.FencingToken}.");
             await leases.ReleaseAsync(result.Grant, null, cancellationToken);
         }
 
         await host.StopAsync(cancellationToken);
         // end-snippet
 
-        Assert.True(ran);
+        Assert.True(result.IsAcquired);
     }
 
     #endregion

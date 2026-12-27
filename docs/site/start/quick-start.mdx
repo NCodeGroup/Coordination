@@ -31,6 +31,8 @@ The sample runs in the .NET generic host, from `Microsoft.Extensions.Hosting`, w
 
 This sample registers the coordination services with the in-process provider, starts the host and tries to take the lease on the resource `invoice-run`, in the keyspace `shop`, for 30 seconds. Only the caller that gets the lease runs the invoices, and it then releases the lease.
 
+In a console application, the sample is the body of `Program.cs`, below `using` directives for `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Hosting` and `NCode.Coordination`, and a `cancellationToken` such as `CancellationToken.None`.
+
 ```cs snippet=QuickStart
 ```
 
