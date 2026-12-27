@@ -40,6 +40,7 @@ the nodes of one deployment must agree on, and leaves durable data to a database
 | Counters              | How much was used in a window, checked against limits            | Rate limiters                               |
 | Notifications         | What changed, with an explicit signal when a node missed it      | etcd watches, ZooKeeper watches             |
 
+The [documentation site](https://coordination.ncode.io/) says why a cluster needs coordination and has a quick start.
 The design is in [docs/designs/coordination.md](docs/designs/coordination.md). NCode.Coordination is an original
 work, derived from no other project; [ORIGINALITY.md](ORIGINALITY.md) says how it stays one.
 

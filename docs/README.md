@@ -45,6 +45,10 @@ offers. Every document in `docs/` has a line here.
   ([ADR-1044](decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
 - [api-compatibility.md](api-compatibility.md): how the public API of the published packages evolves and is checked,
   and how the package validation baseline is kept.
+- [site/](site/index.mdx): the sources of the documentation site, `https://coordination.ncode.io/`, which the
+  NCodeGroup/docs toolchain builds
+  ([ADR-1067](decisions/1067-the-documentation-site-is-served-at-coordination-ncode-io.md)); its C# samples are
+  regions of the tests in `tests/NCode.Coordination.Site.Tests`.
 
 ## Rules
 
