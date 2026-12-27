@@ -1,0 +1,26 @@
+---
+title: Hand a printer over when a node shuts down
+description: A node ties its lease on a printer to its session, and closing the session at shutdown frees the printer at once.
+---
+
+## The scenario
+
+A shop prints its parcel labels on printer 7, and one node at a time drives it. The node ties its lease on the printer to its session, so a crash frees the printer once the session expires. When the node shuts down cleanly, the next node should get the printer at once, not 30 seconds later.
+
+## The code
+
+The sample runs on the in-process provider. `sessions` is the `ISessionService`, `leases` is the `ILeaseService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=SessionExample
+```
+
+## What happened
+
+- The node opened a session for 30 seconds and took the printer's lease with `LeaseTerms.ForSession`, so the lease lives as the session does.
+- At shutdown, `CloseAsync` ended the session, and the lease ended with it.
+- Another node took the printer straight away, without waiting for a time to live to pass.
+- Had the node crashed instead, the lease would have ended when the session's 30 seconds passed without a keep-alive.
+
+## Go further
+
+The [session guide](/guides/session/) tells how to keep a session alive and what ends with it.

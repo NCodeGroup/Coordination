@@ -1,0 +1,55 @@
+---
+title: Keep a node's ownership alive
+description: A session is a node's sign that it is alive, and everything the node ties to it ends when the session ends.
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A session is a node's sign that it is alive: it lasts as long as the node keeps renewing it. It works like a parking meter that someone has to keep feeding, and when it runs out, everything parked on it goes.
+
+## When to use it
+
+- Free everything a crashed node held, once its session expires.
+- Hand work over at once when a node shuts down.
+- Carry a node's place in a group's membership.
+
+**Reach for something else when** the ownership belongs to a job rather than a node: give a lease its own time to live instead.
+
+## How it works
+
+- `ISessionService.OpenAsync` opens a session in a keyspace with a time to live, and returns a `SessionGrant`: its `Id` and the time to live the provider granted, never shorter than the one asked for.
+- `KeepAliveAsync` renews the session for its time to live. Its result's `IsRenewed` is false once the session has ended.
+- `CloseAsync` ends the session and everything tied to it. Closing a session that has already ended succeeds.
+- `WaitForEndAsync` completes when the session ends, by a close or by expiry.
+- Leases, semaphore slots, leaderships and memberships can be tied to a session, and they end with it. After a close, they end at once; after a crash, the others wait for the time to live to pass.
+- The package `NCode.Coordination.Hosting` keeps a session for a node: `AddCoordinationHosting` opens it, joins the node's group, renews it and closes it as the host stops. Its [readme](https://github.com/NCodeGroup/Coordination/blob/main/src/NCode.Coordination.Hosting/README.md) tells how to set it up.
+
+The [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/sessions-and-ownership.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample opens a session for 30 seconds through `sessions`, the `ISessionService` from the host's services, and `cancellationToken`.
+
+```cs snippet=SessionGuide
+```
+
+- `OpenAsync` returns the session's `Id`, which leases and memberships are tied to.
+- `KeepAliveAsync` renews it. A node calls it about every third of the time to live, so one late call doesn't end the session, and stops the work when `IsRenewed` is false.
+- `CloseAsync` ends the session at shutdown, so the other nodes take over without waiting.
+
+The [session example](/examples/session/) shows a lease tied to a session ending as the session closes.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Working on after a failed keep-alive.**
+  - *You write* `await sessions.KeepAliveAsync(session.Id, null, cancellationToken);` and ignore what it returns.
+  - *What happens:* the session has ended, so the node's leases and its membership have ended too, and other nodes may hold them.
+  - *Write instead:* check `IsRenewed`; when it is false, stop the work and open a new session.
+- **Not closing at shutdown.**
+  - *You write* a shutdown that stops the process and leaves the session open.
+  - *What happens:* everything tied to the session stays held until its time to live passes, so the other nodes wait.
+  - *Write instead:* call `CloseAsync` as the node stops, or let `NCode.Coordination.Hosting` do it.
+
+</Pitfalls>
