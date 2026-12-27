@@ -27,6 +27,8 @@ Once in each clone, run `git config core.hooksPath .githooks`. It turns on `.git
 | Format C# | `dotnet csharpier format .` |
 | Check the dependencies' licenses | `./build/Test-Licenses.ps1` |
 | Check the Markdown links and heading anchors | `node .template/check-markdown.mjs` |
+| Build the documentation site | `node build/site.mjs build --out artifacts/site` |
+| Serve the documentation site while editing it | `node build/site.mjs dev` |
 | Benchmark the RESP provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.Resp.Benchmarks` |
 | Benchmark the PostgreSQL provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.PostgreSql.Benchmarks` |
 | Benchmark the etcd provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.Etcd.Benchmarks` |
@@ -39,6 +41,8 @@ CI fails when the tests cover less than 90% of the statements or 80% of the bran
 Every pull request also runs `.github/workflows/originality.yml`, which checks each dependency's license, transitive ones included, against the licenses [ORIGINALITY.md](ORIGINALITY.md) permits.
 
 The benchmarks run on demand, never in the gate, and [docs/benchmarks/resp.md](docs/benchmarks/resp.md), [docs/benchmarks/postgresql.md](docs/benchmarks/postgresql.md), [docs/benchmarks/etcd.md](docs/benchmarks/etcd.md) and [docs/benchmarks/consul.md](docs/benchmarks/consul.md) record their results ([ADR-1044](docs/decisions/1044-a-providers-benchmark-is-a-load-harness-of-its-own-run-on-demand-against-servers-in-docker.md)).
+
+The documentation site, `https://coordination.ncode.io/`, is built from `docs/site/` by the shared toolchain in [NCodeGroup/docs](https://github.com/NCodeGroup/docs), which the two site commands above need cloned as `docs` beside this repository's main checkout, with Node.js 22.23.4 or later and the toolchain's packages installed. `.github/workflows/docs.yml` builds it on each pull request and deploys it from `main`. Its C# samples are regions of the tests in `tests/NCode.Coordination.Site.Tests`, so `dotnet test` compiles and runs them. A new primitive brings its guide and example pages, and a new provider its page, in the same change ([ADR-1067](docs/decisions/1067-the-documentation-site-is-served-at-coordination-ncode-io.md)).
 
 ## Make a Change
 
