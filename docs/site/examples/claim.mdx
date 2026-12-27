@@ -1,0 +1,26 @@
+---
+title: Send the daily digest once
+description: Three nodes' timers fire for the same day, and only the first to claim the day sends the digest.
+---
+
+## The scenario
+
+A shop emails its customers a daily digest. Every node runs the same timer, so every node wakes up for it each day, yet the customers should get one email, not one per node.
+
+## The code
+
+The sample runs on the in-process provider. `claims` is the `IClaimService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=ClaimExample
+```
+
+## What happened
+
+- Each node worked out the same window, today, from `TimeWindow.Containing`.
+- `node-a` asked first and was told `Claimed`, so it sent the digest.
+- `node-b` and `node-c` were told `Taken` and sent nothing.
+- The claim lasts two days, past today's end, so no node can claim today again later in the day.
+
+## Go further
+
+The [claim guide](/guides/claim/) tells how windows and time to live work and the mistakes to avoid.
