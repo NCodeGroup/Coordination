@@ -12,6 +12,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/NCode.Coordination/NCode.Coordination.csproj" />
+    <ProjectReference Include="../../src/NCode.Coordination.Consul/NCode.Coordination.Consul.csproj" />
+    <ProjectReference Include="../../src/NCode.Coordination.Etcd/NCode.Coordination.Etcd.csproj" />
+    <ProjectReference Include="../../src/NCode.Coordination.PostgreSql/NCode.Coordination.PostgreSql.csproj" />
+    <ProjectReference Include="../../src/NCode.Coordination.Resp/NCode.Coordination.Resp.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
