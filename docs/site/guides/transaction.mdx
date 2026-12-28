@@ -1,0 +1,58 @@
+---
+title: Change several records at once
+description: A transaction changes several records together or not at all, so no reader sees half of a change.
+sidebar:
+  label: 'Transaction: all or none'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A transaction changes several records together or not at all. A record is a small value kept under a key, with a revision, a number saying which write produced it. It works like a hotel desk that hands over the new key only as the old one comes back.
+
+## When to use it
+
+- Write an order and its index entry together.
+- Rename something, so the old name goes as the new one arrives.
+- Move an item from one owner to another.
+
+**Reach for something else when** one record is all that changes: use a record's compare-and-swap, a write that checks its revision.
+
+## How it works
+
+- A key is a name in a keyspace, a named area of the shared store that keeps one application's state apart from another's. The provider is the store that keeps the state.
+- `ITransactionService.ExecuteAsync` takes a `RecordTransaction`: up to 64 conditions, 1 to 64 writes that apply when every condition holds, and up to 64 `OnFailure` writes that apply otherwise.
+- A condition is `RecordCondition.Absent`, `RevisionEquals` or `ValueEquals`. A write is `RecordWrite.Put` or `Delete`.
+- All the keys belong to one keyspace, and each key is written at most once in each branch.
+- `TransactionResult.Status` is `Succeeded`, `Failed` or `SessionEnded`. `Failed` is an answer, not an error: a condition did not hold. `SessionEnded` means a write would tie a record to a session that has ended.
+- A provider that is atomic only within a partition refuses keys across partitions with `unsupported`.
+- The Consul provider doesn't support transactions: its transactions compare no values and have no else branch, and a host that binds transactions to it doesn't start.
+
+The [records and state](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/records-and-state.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample writes an order and its index entry in the keyspace `shop` through `transactions`, the `ITransactionService` from the host's services, and `cancellationToken`.
+
+```cs snippet=TransactionGuide
+```
+
+- `RecordCondition.Absent` makes the transaction apply only when the order is new.
+- The two `RecordWrite.Put` calls write the order and its index entry, both persistent.
+- `ExecuteAsync` applies both writes or neither, and `result.Succeeded` says it applied them.
+
+The [transaction example](/examples/transaction/) renames a shop and shows a transaction that fails.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Keys from two keyspaces.**
+  - *You write* a transaction whose conditions or writes name keys of more than one keyspace.
+  - *What happens:* creating the `RecordTransaction` throws `ArgumentException`.
+  - *Write instead:* keep every key of one transaction in one keyspace.
+- **Treating `Failed` as an exception.**
+  - *You write* a call to `ExecuteAsync` and carry on, expecting an exception if a condition didn't hold.
+  - *What happens:* the call returns with the status `Failed`, and the writes meant for success did not apply.
+  - *Write instead:* check `result.Status` after each call, and decide what to do when it is `Failed`.
+
+</Pitfalls>
