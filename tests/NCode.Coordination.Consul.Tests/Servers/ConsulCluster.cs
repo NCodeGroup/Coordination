@@ -65,7 +65,7 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     // Consul 2.0.4 applies the handshake timeout, 5 seconds by default, also to the wait between two requests on a
     // reused RPC stream of another server: it closes a stream that waits longer, and a write that a follower then
     // forwards to the leader on it fails with "rpc error making call: EOF", which the follower's HTTP API answers
-    // with 500. Consul 2.1.1 closes no such stream, so only a server of 2.0 turns the timeout off (#221).
+    // with 500. Consul 2.1.1 closes no such stream, so only a server of 2.0 turns the timeout off.
     /// <summary>
     /// The configuration that keeps a Consul 2.0 server from closing another server's idle RPC stream.
     /// </summary>
