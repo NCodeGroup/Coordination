@@ -44,6 +44,14 @@ seconds at Consul's default `raft_multiplier` of 5. HashiCorp recommends a `raft
 which the provider's own tests saw a paused leader replaced within 3 seconds
 ([ADR-1058](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1058-the-consul-providers-runs-drop-their-own-connections-and-fail-over-and-restart-clusters-of-their-own-and-its-profiles-declarations-stand.md)).
 
+On Consul 2.0.4, a server closes an RPC stream, the connection on which another server or a client agent sends it
+requests, once the stream waits more than `rpc_handshake_timeout`, 5 seconds by default, between two requests. A request
+that the agent at `Address` forwards to the leader on such a stream then fails with `rpc error making call: EOF`, which
+the agent answers with 500, and the provider reports it as `unavailable`, with its outcome unknown for a write, which
+may have been applied. Consul 2.1.1 keeps such streams open. On 2.0.4, `limits { rpc_handshake_timeout = "0s" }` in each
+server's configuration avoids the failure, but also keeps open a connection that never completes its handshake, which
+HashiCorp advises against ([hashicorp/consul#23923](https://github.com/hashicorp/consul/issues/23923)).
+
 ## The ACL policy
 
 The token's policy names the key prefix, `ncode-coordination/` by default and the host's `KeyPrefix` otherwise:
