@@ -1,0 +1,110 @@
+---
+title: The primitives
+description: The fourteen building blocks, each with what it does in plain words, what it is for, and its guide and example.
+---
+
+A primitive is one small building block that answers one question the nodes of a cluster share, such as "who runs this job?" or "has this webhook been handled?". The library has fourteen. Each is a .NET interface, such as `ILeaseService`, that you take from the host's services, and each works the same on every provider, the place that keeps the shared state: the process's memory, Valkey or Garnet, PostgreSQL, etcd or Consul.
+
+## What is a primitive?
+
+Pick a primitive by the question you have, not by its name. Most applications need two or three. Every primitive keeps its state under a key, a name with parts such as `invoice-run` or a customer's number, inside a keyspace, the part of the shared state one application or tenant owns. Each primitive has a guide, which says when to use it, how it works and what goes wrong, and an example, which runs one real case from start to end.
+
+## Find the one you need
+
+| I need to… | Use |
+| --- | --- |
+| Free what a node held when it stops or crashes | [Session](/guides/session/) |
+| Know which nodes of a group are alive | [Membership](/guides/membership/) |
+| Let one node at a time own a resource | [Lease](/guides/lease/) |
+| Let a few nodes use a resource at once | [Semaphore](/guides/semaphore/) |
+| Keep one node in charge of a role | [Election](/guides/election/) |
+| Run a job once per hour or day | [Claim](/guides/claim/) |
+| Share a small value that nodes change safely | [Record](/guides/record/) |
+| React when a value changes | [Record watch](/guides/record-watch/) |
+| Change several values together or not at all | [Transaction](/guides/transaction/) |
+| Handle a message or payment once | [Occurrence](/guides/occurrence/) |
+| Keep a list whose members drop off on their own | [Set](/guides/set/) |
+| Count something across every node | [Counter](/guides/counter/) |
+| Hand out numbers no two callers share | [Sequence](/guides/sequence/) |
+| Tell every node that something changed | [Notification](/guides/notification/) |
+
+## Liveness
+
+These two say which nodes are alive.
+
+### Session
+
+A session is a node's sign that it is alive: it lasts while the node keeps renewing it, and what the node ties to it ends when it ends. Use it to free what a crashed node held, or to hand work over at once when a node shuts down. [Guide](/guides/session/) · [Example](/examples/session/)
+
+### Membership
+
+Membership lists the nodes of a group whose sessions are alive, with each node's address and details. Use it to share work among the workers that are up, or to find a node's address. [Guide](/guides/membership/) · [Example](/examples/membership/)
+
+## Ownership
+
+These four decide who may do something, and give the owner a fencing token: a number that grows with each new owner, which a store checks to refuse a late write from an owner whose time ran out.
+
+### Lease
+
+A lease lets one node at a time own a resource for a set time. Use it so one node runs tonight's invoices, or one node writes a file that two writers would corrupt. [Guide](/guides/lease/) · [Example](/examples/lease/)
+
+### Semaphore
+
+A semaphore lets up to a set number of holders use a resource at once. Use it to cap the calls the cluster makes to a partner's API, or the video encoders that run at once. [Guide](/guides/semaphore/) · [Example](/examples/semaphore/)
+
+### Election
+
+An election names one leader of a role at a time and tells the others where it is. Use it to run one scheduler for the whole cluster, and let the other nodes send it their work. [Guide](/guides/election/) · [Example](/examples/election/)
+
+### Claim
+
+A claim gives a time window, such as one day, to the first node that asks for it. Use it to send the daily digest once, not once per node. [Guide](/guides/claim/) · [Example](/examples/claim/)
+
+## State
+
+These five keep small shared values and tell you when they change.
+
+### Record
+
+A record is a small value under a key, and a write can require that nobody changed it since you read it. Use it for a setting every node reads, or a one-time code that one node redeems. [Guide](/guides/record/) · [Example](/examples/record/)
+
+### Record watch
+
+A record watch tells a node when a record under a key or a prefix is written, deleted or expires. Use it to reload a setting when it changes, or to keep feature flags in memory. [Guide](/guides/record-watch/) · [Example](/examples/record-watch/)
+
+### Transaction
+
+A transaction checks several records and changes them together or not at all, so no reader sees half a change. Use it to rename something only when the new name is free. [Guide](/guides/transaction/) · [Example](/examples/transaction/)
+
+### Occurrence
+
+An occurrence remembers that something happened, so the first node to see it handles it and a repeat is skipped. Use it for a webhook or a payment the sender may deliver twice. [Guide](/guides/occurrence/) · [Example](/examples/occurrence/)
+
+### Set
+
+A set keeps a list of members without duplicates, and each member leaves the list at its own time. Use it to show who is viewing a document. [Guide](/guides/set/) · [Example](/examples/set/)
+
+## Numbers and signals
+
+These three count, number and announce.
+
+### Counter
+
+A counter is one number that every node adds to, and it can end with its window, such as an hour. Use it for a quota of requests an hour that every node shares. [Guide](/guides/counter/) · [Example](/examples/counter/)
+
+### Sequence
+
+A sequence hands each caller a number that is never handed out again, one at a time or in a block. Use it to number orders or tickets across nodes. [Guide](/guides/sequence/) · [Example](/examples/sequence/)
+
+### Notification
+
+A notification tells the nodes that listen that something changed, so they look again. It carries a short message, not the data, and it is not a message queue. Use it to drop a cached price when it changes. [Guide](/guides/notification/) · [Example](/examples/notification/)
+
+## Look-alikes
+
+- **Lease, semaphore, election or claim.** A lease has one owner for as long as it renews; a semaphore has up to a set number; an election has one leader that the others can find; a claim has one owner per time window and can't be given back.
+- **Occurrence or claim.** An occurrence marks one message as handled; a claim gives out one period's work.
+- **Counter or sequence.** A counter tells how much was used; a sequence hands out unique numbers.
+- **Record watch or notification.** A record watch follows the stored value itself; a notification only says that something changed, and the node then reads the state where it lives.
+
+Some needs come ready-made on top of these, such as a lock, a rate limiter or cache invalidation: see [recipes](/concepts/recipes/).
