@@ -1,0 +1,62 @@
+---
+title: Share a small value between nodes
+description: A record is a small value under a key that every node reads, changed only if its revision is still the one you saw.
+sidebar:
+  label: 'Record: a shared value'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A record is a small value that every node can read under a key, a name in a keyspace, with a revision, a number saying which write produced it. A keyspace is a named area of the shared store that keeps one application's state apart from another's. A record works like a whiteboard note with a version number: you change it only if the number is still the one you saw.
+
+## When to use it
+
+- Share a setting that every node reads.
+- Issue a one-time code that one node redeems.
+- Keep state that nodes update without overwriting each other.
+
+**Reach for something else when** several records must change together: use a transaction, which changes several records in one step. For a number that every node adds to, use a counter, a shared number that nodes add to. For a large value or one you query, use a cache or a database, since a record is neither.
+
+## How it works
+
+- The provider, the store that keeps the state, keeps the value as given, up to 65,536 bytes, unencrypted.
+- `CreateAsync` writes only when the key is absent, and answers `Conflict` otherwise. `ReadAsync` returns the record, or null.
+- `CompareAndSwapAsync` writes only at the revision you read, and answers `Conflict` otherwise, or `NotFound` when the record is gone. `CompareAndDeleteAsync` deletes the same way.
+- `TakeAsync` reads and deletes in one step.
+- A `RecordLifetime` says how long the record lives: `Persistent`, `ForTimeToLive` (gone once a duration, the time to live, passes after the write) or `ForSession` (as long as a node's session, the node's connection to the cluster, lasts). Each write sets the lifetime anew.
+- `ListAsync` reads the records under a prefix in pages of up to 1,000. A short or empty page can still carry a `ContinuationToken`.
+- Revisions compare but don't count: writes in a row can differ by more than 1.
+
+The [records and state](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/records-and-state.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample creates a record and swaps its value through `records`, the `IRecordService` from the host's services, and `cancellationToken`.
+
+```cs snippet=RecordGuide
+```
+
+- `CreateAsync` stores the value `light` under the key, which lasts until it is deleted.
+- `ReadAsync` returns the record with its revision.
+- `CompareAndSwapAsync` writes `dark` only at that revision, and reports whether it wrote.
+
+The [record example](/examples/record/) redeems a one-time code with `TakeAsync`.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Ignoring a conflict.**
+  - *You write* a write and never look at its answer.
+  - *What happens:* on `Conflict` the value was never stored, and the node carries on as if it were.
+  - *Write instead:* on `Conflict`, read the record again, decide again and retry.
+- **Storing a secret as it is.**
+  - *You write* a password or a token as the value.
+  - *What happens:* the provider stores the value as given, unencrypted, so anyone who can read the store can read it.
+  - *Write instead:* encrypt the secret before you store it.
+- **Stopping at a short page.**
+  - *You write* a loop that ends when a page of `ListAsync` has fewer than 1,000 records.
+  - *What happens:* a short or empty page can carry a `ContinuationToken`, so the loop stops with records unread.
+  - *Write instead:* list until the `ContinuationToken` is null.
+
+</Pitfalls>
