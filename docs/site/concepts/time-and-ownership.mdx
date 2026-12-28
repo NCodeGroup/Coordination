@@ -15,7 +15,7 @@ You give every expiry as a duration, never a moment on the calendar. The provide
 
 ## Whose clock measures expiry
 
-Most providers have their server measure every time to live, the guarantee `expiry.server-clock`. Consul measures leases, semaphores, elections, claims, records, occurrences and sets on the calling node's clock, `expiry.caller-clock`, because its server can't expire those. A feature that needs the server's clock says so, and the host then refuses to start with Consul. See [guarantees](/concepts/guarantees/).
+Most providers have their server measure every time to live, the guarantee `expiry.server-clock`. Consul measures leases, semaphores, elections, claims, records, occurrences, sets and counters on the calling node's clock, `expiry.caller-clock`, because its server can't expire those. A feature that needs the server's clock says so, and the host then refuses to start with Consul. See [guarantees](/concepts/guarantees/).
 
 ## When a holder must stop
 

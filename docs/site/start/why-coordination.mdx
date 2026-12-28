@@ -25,7 +25,7 @@ Each answer can be built by hand on a server the cluster already runs, such as V
 
 ## What NCode.Coordination gives you
 
-The library packages the answers as fourteen small building blocks, called primitives, each a .NET interface that answers one question. A provider, the place that keeps the shared state, serves them: in-process memory, Valkey or Garnet, PostgreSQL, etcd or Consul. Your code is the same on every provider. Each provider declares what it guarantees, such as whether a write survives a failover, and the host refuses to start when a feature needs more than its provider gives.
+The library packages the answers as fourteen small building blocks, called primitives, each a .NET interface that answers one question. A provider, the place that keeps the shared state, serves them: in-process memory, Valkey or Garnet, PostgreSQL, etcd or Consul. Your code is the same on every provider. Each provider declares what it guarantees, such as whether a write survives a failover, when a replica takes over from a failed server, and the host refuses to start when a feature needs more than its provider gives.
 
 [The primitives](/start/primitives/) lists the fourteen in plain words, each with what it is for.
 

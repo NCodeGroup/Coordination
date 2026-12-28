@@ -37,7 +37,7 @@ A feature of your application states what it needs as a requirement: a primitive
 - RESP keeps `consistency.linearizable-until-failover` and `durability.volatile`.
 - PostgreSQL keeps `consistency.linearizable-until-failover`, and its durability comes from its profile: `durability.replicated-asynchronously` by default, `durability.durable` with `postgresql-standalone` or `postgresql-synchronous`.
 - etcd and Consul keep `durability.durable`, and `consistency.linearizable-across-failover` with their default profiles, `etcd-cluster` and `consul-cluster`.
-- Every provider has the server measure a time to live, except Consul for leases, semaphores, elections, claims, records, occurrences and sets, which keep `expiry.caller-clock`.
+- Every provider has the server measure a time to live, except Consul for leases, semaphores, elections, claims, records, occurrences, sets and counters, which keep `expiry.caller-clock`.
 - Consul has no transactions.
 
 The [provider comparison](/providers/choose-a-provider/) puts these side by side. The decision behind this design is [ADR-1002](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md).
