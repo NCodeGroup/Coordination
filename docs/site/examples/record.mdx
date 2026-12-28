@@ -1,0 +1,28 @@
+---
+title: Redeem a one-time code once
+description: A password reset code works once, so two clicks on the same link reset the password a single time.
+sidebar:
+  label: 'Redeem a code once'
+---
+
+## The scenario
+
+A shop emails a password reset link that works once, for ten minutes. The user may click it twice, and the two clicks may reach two nodes. Only the first click may reset the password.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. `records` is the `IRecordService`, and `cancellationToken` cancels the calls. A record is a small value under a key, a name in a keyspace, the named area of the store that keeps one application's state apart from another's.
+
+```cs snippet=RecordExample
+```
+
+## What happened
+
+- The code is a record with a time to live of ten minutes, so it ends by itself after that long.
+- The first `TakeAsync` returned the user id and deleted the record in one step.
+- The second `TakeAsync` returned null, since the record was gone.
+- A read followed by a delete would let both clicks read the code before either deleted it.
+
+## Go further
+
+The [record guide](/guides/record/) tells how a record changes, expires and is listed, and the mistakes to avoid.

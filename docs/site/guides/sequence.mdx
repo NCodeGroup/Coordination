@@ -1,0 +1,57 @@
+---
+title: Hand out unique numbers
+description: A sequence gives each caller a number that is never handed out again, one at a time or in a block.
+sidebar:
+  label: 'Sequence: unique numbers'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A sequence is a source of numbers that are never handed out again, however many nodes ask. It works like a bakery's ticket roll: each customer tears off the next ticket, and no two customers hold the same one.
+
+## When to use it
+
+- Number orders, so that no two orders share a number.
+- Reserve ticket numbers in blocks, so a node can hand them out from memory.
+- Make short unique ids.
+
+**Reach for something else when** you need to know how much was used: use a counter, a number every node adds to.
+
+## How it works
+
+- A sequence lives under a key, a name in a keyspace, which is a named area of the shared store that keeps one application's state apart from another's. The provider is the store that keeps the state.
+- `NextAsync` returns the next number, starting from 1.
+- `ReserveAsync` returns a `SequenceBlock` of 1 to 65,536 numbers, with its `First`, its `Count` and its `Last`.
+- The numbers increase across callers and are never repeated.
+- A reserved number that nobody uses is skipped, so the numbers can have gaps.
+- A sequence has no reset and no expiry.
+
+The [records and state](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/records-and-state.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample takes two order numbers from the key `order-number` in the keyspace `shop` through `sequences`, the `ISequenceService` from the host's services, and `cancellationToken`.
+
+```cs snippet=SequenceGuide
+```
+
+- `CreateKey` names the sequence `order-number` in the keyspace `shop`.
+- `NextAsync` returns the first number, then a higher one.
+- `Console.WriteLine` prints both order numbers.
+
+The [sequence example](/examples/sequence/) reserves a block for each of two nodes.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Expecting no gaps.**
+  - *You write* invoice numbers from a sequence and expect them to run 1, 2, 3 with nothing missing.
+  - *What happens:* a number that was reserved and never used is skipped, so the invoices have gaps.
+  - *Write instead:* when a numbering must be gapless, keep it in one place that numbers each document as it is issued.
+- **Ordering by number.**
+  - *You write* code that sorts events by the number each node reserved.
+  - *What happens:* blocks invert the order across nodes: a node that reserved an earlier block can hand out a lower number later than another node hands out a higher one.
+  - *Write instead:* keep a time beside the number, and order by the time.
+
+</Pitfalls>

@@ -1,0 +1,28 @@
+---
+title: Drop a cached price when it changes
+description: A node caches prices and drops the one that another node announces as changed.
+sidebar:
+  label: 'Drop a changed price'
+---
+
+## The scenario
+
+The nodes of a shop cache the prices of its products. When another node changes the price of the lamp, it publishes `lamp` on the topic `prices-changed`, so the listening nodes drop that price and read it again when they need it.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. `notifications` is the `INotificationService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=NotificationExample
+```
+
+## What happened
+
+- The first notification was a resync, a sign that messages may have been missed, so the node cleared its cache and loaded the prices of the lamp and the chair.
+- The sample published `lamp` on the topic to stand in for another node.
+- `lamp` arrived, and the node dropped the lamp's price.
+- The chair's price stayed in the cache.
+
+## Go further
+
+The [notification guide](/guides/notification/) tells how delivery works and the mistakes to avoid.

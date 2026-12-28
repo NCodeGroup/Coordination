@@ -1,0 +1,28 @@
+---
+title: Keep feature flags in memory
+description: A node loads the flags under a prefix, then watches from that revision to catch a flag another node adds.
+sidebar:
+  label: 'Feature flags in memory'
+---
+
+## The scenario
+
+A shop keeps its feature flags under the prefix `flags`, in memory on each node. Another node may add a flag between the load and the watch, and this node must not miss it.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. The store already holds the flag `checkout`. `records` is the `IRecordService`, `watches` is the `IRecordWatchService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=RecordWatchExample
+```
+
+## What happened
+
+- The list returned `checkout` and the `Revision` of the listing, a number that grows with each write to the keyspace `shop`, the named area of the store that keeps one application's state apart from another's.
+- Another node created `search`.
+- Watching after that revision delivered `search`, so the node did not miss it.
+- Without the history, the watch starts with a resync, a sign that changes may be missing, and the node lists the flags again.
+
+## Go further
+
+The [record watch guide](/guides/record-watch/) tells how a watch works and the mistakes to avoid.

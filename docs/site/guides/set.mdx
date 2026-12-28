@@ -1,0 +1,56 @@
+---
+title: Keep a list whose members expire
+description: A set keeps a list of members without duplicates, and each member leaves the list at its own time.
+sidebar:
+  label: 'Set: members that expire'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A set is a list without duplicates in which each member leaves at its own time. It works like a guest list that each guest has to renew on check-in, or be crossed out.
+
+## When to use it
+
+- Show who is viewing a document.
+- List the devices a user is signed in on.
+- Collect the tags that are in use.
+
+**Reach for something else when** you want the live nodes of a group: use membership, which lists a group's nodes while their sessions last: a session is a node's liveness that it keeps renewing. Use a counter when you only need a count.
+
+## How it works
+
+- A set lives under a key, the name that picks one piece of state, inside a keyspace, a named area of the shared store that keeps one application's state apart from another's. The provider is the store that keeps the state.
+- `ISetService.AddAsync` adds a member, a text, a number or a UUID, with a time to live, the time after which the member leaves the set. Adding a member that is already there answers `false` and starts its time to live over.
+- `RemoveAsync` answers whether the member was there, and `ClearAsync` removes all the members.
+- `ListAsync` returns the live members in no order, or an empty list.
+- A set holds at most 10,000 members. An add beyond that fails with `limit-exceeded`.
+
+The [records and state](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/records-and-state.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample adds two devices to the set of the devices Alice is signed in on, removes one, and lists the rest. It uses `sets`, the `ISetService` from the host's services, and `cancellationToken`.
+
+```cs snippet=SetGuide
+```
+
+- `AddAsync` adds `laptop` and `phone` to the set under the key, each with a time to live of eight hours.
+- `RemoveAsync` removes `laptop`, which is Alice signing out on her laptop.
+- `ListAsync` lists the members that are left, so only `phone`.
+
+The [set example](/examples/set/) shows who is viewing a document as viewers come and go.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Relying on the order.**
+  - *You write* code that takes the first member that `ListAsync` returns as the oldest one.
+  - *What happens:* the members come back in no order, so the code may pick a different member from one call to the next.
+  - *Write instead:* sort the members yourself after you list them.
+- **Adding once and expecting it to stay.**
+  - *You write* an add when something starts, and no other add after it.
+  - *What happens:* the member leaves when its time to live passes, even while the thing is still going on.
+  - *Write instead:* add the member again, well within its time to live, for as long as it should stay.
+
+</Pitfalls>

@@ -1,0 +1,28 @@
+---
+title: Give two nodes their own numbers
+description: Two import nodes each reserve a block of ticket numbers and hand them out from memory without a number used twice.
+sidebar:
+  label: 'Numbers for two nodes'
+---
+
+## The scenario
+
+A shop imports tickets on two nodes. Each node reserves 1,000 numbers at once and numbers its tickets from memory, so it asks the provider once for the whole block.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. `sequences` is the `ISequenceService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=SequenceExample
+```
+
+## What happened
+
+- Node A reserved a block of 1,000 numbers under `ticket-number`.
+- Node B reserved a block of 1,000 under the same key, and its block lies above the `Last` of node A's.
+- Each node can number its tickets from its own block, so no number is used twice.
+- A number a node never hands out is skipped, not given to anyone else.
+
+## Go further
+
+The [sequence guide](/guides/sequence/) tells when to use a sequence and the mistakes to avoid.

@@ -1,0 +1,28 @@
+---
+title: Rename a shop only when the new name is free
+description: A transaction renames a shop only when its new name is free, and a taken name leaves both names as they were.
+sidebar:
+  label: 'Rename when free'
+---
+
+## The scenario
+
+A shop keeps its names as `shop-name` records whose values are the owners. Alice owns `lamps` and wants `lights`, which Bob owns. The rename must never leave Alice with neither name, or with Bob's.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. `records` is the `IRecordService`, `transactions` is the `ITransactionService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=TransactionExample
+```
+
+## What happened
+
+- The sample created `lamps` for Alice and `lights` for Bob.
+- The transaction applied only if Alice still owned `lamps` and `lights` was free.
+- `lights` held `bob`, so the result was `Failed`, and neither write applied.
+- Two separate writes would have deleted `lamps` first, and left Alice with no name.
+
+## Go further
+
+The [transaction guide](/guides/transaction/) tells when to use a transaction and the mistakes to avoid.

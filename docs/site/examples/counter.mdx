@@ -1,0 +1,28 @@
+---
+title: Charge an export to two quotas
+description: An export counts against a user's quota and a company's quota in one batch that stops at the first limit it passes.
+sidebar:
+  label: 'Charge two quotas'
+---
+
+## The scenario
+
+A shop lets each user export 100 rows an hour and each company 1,000. Alice of Contoso exports 60 rows, then 60 more.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. `counters` is the `ICounterService` and `cancellationToken` cancels the calls.
+
+```cs snippet=CounterExample
+```
+
+## What happened
+
+- The first batch added 60 to Alice's counter and 60 to Contoso's, and `ExceededIndex` was null.
+- The second batch took Alice's counter to 120 of 100, so it stopped there and `ExceededIndex` was 0.
+- Contoso's counter stayed at 60, because the batch stopped before it.
+- The sample then printed that the export is refused.
+
+## Go further
+
+The [counter guide](/guides/counter/) tells how a counter ends with its window and the mistakes to avoid.

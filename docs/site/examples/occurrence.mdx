@@ -1,0 +1,28 @@
+---
+title: Charge a payment delivered twice once
+description: A node records each payment it sees, so a payment the provider delivers twice is charged once.
+sidebar:
+  label: 'Charge a payment once'
+---
+
+## The scenario
+
+A shop's payment provider sends a webhook for each payment: `payment-1`, `payment-2`, and `payment-1` again. The webhooks may reach different nodes, but each payment must be charged once.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. `occurrences` is the `IOccurrenceService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=OccurrenceExample
+```
+
+## What happened
+
+- Each payment was recorded under its own key for one day.
+- `payment-1` and `payment-2` answered `Recorded`, so the sample charged both.
+- The repeat of `payment-1` answered `Duplicate`, so the sample skipped it.
+- Only the first delivery of each payment was charged.
+
+## Go further
+
+The [occurrence guide](/guides/occurrence/) tells how the memory works and the mistakes to avoid.

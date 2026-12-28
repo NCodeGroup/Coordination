@@ -1,0 +1,56 @@
+---
+title: Count across every node
+description: A counter is one number that every node adds to, and it can zero itself when its time to live ends.
+sidebar:
+  label: 'Counter: a shared count'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A counter is one number that every node adds to. It works like a shared door clicker that every doorman presses and that is zeroed each hour.
+
+## When to use it
+
+- Limit requests to a quota for each hour.
+- Count the failed sign-ins of a user in an hour.
+- Count rows against both a user's limit and a company's limit.
+
+**Reach for something else when** you need unique numbers: use a sequence, which hands out numbers that never repeat. When you need a fixed number of holders at once: use a semaphore, which lets that many holders in at a time.
+
+## How it works
+
+- `ICounterService.IncrementAsync` adds at least 1 to a counter, which is stored under a key (the name of one entry in a keyspace, a named area of the shared store that keeps one application's state apart from another's). It returns the new count. The provider is the store that keeps the state.
+- `ReadAsync` gives the count, or 0 when there is none. `ResetAsync` deletes the counter.
+- The time to live, how long the counter lasts, counts from the increment that creates the counter, and it doesn't slide when later increments come.
+- For a counter for each window of time, use `TimeWindow.Containing(instant, length)`, put its `Segment` in the key, and call `TryCreateTimeToLive` so the counter ends with its window.
+- `IncrementBatchAsync` takes 1 to 16 `CounterIncrement`s, each with a key, an amount, a limit and a time to live. All of them are in one keyspace, and the batch applies them in order, in one step. It stops after the first one that passes its limit, and that one stays applied with those before it. `ExceededIndex` names it, and `Counts` holds the counts that were applied.
+
+The [records and state](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/records-and-state.md) and [expiry and time](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/expiry-and-time.md) pages of the architecture tell the whole design.
+
+## Use it
+
+The sample counts the failed sign-ins of `alice` in the current hour through `counters`, the `ICounterService` from the host's services, and `timeProvider`, the host's `TimeProvider`. It also uses `cancellationToken`.
+
+```cs snippet=CounterGuide
+```
+
+- `TimeWindow.Containing` finds the hour, and its `Segment` goes in the key, so each hour has a counter of its own.
+- `TryCreateTimeToLive` makes the counter end with its hour, plus a minute for clock differences.
+- `IncrementAsync` adds one failure twice, and the second call returns 2.
+
+The [counter example](/examples/counter/) charges an export to two quotas.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Expecting the time to live to slide.**
+  - *You write* an increment with a time to live and expect each increment to give the counter a fresh one.
+  - *What happens:* the time to live counts from the increment that created the counter, so the later increments don't extend it.
+  - *Write instead:* put the window's `Segment` in the key, and give each window a counter that ends with it.
+- **Reading a refused batch as nothing added.**
+  - *You write* code that treats a batch that passed a limit as if no counter changed.
+  - *What happens:* the batch stops after the first increment that passes its limit, and that increment stays applied with those before it.
+  - *Write instead:* read `Counts` and `ExceededIndex` to see what was applied.
+
+</Pitfalls>

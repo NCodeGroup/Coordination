@@ -1,0 +1,58 @@
+---
+title: React when a record changes
+description: A record watch tells a node when a record under a key or a prefix is written, deleted or expires.
+sidebar:
+  label: 'Record watch: changes'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A record watch tells a node when a record changes. A record is a small value under a key, a name that picks one piece of state, with a revision, a number that grows with each write. A watch works like a doorbell: you hear the change instead of looking out the window every minute.
+
+## When to use it
+
+- Reload a setting when it changes.
+- Follow the flags under a prefix.
+- React when a record is deleted or expires.
+
+**Reach for something else when** you only need a signal: use a notification, which tells the listening nodes to look again.
+
+## How it works
+
+- `IRecordWatchService.WatchKeyAsync` follows one key, and `WatchPrefixAsync` follows every key under a prefix, after the revision `after`.
+- Each `RecordChange` is a write, which holds the `Record`, a delete or an expiry, which holds the `Key`, or a resync. After a resync, changes may be missing: read again, then apply what follows.
+- The watch starts with a resync unless the provider, the store that keeps the state, still holds the history after `after` and replays it. It also resyncs whenever a change may have been missed.
+- Changes arrive in revision order, though a key's values in between may be skipped. Once you have applied all the changes up to a revision, your view matches the store at that revision.
+- The watch ends only on cancellation or a provider failure.
+- Read first, then watch from the revision of that read, so no change in between is lost.
+
+The [notifications and watches](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/notifications-and-watches.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample writes a record through `records`, the `IRecordService`, then follows it through `watches`, the `IRecordWatchService`, with `cancellationToken`. The loop ends at the first value, where a real node keeps watching.
+
+```cs snippet=RecordWatchGuide
+```
+
+- `CreateAsync` writes the theme and answers its `Revision`.
+- `CompareAndSwapAsync` stands in for another node changing the theme after that write. The sample stops with an exception when the swap isn't written, which means another node changed or deleted the theme first.
+- `WatchKeyAsync` follows the key after that revision, so the change written since is not missed.
+- A resync makes the loop read the record again. A write carries the record in `Record`, and a delete carries none, so the loop waits for the next change.
+
+The [record watch example](/examples/record-watch/) keeps feature flags in memory.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Ignoring a resync.**
+  - *You write* a watch loop that applies each change and skips the ones that hold no record.
+  - *What happens:* after a resync changes may be missing, so the node stays stale until the next change.
+  - *Write instead:* read again when `IsResync` is true, then apply the changes that follow.
+- **Watching without a revision.**
+  - *You write* a read, then a watch that starts from no revision.
+  - *What happens:* a write between the read and the watch is lost.
+  - *Write instead:* pass the revision of the read to the watch.
+
+</Pitfalls>

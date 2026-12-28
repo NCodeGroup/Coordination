@@ -1,0 +1,28 @@
+---
+title: Show who is viewing a document
+description: Browsers add each viewer to a set again and again, and a viewer who stops drops off the list.
+sidebar:
+  label: 'Who is viewing'
+---
+
+## The scenario
+
+A shop shows who is viewing a document. Each viewer's browser adds the viewer to the set `document-viewers`, `42`, every 20 seconds, and each add lasts 60 seconds. Bob closes his laptop, so his browser stops adding him, and he drops off the list.
+
+## The code
+
+The sample runs on the in-process provider, which keeps the state in memory. `sets` is the `ISetService`, `cancellationToken` cancels the calls, and `clock` is a `FakeTimeProvider` that the provider expires members by, so `clock.Advance` stands in for time passing.
+
+```cs snippet=SetExample
+```
+
+## What happened
+
+- Alice and Bob were added to the set, each with a time to live, the time before a member leaves, of 60 seconds.
+- After 40 seconds, Alice's browser added her again, which started her time to live over.
+- 40 seconds later, Bob's 60 seconds had passed, and he had left the set.
+- The list held Alice alone.
+
+## Go further
+
+The [set guide](/guides/set/) tells when to use a set and the mistakes to avoid.
