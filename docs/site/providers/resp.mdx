@@ -1,0 +1,54 @@
+---
+title: RESP
+description: Keep coordination state on Valkey or Garnet, for low latency where losing state at a failover is acceptable.
+sidebar:
+  order: 3
+---
+
+The RESP provider keeps coordination state on a server that speaks RESP, the Redis protocol: Valkey or Garnet. It comes in the `NCode.Coordination.Resp` package and talks to the server through StackExchange.Redis. Its state lives in the server's memory, so it is fast, and a failover or a restart of the server can lose it.
+
+## Choose it when
+
+- Your cluster already runs Valkey or Garnet.
+- Low latency matters more than keeping every acknowledged write through a failover.
+- You can accept that a failover can lose a lease (a claim on a resource that one caller holds for a set time) or a record that the server had acknowledged.
+
+## Choose another when
+
+- A failover must never lose a lease: choose [etcd](/providers/etcd/) or [Consul](/providers/consul/).
+- State must survive a restart of the server, and you already run PostgreSQL: choose [PostgreSQL](/providers/postgresql/).
+
+## Set it up
+
+```sh
+dotnet add package NCode.Coordination.Resp
+```
+
+```cs snippet=RespProvider
+```
+
+- `Configuration` is a StackExchange.Redis configuration string, and the provider opens and owns its connection. Set `Connection` instead, to a factory that returns the host's own connection, which the provider uses and never disposes. Set exactly one of the two.
+- The connection uses TLS, `ssl=true`, unless every endpoint is local, such as `localhost`. `AllowUnencryptedConnections` lifts that rule, such as inside a network the host trusts.
+- `Profile` names the server: `valkey`, the default, for Valkey 7.2 or later, or `garnet`, for Garnet 2.2.13 or later.
+- When the host starts, a probe checks the server's vendor, its version and that it runs Lua scripts, and fails the start otherwise.
+
+## What it guarantees
+
+| Guarantee | What it means for you |
+| --- | --- |
+| `consistency.linearizable-until-failover` | Each operation takes effect at one instant while the primary serves it. A failover can lose acknowledged writes. |
+| `durability.volatile` | State lasts while the server runs. A restart can lose it. |
+| `expiry.server-clock` | The server measures every time to live, so the nodes' clocks don't change when state expires. |
+| `atomicity.across-partitions` | The writes of a transaction or of a counter batch apply together or not at all. |
+
+Record watches and notifications are delivered at most once, and a subscriber is told to resync whenever it may have missed one (`delivery.at-most-once-with-gap-detection`).
+
+## Good to know
+
+- Start Garnet with `--lua --lua-transaction-mode`. Without them it runs no scripts, or runs them without locking their keys, and nothing at the start can tell the second case.
+- The server's command map must keep `EVAL` and `EVALSHA`, or the host's start fails.
+- A keyspace, a named area of state such as one tenant's, and everything in it live in one cluster slot. A cluster spreads keyspaces across its shards, so a keyspace per tenant is the usual unit.
+- Watches keep no history: a watch that resumes after a revision starts with a resync.
+- Waiting for a release or a session's end reads the server every 100 milliseconds.
+- A counter holds at most 9,007,199,254,740,991 (2^53 − 1). A set holds at most 10,000 live members. A notification's payload is at most 4,096 bytes.
+- The [package's readme](https://github.com/NCodeGroup/Coordination/blob/main/src/NCode.Coordination.Resp/README.md) gives every option and how each primitive is stored, and the [benchmark](https://github.com/NCodeGroup/Coordination/blob/main/docs/benchmarks/resp.md) measures the provider under load.
