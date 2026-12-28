@@ -1,0 +1,54 @@
+---
+title: Handle each message once
+description: An occurrence remembers that something happened, so the first node to see a message handles it and a repeat is skipped.
+sidebar:
+  label: 'Occurrence: once only'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+An occurrence is a memory that something happened. It works like a concert hand stamp: your hand is stamped the first time, and the stamp shows at once that you have already been counted.
+
+## When to use it
+
+- Handle a webhook that the sender may deliver twice.
+- Accept a one-time value, a nonce, once.
+- Charge a payment once.
+
+**Reach for something else when** the work may run once an hour: use a claim, a time window in which the first node to ask gets the work. For a value to read back, use a record, a small value under a key.
+
+## How it works
+
+- `IOccurrenceService.TryRecordAsync` takes a key, a name in a keyspace (a named area of the shared store that keeps one application's state apart from another's), and a time to live, how long the occurrence is remembered.
+- The first call for a key answers `Recorded`. Every later call answers `Duplicate` until the time to live passes.
+- When the provider, the store that keeps the state, can't answer, the call throws and never answers `Recorded`, so the caller refuses the message rather than handle it twice.
+
+The [records and state](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/records-and-state.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample records a webhook message through `occurrences`, the `IOccurrenceService` from the host's services, and `cancellationToken`.
+
+```cs snippet=OccurrenceGuide
+```
+
+- The key names the message by its id, in the keyspace `shop`.
+- `TryRecordAsync` remembers the message for one day.
+- The first call answers `Recorded`, so the sample processes the message, and a second call for the same key answers `Duplicate`.
+
+The [occurrence example](/examples/occurrence/) charges a payment that is delivered twice.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Processing after the exception.**
+  - *You write* a catch block that handles the message anyway when `TryRecordAsync` throws.
+  - *What happens:* the provider couldn't tell whether the message was seen, so a duplicate gets through.
+  - *Write instead:* refuse the message and let the sender retry later.
+- **A time to live shorter than the retries.**
+  - *You write* a time to live of a few minutes for a sender that retries for hours.
+  - *What happens:* a late retry arrives after the occurrence is forgotten and answers `Recorded`, so the message is handled twice.
+  - *Write instead:* keep the occurrence longer than the sender's retry period.
+
+</Pitfalls>
