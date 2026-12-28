@@ -1,0 +1,56 @@
+---
+title: Run a job once per period
+description: A claim gives a time window to the first node that asks for it, so a job runs once per hour or day across the cluster.
+sidebar:
+  label: 'Claim: once per period'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A claim gives a period of time, such as this hour or today, to the first node that asks for it. It works like a tear-off calendar: whoever tears off today's page does today's job.
+
+## When to use it
+
+- Send the daily digest once, not once per node.
+- Clean up once an hour.
+- Start a scheduled job on one node only.
+
+**Reach for something else when** the work may outlast its window or needs a retry when its node fails (a lease), or it should happen once per message rather than once per period (an occurrence, which marks one message as handled).
+
+## How it works
+
+- `IClaimService.TryClaimAsync` takes a name, a `TimeWindow` and a time to live. The first caller for the name and window is told `Claimed`, and every other is told `Taken`.
+- `TimeWindow.Containing(instant, length)` gives the window an instant falls in. Windows are aligned to the Unix epoch, so every node with the same length agrees on them.
+- A claim can't be released and carries no owner token or fencing token. It ends when its time to live passes.
+- The time to live has to outlast the window. `TimeWindow.TryCreateTimeToLive(now, allowance, out timeToLive)` works one out that ends at the window's end plus an allowance for clock differences.
+- When the provider can't answer, the call throws instead of answering `Claimed`, so a node never runs a job it may not own.
+
+The [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/sessions-and-ownership.md) page of the architecture tells the whole design, and [expiry and time](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/expiry-and-time.md) tells how windows work.
+
+## Use it
+
+The sample claims this hour's `hourly-report` through `claims`, the `IClaimService` from the host's services. `timeProvider` is the host's `TimeProvider`, and `cancellationToken` cancels the call.
+
+```cs snippet=ClaimGuide
+```
+
+- `TimeWindow.Containing` gives the hour that `now` falls in, the same hour on every node.
+- `TryCreateTimeToLive` keeps the claim until two minutes past the hour's end.
+- `TryClaimAsync` answers `Claimed` to the first node, which runs the report.
+
+The [claim example](/examples/claim/) shows three nodes trying for the same day.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **A time to live shorter than the window.**
+  - *You write* a claim on a one-hour window with a time to live of ten minutes.
+  - *What happens:* the claim ends while the hour still runs, and a node that tries later in the hour is told `Claimed` again, so the job runs twice.
+  - *Write instead:* work the time to live out with `TryCreateTimeToLive`, so it lasts past the window's end.
+- **Expecting a retry in the same window.**
+  - *You write* a job that counts on another node taking over when the node that claimed the window crashes.
+  - *What happens:* the claim can't be released, so every other node is told `Taken` until the window ends, and the job doesn't run in that window.
+  - *Write instead:* use a lease for work that has to finish, and a claim only for work that may skip a window.
+
+</Pitfalls>

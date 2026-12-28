@@ -1,0 +1,56 @@
+---
+title: Let a few nodes share a resource
+description: A semaphore lets up to a set number of holders use a resource at once, each in a slot with its own fencing token.
+sidebar:
+  label: 'Semaphore: a few holders'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A semaphore lets up to a set number of holders use a resource at once, each in a slot of its own. It works like a car park with a fixed number of spaces: when every space is taken, the next car waits outside.
+
+## When to use it
+
+- Cap the calls the cluster makes to a partner's API at once.
+- Cap how many video encoders run at once.
+- Share a few software licences among many nodes.
+
+**Reach for something else when** only one holder may use the resource (a lease), or the limit is so many uses per hour rather than so many at once (a counter, which tallies uses against a limit).
+
+## How it works
+
+- `ISemaphoreService.TryAcquireAsync` takes a resource, a capacity and `LeaseTerms`, and never waits. It answers `Acquired` with a grant, `Full` when every slot is held, `CapacityConflict` when the current holders named another capacity, or `SessionEnded` when the session the slot was to be tied to has ended.
+- Every acquire names the capacity, from 1 to 1,024, and every holder of a resource names the same one.
+- A grant holds a `Slot`, from 0 to the capacity less one, an owner token and a fencing token. The fencing token is greater than every earlier grant's of that slot, and a resource a holder writes to refuses a token lower than the greatest it has seen for the slot.
+- `RenewAsync` extends a slot taken for a time to live, and returns false once it has ended. `ReleaseAsync` gives the slot back.
+- `WaitForReleaseAsync` completes once a slot is free, but holds none for the caller: another node may take it first.
+
+The [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/sessions-and-ownership.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample takes one of three slots on `video-encoder` for 30 seconds through `semaphores`, the `ISemaphoreService` from the host's services, and `cancellationToken`.
+
+```cs snippet=SemaphoreGuide
+```
+
+- `TryAcquireAsync` grants a slot while fewer than three are held.
+- `grant.Slot` names the slot, and `grant.FencingToken` goes with every write the slot guards.
+- `ReleaseAsync` frees the slot for the next holder. It runs in a `finally` with `CancellationToken.None`, so it runs even when the work throws or is canceled.
+
+The [semaphore example](/examples/semaphore/) shows a caller told `Full` waiting for a slot and trying again.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Changing the capacity while slots are held.**
+  - *You write* a new capacity in one node's configuration while the other nodes still hold slots with the old one.
+  - *What happens:* that node's acquires answer `CapacityConflict` until every holder of the old capacity has let go.
+  - *Write instead:* change the capacity on every node together, once the current holders have released their slots.
+- **Taking the wait for a slot.**
+  - *You write* `await semaphores.WaitForReleaseAsync(resource, null, cancellationToken);` and start the work.
+  - *What happens:* the wait holds no slot, so another node may take the free one first, and one holder too many runs.
+  - *Write instead:* call `TryAcquireAsync` after the wait, and work only when it answers `Acquired`.
+
+</Pitfalls>

@@ -1,0 +1,28 @@
+---
+title: Cap the calls to a partner's API
+description: A partner's API takes two calls at a time, so a third caller waits for a slot to free and tries again.
+sidebar:
+  label: 'Cap calls to an API'
+---
+
+## The scenario
+
+A shop's nodes call a payment partner's API, and the partner allows two calls at a time from the whole shop, not from each node. A third call has to wait until one of the first two is done.
+
+## The code
+
+The sample runs on the in-process provider. `semaphores` is the `ISemaphoreService`, and `cancellationToken` cancels the calls.
+
+```cs snippet=SemaphoreExample
+```
+
+## What happened
+
+- The first two callers each got a slot of `partner-api`, with a capacity of 2.
+- The third caller was told `Full` at once, without waiting.
+- It started `WaitForReleaseAsync`, which completed when the first caller released its slot.
+- The wait held nothing for it, so it called `TryAcquireAsync` again and got the free slot.
+
+## Go further
+
+The [semaphore guide](/guides/semaphore/) tells how capacity and slots work and the mistakes to avoid.
