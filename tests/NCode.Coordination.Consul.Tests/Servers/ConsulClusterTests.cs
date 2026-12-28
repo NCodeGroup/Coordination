@@ -33,6 +33,14 @@ public sealed class ConsulClusterTests : IDisposable
 
     private const string CleanupProperty = "CleanupDeadServers";
 
+    private const string AgentSelfPath = "v1/agent/self";
+
+    private const string DebugConfigProperty = "DebugConfig";
+
+    private const string HandshakeTimeoutProperty = "RPCHandshakeTimeout";
+
+    private const string NoHandshakeTimeout = "0s";
+
     private const string EveryServersNode = """[{"Node":"c0"},{"Node":"c1"},{"Node":"c2"}]""";
 
     private const string SecondServersNodeMissing = """[{"Node":"c0"},{"Node":"c2"}]""";
@@ -246,6 +254,28 @@ public sealed class ConsulClusterTests : IDisposable
         var cleanup = configuration.GetProperty(CleanupProperty).GetBoolean();
 
         Assert.False(cleanup);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release20)]
+    public async Task StartAsync_OnRelease20_TurnsOffTheRpcHandshakeTimeout(string release)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var image = ConsulImages.Of(release);
+        await using var cluster = await ConsulCluster.StartAsync(
+            image,
+            SingleServerCount,
+            cancellationToken
+        );
+        using var client = new HttpClient();
+        var requestUri = new Uri(cluster.Address, AgentSelfPath);
+
+        var body = await client.GetStringAsync(requestUri, cancellationToken);
+        var agent = JsonSerializer.Deserialize<JsonElement>(body);
+        var debug = agent.GetProperty(DebugConfigProperty);
+        var timeout = debug.GetProperty(HandshakeTimeoutProperty).GetString();
+
+        Assert.Equal(NoHandshakeTimeout, timeout);
     }
 
     #endregion
