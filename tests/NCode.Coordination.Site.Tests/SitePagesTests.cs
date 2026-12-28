@@ -8,6 +8,11 @@ namespace NCode.Coordination.Site.Tests;
 // Checks the site's pages against the primitives and the samples, so it mirrors no single type.
 public sealed partial class SitePagesTests
 {
+    private const int MaxSidebarLabelLength = 25;
+    private const char LabelCharacter = 'x';
+    private const string SampleLabel = "Send the digest once";
+    private const string SampleTitle = "Choose a provider";
+
     private static readonly string[] SkippedFolders = ["bin", "obj", "TestResults"];
 
     #region Guides Tests
@@ -93,6 +98,94 @@ public sealed partial class SitePagesTests
 
     #endregion
 
+    #region Sidebar Labels Tests
+
+    [Fact]
+    public void SidebarLabels_WhenSetInTheConfig_AreEachAtMost25Characters()
+    {
+        var siteFolder = GetSiteFolder();
+        var configPath = Path.Combine(siteFolder, "site.config.json");
+        var config = File.ReadAllText(configPath);
+        var regex = ConfigLabelRegex();
+        var matches = regex.Matches(config);
+        var labels = matches.Select(match => match.Groups[1].Value).ToList();
+        Assert.NotEmpty(labels);
+
+        var tooLong = labels.Where(IsTooLong).ToList();
+
+        Assert.Empty(tooLong);
+    }
+
+    [Fact]
+    public void SidebarLabels_WhenTakenFromThePages_AreEachAtMost25Characters()
+    {
+        var siteFolder = GetSiteFolder();
+        var files = Directory.GetFiles(siteFolder, "*.mdx", SearchOption.AllDirectories);
+        Assert.NotEmpty(files);
+
+        var tooLong = new List<string>();
+        foreach (var file in files)
+        {
+            var page = File.ReadAllText(file);
+            var label = GetPageSidebarLabel(page);
+            if (IsTooLong(label))
+                tooLong.Add($"{file}: {label}");
+        }
+
+        Assert.Empty(tooLong);
+    }
+
+    #endregion
+
+    #region GetPageSidebarLabel Tests
+
+    [Fact]
+    public void GetPageSidebarLabel_WhenTheFrontMatterSetsALabel_ReturnsTheLabel()
+    {
+        const string page =
+            $"---\ntitle: Send the daily digest once\nsidebar:\n  label: '{SampleLabel}'\n---\n\nText.\n";
+
+        var label = GetPageSidebarLabel(page);
+
+        Assert.Equal(SampleLabel, label);
+    }
+
+    [Fact]
+    public void GetPageSidebarLabel_WhenTheFrontMatterSetsNoLabel_ReturnsTheTitle()
+    {
+        const string page = $"---\ntitle: {SampleTitle}\ndescription: Pick one.\n---\n\nText.\n";
+
+        var label = GetPageSidebarLabel(page);
+
+        Assert.Equal(SampleTitle, label);
+    }
+
+    #endregion
+
+    #region IsTooLong Tests
+
+    [Fact]
+    public void IsTooLong_WhenTheLabelHasTheMaximumLength_ReturnsFalse()
+    {
+        var label = new string(LabelCharacter, MaxSidebarLabelLength);
+
+        var isTooLong = IsTooLong(label);
+
+        Assert.False(isTooLong);
+    }
+
+    [Fact]
+    public void IsTooLong_WhenTheLabelIsOneCharacterLonger_ReturnsTrue()
+    {
+        var label = new string(LabelCharacter, MaxSidebarLabelLength + 1);
+
+        var isTooLong = IsTooLong(label);
+
+        Assert.True(isTooLong);
+    }
+
+    #endregion
+
     #region Helpers
 
     [GeneratedRegex(@"\]\(/guides/([a-z-]+)/\)")]
@@ -106,6 +199,21 @@ public sealed partial class SitePagesTests
 
     [GeneratedRegex(@"^```cs snippet=(\S+)[ \t\r]*$", RegexOptions.Multiline)]
     private static partial Regex SnippetUseRegex();
+
+    [GeneratedRegex(@"""label"":\s*""([^""]*)""")]
+    private static partial Regex ConfigLabelRegex();
+
+    [GeneratedRegex(@"\A---\r?\n(.*?)\r?\n---\r?\n", RegexOptions.Singleline)]
+    private static partial Regex FrontMatterRegex();
+
+    [GeneratedRegex(@"^title:[ \t]*(.+?)[ \t\r]*$", RegexOptions.Multiline)]
+    private static partial Regex TitleRegex();
+
+    [GeneratedRegex(
+        @"^sidebar:[ \t\r]*\n(?:[ \t]+.*\n)*?[ \t]+label:[ \t]*(.+?)[ \t\r]*$",
+        RegexOptions.Multiline
+    )]
+    private static partial Regex SidebarLabelRegex();
 
     private static List<string> GetPrimitiveNames()
     {
@@ -172,6 +280,37 @@ public sealed partial class SitePagesTests
         var sorted = keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         return sorted.ToList();
     }
+
+    private static string GetPageSidebarLabel(string page)
+    {
+        var frontMatterRegex = FrontMatterRegex();
+        var frontMatterMatch = frontMatterRegex.Match(page);
+        Assert.True(frontMatterMatch.Success, "The page has no front matter.");
+        var frontMatter = frontMatterMatch.Groups[1].Value;
+
+        var labelRegex = SidebarLabelRegex();
+        var labelMatch = labelRegex.Match(frontMatter);
+        if (labelMatch.Success)
+            return Unquote(labelMatch.Groups[1].Value);
+
+        var titleRegex = TitleRegex();
+        var titleMatch = titleRegex.Match(frontMatter);
+        Assert.True(titleMatch.Success, "The page has no title.");
+        return Unquote(titleMatch.Groups[1].Value);
+    }
+
+    private static string Unquote(string value)
+    {
+        if (value.Length >= 2 && value[0] == '\'' && value[^1] == '\'')
+            return value[1..^1].Replace("''", "'", StringComparison.Ordinal);
+
+        if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
+            return value[1..^1];
+
+        return value;
+    }
+
+    private static bool IsTooLong(string label) => label.Length > MaxSidebarLabelLength;
 
     private static string GetSiteFolder()
     {
