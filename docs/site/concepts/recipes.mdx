@@ -1,0 +1,40 @@
+---
+title: Recipes
+description: Ready-made tools built from the primitives, such as a lock that waits, a rate limiter and cache invalidation, and what each one relies on.
+---
+
+A primitive, one of the library's fourteen building blocks, answers at once and never waits: a lease you can't take answers `Held`. A recipe is a ready-made tool built only from primitives, for a need that comes up again and again, such as waiting for a lock. Since a recipe calls only primitives, it runs on every provider, the place that keeps the shared state, that keeps what the recipe relies on.
+
+## The recipes
+
+| Recipe | Service | What it does | Built on |
+| --- | --- | --- | --- |
+| `lock` | `ILockService` | Waits until it holds a lease on a resource | Lease |
+| `read-write-lock` | `IReadWriteLockService` | Many readers or one writer at a time | Lease, record, record watch |
+| `barrier` | `IBarrierService` | Waits until 1 to 1,000 parties have arrived | Record, record watch |
+| `singleton` | `ISingletonService` | Runs work on one node at a time | Election |
+| `partition-ownership` | `IPartitionOwnershipService` | Splits up to 4,096 partitions among the live nodes | Membership |
+| `single-flight` | `ISingleFlightService` | One caller fetches a value while the others wait for it | Record, lease |
+| `fixed-window-rate-limiter` | `IRateLimiterFactory` | Limits requests per window across nodes | Counter |
+| `sliding-window-rate-limiter` | `IRateLimiterFactory` | Limits requests over a moving window | Counter |
+| `token-bucket-rate-limiter` | `IRateLimiterFactory` | Limits requests with tokens that refill | Record |
+| `cache-invalidation` | `ICacheInvalidationService` | Tells every node's cache which entries changed | Notification |
+
+## Require a recipe
+
+Each recipe is a value in `CoordinationRecipes`, which names the primitives it uses and the guarantees, the promises of a provider, it relies on. `RequireRecipe(CoordinationRecipes.Lock, "invoicing")` on the coordination builder adds those needs for the feature `invoicing`, so a host whose provider can't keep them refuses to start. See [guarantees](/concepts/guarantees/).
+
+## How recipes wait
+
+- A recipe waits for a release or a watch, a stream of changes, never on a timer, and it promises no fairness: a waiter that sees the resource free can lose it to another.
+- A wait returns `null` once the session in its terms has ended. A session is a node's liveness, which it keeps renewing.
+- A recipe adds one segment below your key for its own state, so the key you pass has at most 15 segments, and you write nothing under it.
+- A recipe that returns a grant, such as a lock, leaves the renewal, the release and the holder's deadline to you, as for any lease. See [time and ownership](/concepts/time-and-ownership/).
+
+## Good to know
+
+- Partition ownership is advisory: two nodes can each believe for a moment that they own a partition, so exclusive work also takes a lease on it.
+- A rate limiter is a .NET `RateLimiter`, so ASP.NET Core's rate limiting can use it. It never queues and never lets a request through when the provider fails: a failure throws. A window is at most 180 days.
+- Cache invalidation clears the whole cache when it starts, on a resync, when it may have missed a message, and when it stops, so a cache never keeps an entry it was told to drop.
+
+The [recipes](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/recipes.md) page of the architecture tells the whole design.

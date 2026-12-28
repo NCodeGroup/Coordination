@@ -1,0 +1,44 @@
+---
+title: Time and ownership
+description: How the library measures time without trusting the nodes' clocks, when a holder must stop, and why a fencing token protects what a pause can't.
+---
+
+The nodes of a cluster each read their own clock, and no two clocks agree exactly. A node can also pause, for garbage collection or a slow disk, at any moment. This page explains how the library keeps its promises anyway, for anything a node owns: a session, a lease, a semaphore slot, a leadership or a claim.
+
+## Durations, never instants
+
+You give every expiry as a duration, never a moment on the calendar. The provider, the place that keeps the shared state, measures the duration from when its server applies the write, so the caller's clock and the server's clock never need to agree.
+
+- A `TimeToLive` is how long a stored state lasts. It is above zero and at most 366 days; any other duration throws `ArgumentOutOfRangeException`.
+- `TimeToLive.TryCreateUntil` turns a moment on your own clock into a time to live, lengthened by an allowance for skew, the gap between two clocks. It returns false when that moment has already passed.
+- A `TimeWindow` is a span of time aligned to the Unix epoch, such as one hour, so every node agrees which window a moment falls in. A claim or a counter puts the window's `Segment` in its key, and the window's `TryCreateTimeToLive` ends the state with its window.
+
+## Whose clock measures expiry
+
+Most providers have their server measure every time to live, the guarantee `expiry.server-clock`. Consul measures leases, semaphores, elections, claims, records, occurrences and sets on the calling node's clock, `expiry.caller-clock`, because its server can't expire those. A feature that needs the server's clock says so, and the host then refuses to start with Consul. See [guarantees](/concepts/guarantees/).
+
+## When a holder must stop
+
+A holder treats what it owns as lost at a local deadline, measured on its own clock that never jumps. A `HolderDeadline` measures it:
+
+- `HolderDeadline.Begin(timeProvider, timeToLive, driftAllowance)` starts the deadline before the request that grants or renews the ownership. Only the holder knows when it sent the request, so the deadline never outlasts the grant.
+- The drift allowance is a margin, at least zero and less than the time to live, by which the deadline passes before the time to live ends.
+- `Lifetime` is the time to live less the drift allowance. `Remaining` is the time left, zero once the deadline has passed, and `HasPassed` says whether it has.
+
+The hosting package keeps the node's session, its liveness that it keeps renewing, with these defaults: a time to live of 30 seconds, a keep-alive every 10 seconds and a drift allowance of 2 seconds.
+
+## Why a deadline is not enough
+
+A pause can start after the holder checked its deadline and end after its grant expired. Another node may own the resource by then, and the paused node's write arrives late. No deadline can prevent that. A fencing token can: each grant of a resource carries a number greater than every earlier grant's, and the resource accepts a write only with a token at least as great as the greatest it has seen. So a store that takes writes from holders checks the fencing token, never the time. A fencing token is as strong as the provider's consistency: under `consistency.linearizable-until-failover`, a failover can lose a grant, and a later grant can carry the lost one's token.
+
+## How lifetimes slide
+
+Some writes extend a lifetime, measured anew from when the server applies them:
+
+- a record's compare-and-swap replaces the record's lifetime;
+- a set's add replaces the expiry of a member that is already in it;
+- a session's keep-alive renews the session for its time to live.
+
+A counter doesn't slide: its time to live applies only when the first increment creates it, so a window's count ends with its window.
+
+The [expiry and time](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/expiry-and-time.md) and [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/sessions-and-ownership.md) pages of the architecture tell the whole design.
