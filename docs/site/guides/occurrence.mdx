@@ -34,7 +34,7 @@ The sample records a webhook message through `occurrences`, the `IOccurrenceServ
 
 - The key names the message by its id, in the keyspace `shop`.
 - `TryRecordAsync` remembers the message for one day.
-- The first call answers `Recorded`, so the sample processes the message, and a second call for the same key answers `Duplicate`.
+- The first call answers `Recorded`, so the sample processes the message, and a second call for the same key would answer `Duplicate`.
 
 The [occurrence example](/examples/occurrence/) charges a payment that is delivered twice.
 

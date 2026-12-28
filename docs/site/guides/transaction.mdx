@@ -23,7 +23,7 @@ A transaction changes several records together or not at all. A record is a smal
 - `ITransactionService.ExecuteAsync` takes a `RecordTransaction`: up to 64 conditions, 1 to 64 writes that apply when every condition holds, and up to 64 `OnFailure` writes that apply otherwise.
 - A condition is `RecordCondition.Absent`, `RevisionEquals` or `ValueEquals`. A write is `RecordWrite.Put` or `Delete`.
 - All the keys belong to one keyspace, and each key is written at most once in each branch.
-- `TransactionResult.Status` is `Succeeded`, `Failed` or `SessionEnded`. `Failed` is an answer, not an error: a condition did not hold. `SessionEnded` means a write would tie a record to a session that has ended.
+- `TransactionResult.Status` is `Succeeded`, `Failed` or `SessionEnded`. `Failed` is an answer, not an error: a condition did not hold. `SessionEnded` means a write would tie a record to a session that has ended. A session is a node's liveness, which the node keeps renewing.
 - A provider that is atomic only within a partition refuses keys across partitions with `unsupported`.
 - The Consul provider doesn't support transactions: its transactions compare no values and have no else branch, and a host that binds transactions to it doesn't start.
 

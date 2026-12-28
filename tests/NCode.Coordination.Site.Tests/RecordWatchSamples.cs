@@ -120,8 +120,9 @@ public sealed class RecordWatchSamples
         }
         // end-snippet
 
+        var searchValue = flags[search].Value.ToArray();
         Assert.Contains(checkout, flags.Keys);
-        Assert.Contains(search, flags.Keys);
+        Assert.Equal(on, searchValue);
     }
 
     #endregion

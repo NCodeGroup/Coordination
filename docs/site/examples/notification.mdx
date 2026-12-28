@@ -18,7 +18,7 @@ The sample runs on the in-process provider, which keeps the state in memory. `no
 
 ## What happened
 
-- The first notification was a resync, so the node cleared its cache and loaded the prices of the lamp and the chair.
+- The first notification was a resync, a sign that messages may have been missed, so the node cleared its cache and loaded the prices of the lamp and the chair.
 - The sample published `lamp` on the topic to stand in for another node.
 - `lamp` arrived, and the node dropped the lamp's price.
 - The chair's price stayed in the cache.

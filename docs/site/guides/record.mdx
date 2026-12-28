@@ -23,7 +23,7 @@ A record is a small value that every node can read under a key, a name in a keys
 - `CreateAsync` writes only when the key is absent, and answers `Conflict` otherwise. `ReadAsync` returns the record, or null.
 - `CompareAndSwapAsync` writes only at the revision you read, and answers `Conflict` otherwise, or `NotFound` when the record is gone. `CompareAndDeleteAsync` deletes the same way.
 - `TakeAsync` reads and deletes in one step.
-- A `RecordLifetime` says how long the record lives: `Persistent`, `ForTimeToLive` (gone once a duration, the time to live, passes after the write) or `ForSession` (as long as a node's session, the node's connection to the cluster, lasts). Each write sets the lifetime anew.
+- A `RecordLifetime` says how long the record lives: `Persistent`, `ForTimeToLive` (gone once a duration, the time to live, passes after the write) or `ForSession` (as long as a node's session lasts: a session is the node's liveness, which it keeps renewing). Each write sets the lifetime anew.
 - `ListAsync` reads the records under a prefix in pages of up to 1,000. A short or empty page can still carry a `ContinuationToken`.
 - Revisions compare but don't count: writes in a row can differ by more than 1.
 
