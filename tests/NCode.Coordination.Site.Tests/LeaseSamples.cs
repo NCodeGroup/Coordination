@@ -27,20 +27,28 @@ public sealed class LeaseSamples
         var result = await leases.TryAcquireAsync(resource, terms, null, cancellationToken);
         if (result.IsAcquired)
         {
-            // Send the fencing token with every write, so the store refuses
-            // a write from a holder whose lease ran out.
-            var token = result.Grant.FencingToken;
-            Console.WriteLine($"Running the invoices with token {token}.");
+            try
+            {
+                // Send the fencing token with every write, so the store refuses
+                // a write from a holder whose lease ran out.
+                var token = result.Grant.FencingToken;
+                Console.WriteLine($"Running the invoices with token {token}.");
 
-            // Renew before the 30 seconds end, and stop the work when it returns false.
-            var renewed = await leases.RenewAsync(
-                result.Grant,
-                timeToLive,
-                null,
-                cancellationToken
-            );
-            if (renewed)
-                await leases.ReleaseAsync(result.Grant, null, cancellationToken);
+                // Renew before the 30 seconds end, and stop the work when it returns false.
+                var renewed = await leases.RenewAsync(
+                    result.Grant,
+                    timeToLive,
+                    null,
+                    cancellationToken
+                );
+                if (!renewed)
+                    Console.WriteLine("The lease has ended, so the work stops.");
+            }
+            finally
+            {
+                // Give the lease back even when the work throws or is canceled.
+                await leases.ReleaseAsync(result.Grant, null, CancellationToken.None);
+            }
         }
         // end-snippet
 
@@ -87,6 +95,7 @@ public sealed class LeaseSamples
         var writtenByA = nodeA.IsAcquired && TryWrite(nodeA.Grant.FencingToken);
         // end-snippet
 
+        Assert.True(nodeA.IsAcquired);
         Assert.True(writtenByB);
         Assert.False(writtenByA);
     }

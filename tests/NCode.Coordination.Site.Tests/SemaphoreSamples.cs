@@ -8,6 +8,8 @@ namespace NCode.Coordination.Site.Tests;
 // The samples of the site's semaphore guide and example, so it mirrors no single type.
 public sealed class SemaphoreSamples
 {
+    private const int WaitTimeoutMilliseconds = 60_000;
+
     #region TryAcquireAsync Tests
 
     [Fact]
@@ -33,11 +35,19 @@ public sealed class SemaphoreSamples
         );
         if (result.IsAcquired)
         {
-            // At most three holders run at once. Send the slot's fencing token
-            // with every write, so a store refuses a holder whose slot ran out.
             var grant = result.Grant;
-            Console.WriteLine($"Encoding in slot {grant.Slot} with token {grant.FencingToken}.");
-            await semaphores.ReleaseAsync(grant, null, cancellationToken);
+            try
+            {
+                // At most three holders run at once. Send the slot's fencing token
+                // with every write, so a store refuses a holder whose slot ran out.
+                var token = grant.FencingToken;
+                Console.WriteLine($"Encoding in slot {grant.Slot} with token {token}.");
+            }
+            finally
+            {
+                // Free the slot even when the work throws or is canceled.
+                await semaphores.ReleaseAsync(grant, null, CancellationToken.None);
+            }
         }
         // end-snippet
 
@@ -48,7 +58,7 @@ public sealed class SemaphoreSamples
 
     #region WaitForReleaseAsync Tests
 
-    [Fact]
+    [Fact(Timeout = WaitTimeoutMilliseconds)]
     public async Task WaitForReleaseAsync_WhenAHolderReleases_LetsTheWaiterTryAgain()
     {
         await using var services = SampleHost.Create(TimeProvider.System);
@@ -82,6 +92,7 @@ public sealed class SemaphoreSamples
         var retry = await semaphores.TryAcquireAsync(api, capacity, terms, null, cancellationToken);
         // end-snippet
 
+        Assert.True(first.IsAcquired);
         Assert.True(second.IsAcquired);
         Assert.Equal(SemaphoreAcquireStatus.Full, third.Status);
         Assert.True(retry.IsAcquired);

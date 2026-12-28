@@ -15,11 +15,13 @@ internal static class SampleHost
     /// </summary>
     public static ServiceProvider Create(TimeProvider time)
     {
-        var services = new ServiceCollection();
-        services.AddMetrics();
-        services.AddSingleton(time);
+        var serviceCollection = new ServiceCollection();
+        serviceCollection.AddMetrics();
+        serviceCollection.AddSingleton(time);
         var binding = new ProviderBinding(InProcessCoordinationBuilderExtensions.ProviderName);
-        services.AddCoordination(coordination => coordination.AddInProcessProvider().Bind(binding));
-        return services.BuildServiceProvider();
+        serviceCollection.AddCoordination(coordination =>
+            coordination.AddInProcessProvider().Bind(binding)
+        );
+        return serviceCollection.BuildServiceProvider();
     }
 }

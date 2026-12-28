@@ -8,6 +8,8 @@ namespace NCode.Coordination.Site.Tests;
 // The samples of the site's membership guide and example, so it mirrors no single type.
 public sealed class MembershipSamples
 {
+    private const int WatchTimeoutMilliseconds = 60_000;
+
     #region JoinAsync Tests
 
     [Fact]
@@ -43,7 +45,7 @@ public sealed class MembershipSamples
 
     #region WatchAsync Tests
 
-    [Fact]
+    [Fact(Timeout = WatchTimeoutMilliseconds)]
     public async Task WatchAsync_WhenANodesSessionCloses_YieldsAViewWithoutTheNode()
     {
         await using var services = SampleHost.Create(TimeProvider.System);

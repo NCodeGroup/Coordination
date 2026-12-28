@@ -9,7 +9,7 @@ A shop emails its customers a daily digest. Every node runs the same timer, so e
 
 ## The code
 
-The sample runs on the in-process provider. `claims` is the `IClaimService`, and `cancellationToken` cancels the calls.
+The sample runs on the in-process provider. `claims` is the `IClaimService`, `timeProvider` is the host's `TimeProvider`, and `cancellationToken` cancels the calls.
 
 ```cs snippet=ClaimExample
 ```

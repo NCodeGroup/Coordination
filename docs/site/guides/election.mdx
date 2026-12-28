@@ -1,6 +1,8 @@
 ---
 title: Choose one node to lead
 description: An election names one leader of a role at a time, publishes its address to the others, and gives each term a fencing token.
+sidebar:
+  label: 'Election: one leader'
 ---
 
 import { Pitfalls } from '@ncodegroup/docs/components';
@@ -35,7 +37,7 @@ The sample leads the role `scheduler` for 30 seconds through `elections`, the `I
 - `TryLeadAsync` elects the node and publishes its address, or answers `Led`.
 - `leadership.Leader.Term` goes with every write the leader makes.
 - `RenewAsync` extends the leadership by another 30 seconds. When it returns false, the node stops leading.
-- `ResignAsync` steps down, so another node can lead at once.
+- `ResignAsync` steps down, so another node can lead at once. It runs in a `finally` with `CancellationToken.None`, so it runs even when the work throws or is canceled.
 
 The [election example](/examples/election/) shows a node that isn't elected finding the leader.
 

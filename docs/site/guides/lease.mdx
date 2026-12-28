@@ -1,6 +1,8 @@
 ---
 title: Let one node own a resource
 description: A lease lets one node at a time own a resource, and its fencing token lets the resource refuse a holder whose lease ran out.
+sidebar:
+  label: 'Lease: one owner'
 ---
 
 import { Pitfalls } from '@ncodegroup/docs/components';
@@ -36,7 +38,7 @@ The sample takes the lease on `invoice-run` for 30 seconds through `leases`, the
 - `TryAcquireAsync` grants the lease or answers that another holder has it, at once.
 - `result.Grant.FencingToken` goes with every write the lease guards.
 - `RenewAsync` extends the lease by another 30 seconds. When it returns false, the lease has ended and the work stops.
-- `ReleaseAsync` gives the lease back, so the next node doesn't wait for the 30 seconds to pass.
+- `ReleaseAsync` gives the lease back, so the next node doesn't wait for the 30 seconds to pass. It runs in a `finally` with `CancellationToken.None`, so it runs even when the work throws or is canceled.
 
 The [lease example](/examples/lease/) shows the fencing token refusing a holder that woke up too late.
 

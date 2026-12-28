@@ -1,6 +1,8 @@
 ---
 title: Run a job once per period
 description: A claim gives a time window to the first node that asks for it, so a job runs once per hour or day across the cluster.
+sidebar:
+  label: 'Claim: once per period'
 ---
 
 import { Pitfalls } from '@ncodegroup/docs/components';
@@ -27,7 +29,7 @@ The [sessions and ownership](https://github.com/NCodeGroup/Coordination/blob/mai
 
 ## Use it
 
-The sample claims this hour's `hourly-report` through `claims`, the `IClaimService` from the host's services, and `cancellationToken`.
+The sample claims this hour's `hourly-report` through `claims`, the `IClaimService` from the host's services. `timeProvider` is the host's `TimeProvider`, and `cancellationToken` cancels the call.
 
 ```cs snippet=ClaimGuide
 ```

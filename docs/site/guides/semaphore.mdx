@@ -1,6 +1,8 @@
 ---
 title: Let a few nodes share a resource
 description: A semaphore lets up to a set number of holders use a resource at once, each in a slot with its own fencing token.
+sidebar:
+  label: 'Semaphore: a few holders'
 ---
 
 import { Pitfalls } from '@ncodegroup/docs/components';
@@ -34,7 +36,7 @@ The sample takes one of three slots on `video-encoder` for 30 seconds through `s
 
 - `TryAcquireAsync` grants a slot while fewer than three are held.
 - `grant.Slot` names the slot, and `grant.FencingToken` goes with every write the slot guards.
-- `ReleaseAsync` frees the slot for the next holder.
+- `ReleaseAsync` frees the slot for the next holder. It runs in a `finally` with `CancellationToken.None`, so it runs even when the work throws or is canceled.
 
 The [semaphore example](/examples/semaphore/) shows a caller told `Full` waiting for a slot and trying again.
 

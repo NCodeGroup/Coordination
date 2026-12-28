@@ -28,19 +28,27 @@ public sealed class ElectionSamples
         var result = await elections.TryLeadAsync(role, address, terms, null, cancellationToken);
         if (result.IsElected)
         {
-            // Lead: send the term as the fencing token with every write.
             var leadership = result.Leadership;
-            Console.WriteLine($"Leading in term {leadership.Leader.Term}.");
+            try
+            {
+                // Lead: send the term as the fencing token with every write.
+                Console.WriteLine($"Leading in term {leadership.Leader.Term}.");
 
-            // Renew before the 30 seconds end, and stop leading when it returns false.
-            var renewed = await elections.RenewAsync(
-                leadership,
-                timeToLive,
-                null,
-                cancellationToken
-            );
-            if (renewed)
-                await elections.ResignAsync(leadership, null, cancellationToken);
+                // Renew before the 30 seconds end, and stop leading when it returns false.
+                var renewed = await elections.RenewAsync(
+                    leadership,
+                    timeToLive,
+                    null,
+                    cancellationToken
+                );
+                if (!renewed)
+                    Console.WriteLine("The leadership has ended, so the node stops leading.");
+            }
+            finally
+            {
+                // Step down even when the work throws or is canceled.
+                await elections.ResignAsync(leadership, null, CancellationToken.None);
+            }
         }
         // end-snippet
 
