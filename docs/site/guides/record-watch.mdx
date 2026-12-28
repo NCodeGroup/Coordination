@@ -7,7 +7,7 @@ sidebar:
 
 import { Pitfalls } from '@ncodegroup/docs/components';
 
-A record watch tells a node when a record changes. A record is a small value under a key, with a revision, a number that grows with each write. A watch works like a doorbell: you hear the change instead of looking out the window every minute.
+A record watch tells a node when a record changes. A record is a small value under a key, a name that picks one piece of state, with a revision, a number that grows with each write. A watch works like a doorbell: you hear the change instead of looking out the window every minute.
 
 ## When to use it
 
@@ -21,7 +21,7 @@ A record watch tells a node when a record changes. A record is a small value und
 
 - `IRecordWatchService.WatchKeyAsync` follows one key, and `WatchPrefixAsync` follows every key under a prefix, after the revision `after`.
 - Each `RecordChange` is a write, which holds the `Record`, a delete or an expiry, which holds the `Key`, or a resync. After a resync, changes may be missing: read again, then apply what follows.
-- The watch starts with a resync unless the provider still holds the history after `after` and replays it. It also resyncs whenever a change may have been missed.
+- The watch starts with a resync unless the provider, the store that keeps the state, still holds the history after `after` and replays it. It also resyncs whenever a change may have been missed.
 - Changes arrive in revision order, though a key's values in between may be skipped. Once you have applied all the changes up to a revision, your view matches the store at that revision.
 - The watch ends only on cancellation or a provider failure.
 - Read first, then watch from the revision of that read, so no change in between is lost.
