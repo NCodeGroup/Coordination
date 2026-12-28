@@ -8,14 +8,89 @@
   "repository": { "url": "https://github.com/NCodeGroup/Coordination", "branch": "main" },
   "site": { "url": "https://coordination.ncode.io" },
   "sidebar": [
-    { "label": "Start", "items": [{ "slug": "index", "label": "Overview" }, "start/quick-start"] },
+    {
+      "label": "Start",
+      "items": [
+        { "slug": "index", "label": "Overview" },
+        "start/quick-start",
+        "start/why-coordination",
+        "start/primitives"
+      ]
+    },
+    {
+      "label": "Guides",
+      "items": [
+        {
+          "label": "Liveness",
+          "items": [
+            { "slug": "guides/session", "label": "Session" },
+            { "slug": "guides/membership", "label": "Membership" }
+          ]
+        },
+        {
+          "label": "Ownership",
+          "items": [
+            { "slug": "guides/lease", "label": "Lease" },
+            { "slug": "guides/semaphore", "label": "Semaphore" },
+            { "slug": "guides/election", "label": "Election" },
+            { "slug": "guides/claim", "label": "Claim" }
+          ]
+        },
+        {
+          "label": "State",
+          "items": [
+            { "slug": "guides/record", "label": "Record" },
+            { "slug": "guides/record-watch", "label": "Record watch" },
+            { "slug": "guides/transaction", "label": "Transaction" },
+            { "slug": "guides/occurrence", "label": "Occurrence" },
+            { "slug": "guides/set", "label": "Set" }
+          ]
+        },
+        {
+          "label": "Numbers and signals",
+          "items": [
+            { "slug": "guides/counter", "label": "Counter" },
+            { "slug": "guides/sequence", "label": "Sequence" },
+            { "slug": "guides/notification", "label": "Notification" }
+          ]
+        }
+      ]
+    },
+    {
+      "label": "Examples",
+      "items": [
+        "examples/session",
+        "examples/membership",
+        "examples/lease",
+        "examples/semaphore",
+        "examples/election",
+        "examples/claim",
+        "examples/record",
+        "examples/record-watch",
+        "examples/transaction",
+        "examples/occurrence",
+        "examples/set",
+        "examples/counter",
+        "examples/sequence",
+        "examples/notification"
+      ]
+    },
     { "label": "Providers", "items": [{ "autogenerate": { "directory": "providers" } }] },
-    { "label": "Guides", "items": [{ "autogenerate": { "directory": "guides" } }] },
-    { "label": "Examples", "items": [{ "autogenerate": { "directory": "examples" } }] },
-    { "label": "Concepts", "items": [{ "autogenerate": { "directory": "concepts" } }] },
+    {
+      "label": "Concepts",
+      "items": [
+        "concepts/keys-and-keyspaces",
+        "concepts/guarantees",
+        "concepts/time-and-ownership",
+        "concepts/recipes"
+      ]
+    },
     {
       "label": "Reference",
       "items": [
+        { "label": "Architecture", "link": "https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture.md" },
+        { "label": "Metrics", "link": "https://github.com/NCodeGroup/Coordination/blob/main/docs/metrics.md" },
+        { "label": "Benchmarks", "link": "https://github.com/NCodeGroup/Coordination/tree/main/docs/benchmarks" },
         { "label": "Decisions", "link": "https://github.com/NCodeGroup/Coordination/tree/main/docs/decisions" }
       ]
     }
@@ -36,5 +111,6 @@
       "src/NCode.Coordination.Testing/NCode.Coordination.Testing.csproj"
     ]
   },
-  "samples": ["tests/**/*.cs"]
+  "samples": ["tests/**/*.cs"],
+  "requiredHeadings": [{ "pages": ["guides/*"], "headings": ["## Pitfalls"] }]
 }

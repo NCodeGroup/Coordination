@@ -1,0 +1,43 @@
+---
+title: Guarantees
+description: What each provider promises, how a feature says what it needs, and why a host refuses to start when the two don't match.
+---
+
+Providers, the places that keep the shared state, don't all promise the same. One keeps every acknowledged write through a server's failover, another may lose the latest writes when its primary fails, and the in-process provider keeps everything in one process's memory. A guarantee is one such promise, named by a fixed text, such as `durability.durable`. Each provider declares the guarantees it keeps for each primitive, the building blocks such as the lease and the record, and the library checks them before your code runs.
+
+## The five kinds
+
+| Kind | The question it answers | Guarantees, strongest first |
+| --- | --- | --- |
+| `consistency` | Does a read see every write before it? | `consistency.linearizable-across-failover`, `consistency.linearizable-until-failover`, `consistency.linearizable-within-process` |
+| `durability` | What survives a crash? | `durability.durable`, `durability.replicated-asynchronously`, `durability.volatile` |
+| `expiry` | Whose clock ends a time to live? | `expiry.server-clock`, `expiry.caller-clock` |
+| `delivery` | How often does a notification arrive? | `delivery.at-most-once-with-gap-detection`, `delivery.at-most-once` |
+| `atomicity` | Which writes of one call apply together? | `atomicity.across-partitions`, `atomicity.within-partition` |
+
+## What each one means
+
+- Linearizable means each call seems to take effect at one moment between its start and its return, so a read never sees an older value than a write that already returned. `consistency.linearizable-across-failover` keeps that when a server fails over; `consistency.linearizable-until-failover` can lose acknowledged writes at a failover; `consistency.linearizable-within-process` holds only among the callers of one process.
+- `durability.durable` keeps an acknowledged write through a crash of the server or of a minority of its replicas. `durability.replicated-asynchronously` copies a write to replicas after it is acknowledged, so losing the server loses only what wasn't copied yet. `durability.volatile` keeps a write while the server runs, and a restart can lose it.
+- `expiry.server-clock` has the server measure every time to live, so the nodes' clocks don't matter. `expiry.caller-clock` may measure it on the calling node's clock.
+- `delivery.at-most-once-with-gap-detection` gives a listener each notification at most once and tells it to resync, to read the state again, whenever it may have missed one. `delivery.at-most-once` may miss one without a word.
+- `atomicity.across-partitions` applies the writes of one call together or not at all, whatever their keys. `atomicity.within-partition` does so only for keys of one partition, and refuses a call that spans more.
+
+A stronger guarantee brings the weaker ones of its kind with it: a provider that keeps `consistency.linearizable-across-failover` meets a need for either weaker consistency. `durability.durable` and `durability.replicated-asynchronously` each bring `durability.volatile`, but not each other.
+
+## Say what a feature needs
+
+A feature of your application states what it needs as a requirement: a primitive and the guarantees it must keep, with `Require` on the coordination builder. For a ready-made recipe, `RequireRecipe` adds the needs of the [recipe](/concepts/recipes/) for you. When the host starts, it checks every requirement against the provider that serves it, and the start fails with one `CoordinationCompositionException` that lists every need that isn't met, so a node with the wrong provider never runs.
+
+`UseSingleNode()` says that every caller is in one process. It lets the in-process provider meet a need for either stronger consistency, and changes nothing else.
+
+## What the providers keep
+
+- In-process keeps `consistency.linearizable-within-process` and `durability.volatile`.
+- RESP keeps `consistency.linearizable-until-failover` and `durability.volatile`.
+- PostgreSQL keeps `consistency.linearizable-until-failover`, and its durability comes from its profile: `durability.replicated-asynchronously` by default, `durability.durable` with `postgresql-standalone` or `postgresql-synchronous`.
+- etcd and Consul keep `durability.durable`, and `consistency.linearizable-across-failover` with their default profiles, `etcd-cluster` and `consul-cluster`.
+- Every provider has the server measure a time to live, except Consul for leases, semaphores, elections, claims, records, occurrences, sets and counters, which keep `expiry.caller-clock`.
+- Consul has no transactions.
+
+The [provider comparison](/providers/choose-a-provider/) puts these side by side. The decision behind this design is [ADR-1002](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1002-primitives-declare-guarantees-and-the-composition-refuses-a-requirement-no-provider-meets.md).

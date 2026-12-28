@@ -6,13 +6,21 @@ hero:
   tagline: >-
     Decide which node runs the job, who is still alive and what has already happened, on the server your cluster
     already runs.
+  actions:
+    - text: Get started
+      link: /start/quick-start/
+      icon: right-arrow
+      variant: primary
+    - text: Why coordination
+      link: /start/why-coordination/
+      variant: secondary
 ---
 
-import { CardGrid, LinkCard } from '@ncodegroup/docs/components';
+import { Badges, Card, CardGrid, LinkCard, Situations } from '@ncodegroup/docs/components';
 
 **Why it is needed.** Run an application on more than one node and some questions stop having an obvious answer. Which node runs tonight's invoices? Is the node that held the printer still alive? Did another node already handle this webhook? Has this customer used up the hour's quota? A `lock` statement or an in-memory counter answers them inside one process only, and a wrong answer means the invoices go out twice.
 
-Each answer can be built by hand on a server the cluster already runs, and each has details that are easy to miss: a lock whose owner paused and came back, a counter that never expires, a change that happened while the connection was down. NCode.Coordination packages the answers as fourteen small building blocks, called *primitives*, behind .NET interfaces that are the same on in-process memory, Valkey or Garnet, PostgreSQL, etcd and Consul. Each provider declares what it guarantees, and the host refuses to start when a feature needs more than its provider gives.
+Each answer can be built by hand on a server the cluster already runs, and each has details that are easy to miss: a lock whose owner paused and came back, a counter that never expires, a change that happened while the connection was down. NCode.Coordination packages the answers as fourteen small building blocks, called *primitives*, each of which answers one such question, behind .NET interfaces that are the same on in-process memory, Valkey or Garnet, PostgreSQL, etcd and Consul. Each provider, the place that keeps the shared state, declares what it guarantees, and the host refuses to start when a feature needs more than its provider gives.
 
 **Where it is useful.** Reach for it when:
 
@@ -28,5 +36,76 @@ An application that only ever runs as one process doesn't need it, and it is not
 
 <CardGrid>
   <LinkCard title="Quick start" description="Install the package, start a host and take a lease that only one caller can hold." href="/start/quick-start/" />
+  <LinkCard title="Why coordination" description="The questions a cluster has to answer, and what goes wrong without them." href="/start/why-coordination/" />
+  <LinkCard title="The primitives" description="The fourteen building blocks in plain words, each with its guide and example." href="/start/primitives/" />
   <LinkCard title="API reference" description="Every public type and member, generated from the code." href="/reference/api/" />
 </CardGrid>
+
+## At a glance
+
+One node at a time runs the invoices: the sample takes a lease, a claim on a resource that one caller holds for a set time, through `leases`, the `ILeaseService` from the host's services, and `cancellationToken`.
+
+```cs snippet=LeaseGuide
+```
+
+- `TryAcquireAsync` answers at once: the lease is acquired, or another holder has it and the node moves on.
+- `RenewAsync` extends the lease, and returns false once it has ended, so the work stops.
+- `ReleaseAsync` gives the lease back in a `finally`, with `CancellationToken.None`, even when the work throws.
+
+The [lease guide](/guides/lease/) tells the rest.
+
+## What it does, and what it does not
+
+<CardGrid>
+<Card title="It does">
+
+- Decide which node owns a resource, leads a role or runs a job.
+- Tell which nodes are alive, and free what a stopped node held.
+- Handle a message once, count a shared quota and hand out unique numbers.
+- Tell nodes when shared state changes.
+- Run the same code on in-process memory, Valkey or Garnet, PostgreSQL, etcd and Consul.
+
+</Card>
+<Card title="It does not">
+
+- Store your data: each value is small, at most 64 KiB.
+- Queue or deliver messages: a notification only says that something changed.
+- Cache your data, though it tells every node's cache what to drop.
+- Help an application that runs as one process only.
+
+</Card>
+</CardGrid>
+
+## Find your situation
+
+<Situations>
+
+- **One node at a time must…**
+  - [own a resource for a while](/guides/lease/)
+  - [lead the others in a role](/guides/election/)
+  - [run a job once per day or hour](/guides/claim/)
+- **The nodes together must…**
+  - [use at most a few of something at once](/guides/semaphore/)
+  - [share a count or a quota](/guides/counter/)
+  - [hand out numbers no two share](/guides/sequence/)
+- **A node must know…**
+  - [that it is alive, and free what it holds when it stops](/guides/session/)
+  - [which other nodes are alive](/guides/membership/)
+  - [when something changed](/guides/notification/)
+- **Shared state must…**
+  - [hold a small value that nodes change safely](/guides/record/)
+  - [tell a node when a value changes](/guides/record-watch/)
+  - [change several values together or not at all](/guides/transaction/)
+  - [handle each message or payment once](/guides/occurrence/)
+  - [list members that drop off on their own](/guides/set/)
+
+</Situations>
+
+## In the package
+
+<Badges />
+
+- Eight packages: `NCode.Coordination.Abstractions`, `NCode.Coordination`, `NCode.Coordination.Hosting`, the providers `NCode.Coordination.Resp`, `NCode.Coordination.PostgreSql`, `NCode.Coordination.Etcd` and `NCode.Coordination.Consul`, and `NCode.Coordination.Testing` for tests.
+- Licensed under Apache-2.0.
+- Metrics and traces for every operation, listed in the [metrics catalog](https://github.com/NCodeGroup/Coordination/blob/main/docs/metrics.md).
+- Report a weakness as the [security policy](https://github.com/NCodeGroup/Coordination/blob/main/SECURITY.md) says.

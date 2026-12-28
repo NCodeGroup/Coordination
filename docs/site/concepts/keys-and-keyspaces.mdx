@@ -1,0 +1,40 @@
+---
+title: Keys and keyspaces
+description: How every piece of shared state gets its address, a keyspace for the application or tenant and a key inside it.
+---
+
+Every piece of shared state, such as a lease, a record or a counter, lives at an address. The address has two parts: a keyspace, the part of the shared state one application or tenant owns, and a key, the name of one entry inside it. A provider, the place that keeps the state, stores each key apart from every other, so two keys never mix.
+
+## Keyspaces
+
+A keyspace starts with a cluster name: 1 to 63 lowercase letters, digits and `-`, starting and ending with a letter or a digit, such as `prod`. Up to eight segments follow it, such as a cell and a tenant. `new Keyspace("prod")` makes one, and its text form joins the parts with `/`, such as `prod/cell-1/42`.
+
+## Keys
+
+A key is a keyspace followed by 1 to 16 segments. `keyspace.CreateKey("invoice-run")` makes one, and its text form puts a `:` after the keyspace, such as `prod/cell-1:refresh/42`. You never build a key by joining strings yourself, so two keys can't collide by accident, and each provider stores keys in the form its server needs.
+
+## Segments
+
+Each segment is one of three kinds:
+
+- text, of 1 to 256 characters;
+- a number, a 64-bit integer;
+- a UUID.
+
+A string, a `long` or a `Guid` turns into a segment where one is expected. Segments of different kinds are never equal: the text `"1"` is not the number 1.
+
+## Prefixes
+
+A key is a prefix of another when both are in the same keyspace and the other's segments start with its segments. Listing records and watching for changes can take a prefix, such as every flag under `flags`, and include the prefix's own record.
+
+## One keyspace per tenant
+
+A keyspace is the unit a provider spreads and orders by. Each keyspace numbers its own writes with a revision, a number that grows with every write in it, and a transaction or a batch of counter increments stays inside one keyspace. Give each tenant or cluster its own keyspace, and never make one per request: the RESP provider keeps a keyspace in one slot of a Valkey cluster, and the PostgreSQL provider keeps a row in memory for each keyspace.
+
+## Good to know
+
+- A ready-made recipe, such as a lock, adds one segment below your key for its own state, so a key you pass to a recipe has at most 15 segments.
+- Logs and traces never record a key or a segment, since one can name a tenant.
+- A binding, which tells the host which provider serves which keys, can cover one keyspace and the keyspaces below it. A key goes to the binding with the longest keyspace that covers it, else to the binding with no keyspace. The [provider comparison](/providers/choose-a-provider/) shows two providers mixed this way.
+
+The [keys and keyspaces](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/keys-and-keyspaces.md) page of the architecture tells the whole design.
