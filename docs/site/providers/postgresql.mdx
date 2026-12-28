@@ -11,7 +11,7 @@ The PostgreSQL provider keeps coordination state in tables of one schema in a Po
 
 - Your application already uses PostgreSQL 15 or later.
 - State must survive a restart of the server, and you don't want to run another server for coordination.
-- You want to choose, by profile, how much a failover of the database may lose.
+- You want a profile that matches how your database replicates, from one server to a synchronous standby.
 
 ## Choose another when
 

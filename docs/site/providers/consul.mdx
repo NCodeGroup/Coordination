@@ -10,13 +10,13 @@ The Consul provider keeps coordination state in the key-value store of Consul 2.
 ## Choose it when
 
 - Your platform already runs Consul, such as for service discovery.
-- A failover must never lose a lease, an election or a record the server acknowledged.
+- A failover must never lose a lease (a claim on a resource that one caller holds for a set time), a leader election or a record the server acknowledged.
 - You don't need transactions.
 
 ## Choose another when
 
 - You need transactions: choose [etcd](/providers/etcd/).
-- You need expiry measured by the server for every primitive, or times to live shorter than 10 seconds: choose [RESP](/providers/resp/), [PostgreSQL](/providers/postgresql/) or [etcd](/providers/etcd/).
+- You need expiry measured by the server for every primitive, or sessions that last less than 10 seconds: choose [RESP](/providers/resp/), [PostgreSQL](/providers/postgresql/) or [etcd](/providers/etcd/).
 
 ## Set it up
 
@@ -47,7 +47,7 @@ Counter batches are also atomic across partitions (`atomicity.across-partitions`
 ## Good to know
 
 - Transactions are unsupported: Consul's transactions compare no values and have no else branch. A binding that lists them fails the start and gives that reason.
-- A session lasts at least 10 seconds, and Consul can end one that nobody renews up to twice its time to live late. A holder relies on its own deadline and its fencing token.
+- A session lasts at least 10 seconds, and Consul can end one that nobody renews up to twice its time to live late. A holder relies on its own deadline and on its fencing token, a number that grows with each grant of a lease, so that a store can refuse a write from an earlier holder.
 - A counter, a sequence or a topic that many callers write at once can fail as `unavailable`, with nothing written. Retry such a call.
 - A topic keeps its last `MessagesPerTopic` messages, 16 by default and 1 to 64. A subscriber further behind resyncs.
 - The token's policy needs write on `key_prefix "ncode-coordination/"` and on `session_prefix ""`.

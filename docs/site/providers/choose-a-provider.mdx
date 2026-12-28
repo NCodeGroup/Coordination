@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-A provider is where the library keeps coordination state: in the process's memory or on a server your cluster runs. The code that takes a lease or reads a record is the same for every provider, so the choice is about your servers and about what a failure may lose.
+A provider is where the library keeps coordination state: in the process's memory or on a server your cluster runs. The code that takes a lease (a claim on a resource that one caller holds for a set time) or reads a record is the same for every provider, so the choice is about your servers and about what a failure may lose.
 
 ## The providers
 
@@ -47,7 +47,7 @@ Each provider declares these guarantees, and the host's start checks them: a fea
 
 ## Mix providers
 
-One host can use several providers. Each binding can name a keyspace, and a key goes to the binding with the longest keyspace that covers it, or else to the binding without a keyspace. Here the keyspace `billing` goes to etcd, and everything else to Valkey:
+One host can use several providers. A binding ties a provider to the primitives it serves, the library's building blocks such as the lease and the record. Each binding can name a keyspace, a named area of state such as one tenant's, and a key goes to the binding with the longest keyspace that covers it, or else to the binding without a keyspace. Here the keyspace `billing` goes to etcd, and everything else to Valkey:
 
 ```cs snippet=MixProviders
 ```

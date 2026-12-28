@@ -9,7 +9,7 @@ The etcd provider keeps coordination state on etcd 3.5 or later, a key-value sto
 
 ## Choose it when
 
-- A failover must never lose a lease, an election or a record the server acknowledged.
+- A failover must never lose a lease (a claim on a resource that one caller holds for a set time), a leader election or a record the server acknowledged.
 - You need every primitive, transactions included.
 - Your platform already runs etcd, or you are ready to run it.
 

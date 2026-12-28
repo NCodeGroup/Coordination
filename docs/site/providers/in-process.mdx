@@ -15,7 +15,7 @@ The in-process provider keeps all coordination state in the memory of the proces
 
 ## Choose another when
 
-- Two or more nodes must agree. Each node would keep its own state, so two nodes could hold the same lease at once. A server provider shares one state between them: [Choose a provider](/providers/choose-a-provider/) compares them.
+- Two or more nodes must agree. Each node would keep its own state, so two nodes could each hold the same lease at once. A lease is a claim on a resource that one caller holds for a set time, such as the right to run a job. A server provider shares one state between them: [Choose a provider](/providers/choose-a-provider/) compares them.
 - State must outlive a restart. A restart of the process loses everything this provider holds.
 
 ## Set it up
@@ -28,7 +28,7 @@ dotnet add package NCode.Coordination
 ```
 
 - `AddInProcessProvider()` registers the provider, under the name `InProcessCoordinationBuilderExtensions.ProviderName`.
-- The binding sends every primitive the provider supports to it.
+- The binding, made with `Bind`, sends every primitive the provider supports to it. A primitive is one of the library's building blocks, such as a lease, a record or a counter.
 - `UseSingleNode()` declares that every caller is in this process. A feature that requires a consistency that holds until failover, or across failover, then accepts this provider. Without it, the host's start fails for such a feature and names it.
 
 ## What it guarantees
@@ -44,6 +44,6 @@ Record watches and notifications are delivered at most once, and a subscriber is
 
 ## Good to know
 
-- A watch can replay the last 1,024 changes of a keyspace. A watcher further behind is told to resync.
+- A watch can replay the last 1,024 changes of a keyspace, a named area of state such as one tenant's. A watcher further behind is told to resync.
 - The provider serves every primitive, transactions included.
 - The [package's readme](https://github.com/NCodeGroup/Coordination/blob/main/src/NCode.Coordination/README.md) describes the composition and the recipes that come with it.
