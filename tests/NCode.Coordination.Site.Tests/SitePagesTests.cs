@@ -84,6 +84,7 @@ public sealed partial class SitePagesTests
     public void Samples_WhenDefined_AreEachShownOnAPage()
     {
         var expected = GetDefinedSnippetKeys();
+        Assert.NotEmpty(expected);
 
         var actual = GetShownSnippetKeys();
 
@@ -100,10 +101,10 @@ public sealed partial class SitePagesTests
     [GeneratedRegex(@"\]\(/examples/([a-z-]+)/\)")]
     private static partial Regex ExampleLinkRegex();
 
-    [GeneratedRegex(@"^\s*// begin-snippet: (\S+)\s*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^[ \t]*// begin-snippet: (\S+)[ \t\r]*$", RegexOptions.Multiline)]
     private static partial Regex SnippetDefinitionRegex();
 
-    [GeneratedRegex(@"^```cs snippet=(\S+)\s*$", RegexOptions.Multiline)]
+    [GeneratedRegex(@"^```cs snippet=(\S+)[ \t\r]*$", RegexOptions.Multiline)]
     private static partial Regex SnippetUseRegex();
 
     private static List<string> GetPrimitiveNames()
@@ -136,34 +137,34 @@ public sealed partial class SitePagesTests
     {
         var root = GetRepositoryRoot();
         var testsFolder = Path.Combine(root, "tests");
-        var files = Directory.GetFiles(testsFolder, "*.cs", SearchOption.AllDirectories);
-        var keys = new List<string>();
-        foreach (var file in files)
-        {
-            var relative = Path.GetRelativePath(testsFolder, file);
-            var parts = relative.Split(Path.DirectorySeparatorChar);
-            if (parts.Any(part => SkippedFolders.Contains(part, StringComparer.Ordinal)))
-                continue;
-
-            var text = File.ReadAllText(file);
-            var matches = SnippetDefinitionRegex().Matches(text);
-            var fileKeys = matches.Select(match => match.Groups[1].Value);
-            keys.AddRange(fileKeys);
-        }
-
-        var sorted = keys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
-        return sorted.ToList();
+        var allFiles = Directory.GetFiles(testsFolder, "*.cs", SearchOption.AllDirectories);
+        var files = allFiles.Where(file => !IsInSkippedFolder(testsFolder, file));
+        var regex = SnippetDefinitionRegex();
+        return CollectSnippetKeys(files, regex);
     }
 
     private static List<string> GetShownSnippetKeys()
     {
         var siteFolder = GetSiteFolder();
         var files = Directory.GetFiles(siteFolder, "*.mdx", SearchOption.AllDirectories);
+        var regex = SnippetUseRegex();
+        return CollectSnippetKeys(files, regex);
+    }
+
+    private static bool IsInSkippedFolder(string root, string file)
+    {
+        var relative = Path.GetRelativePath(root, file);
+        var parts = relative.Split(Path.DirectorySeparatorChar);
+        return parts.Any(part => SkippedFolders.Contains(part, StringComparer.Ordinal));
+    }
+
+    private static List<string> CollectSnippetKeys(IEnumerable<string> files, Regex regex)
+    {
         var keys = new List<string>();
         foreach (var file in files)
         {
             var text = File.ReadAllText(file);
-            var matches = SnippetUseRegex().Matches(text);
+            var matches = regex.Matches(text);
             var fileKeys = matches.Select(match => match.Groups[1].Value);
             keys.AddRange(fileKeys);
         }
