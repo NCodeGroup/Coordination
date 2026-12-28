@@ -1,0 +1,47 @@
+---
+title: Why coordination
+description: The questions an application on several nodes has to answer, why the obvious answers fail, and where NCode.Coordination helps.
+---
+
+Run an application on one node, and everything it knows is in one process: a `lock` statement keeps two threads apart, and a counter in memory counts every request. Run it on several nodes, such as the pods of a deployment, and each node knows only its own process. The nodes now need a shared place to agree on some answers. Coordination is that agreement.
+
+## The questions a cluster has to answer
+
+- **Who does it?** Which node runs tonight's invoices, or leads the others?
+- **Who is alive?** Did the node that held the printer crash, so another can take over?
+- **Did it happen already?** Did another node already handle this webhook or payment?
+- **How much is left?** Has this customer used up the hour's quota across every node?
+- **What changed?** Did a setting change, so every node must reload it?
+
+## Why the obvious answers fail
+
+Each answer can be built by hand on a server the cluster already runs, such as Valkey or PostgreSQL, and each has details that are easy to miss:
+
+- **A pause.** A node takes a lock, pauses for garbage collection, and wakes up after its lock ran out and another node took it. Both now write. A fencing token, a number that grows with each new owner and that the store checks, refuses the late write.
+- **A crash.** A node dies while it holds a lock, and nothing ever frees it. A session, a node's liveness that it keeps renewing, ends when the renewals stop, and frees everything tied to it.
+- **A missed change.** A node watching for changes loses its connection, and changes made meanwhile are gone. A revision, a number that grows with every write, lets the node notice the gap and resync: read the state again.
+- **A counter that never ends.** A quota counter outlives its hour because nothing expires it. A time to live, given as a duration and measured by the server, ends it.
+- **Clocks that disagree.** Two nodes compare times read on different clocks. Durations measured on one clock don't depend on the others.
+
+## What NCode.Coordination gives you
+
+The library packages the answers as fourteen small building blocks, called primitives, each a .NET interface that answers one question. A provider, the place that keeps the shared state, serves them: in-process memory, Valkey or Garnet, PostgreSQL, etcd or Consul. Your code is the same on every provider. Each provider declares what it guarantees, such as whether a write survives a failover, and the host refuses to start when a feature needs more than its provider gives.
+
+[The primitives](/start/primitives/) lists the fourteen in plain words, each with what it is for.
+
+## Where it is useful
+
+- One node at a time must run a job, or lead the others.
+- The nodes together may use only so many of something, such as calls to a partner's API.
+- A message, webhook or payment can arrive twice and must count once.
+- A quota or a rate limit is shared by every node.
+- Nodes must know which of them are alive, or hear that something changed.
+
+## Where it is not
+
+- An application that runs as one process: a `lock` statement and memory do the job.
+- Storing data: a value is at most 64 KiB, and the library keeps coordination state, not your records.
+- Delivering messages: a notification says that something changed, and carries no guarantee that each listener gets it. Use a message broker to deliver work.
+- Caching: it tells every node's cache what to drop, but keeps no cache itself.
+
+Ready to try it? The [quick start](/start/quick-start/) takes a lease in a few minutes.
