@@ -42,7 +42,9 @@ public sealed class RecordWatchSamples
                 cancellationToken
             );
             if (!changed.IsWritten)
-                throw new InvalidOperationException("Another node changed the theme first.");
+                throw new InvalidOperationException(
+                    "Another node changed or deleted the theme first."
+                );
 
             // Follow the changes after this node's write, so none in between is missed.
             await foreach (

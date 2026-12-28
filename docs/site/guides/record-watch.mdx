@@ -36,7 +36,7 @@ The sample writes a record through `records`, the `IRecordService`, then follows
 ```
 
 - `CreateAsync` writes the theme and answers its `Revision`.
-- `CompareAndSwapAsync` stands in for another node changing the theme after that write. The sample stops with an exception when the swap isn't written, which means another node changed the theme first.
+- `CompareAndSwapAsync` stands in for another node changing the theme after that write. The sample stops with an exception when the swap isn't written, which means another node changed or deleted the theme first.
 - `WatchKeyAsync` follows the key after that revision, so the change written since is not missed.
 - A resync makes the loop read the record again. A write carries the record in `Record`, and a delete carries none, so the loop waits for the next change.
 
