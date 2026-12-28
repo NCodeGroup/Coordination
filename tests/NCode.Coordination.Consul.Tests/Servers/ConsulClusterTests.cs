@@ -41,6 +41,8 @@ public sealed class ConsulClusterTests : IDisposable
 
     private const string NoHandshakeTimeout = "0s";
 
+    private const string DefaultHandshakeTimeout = "5s";
+
     private const string EveryServersNode = """[{"Node":"c0"},{"Node":"c1"},{"Node":"c2"}]""";
 
     private const string SecondServersNodeMissing = """[{"Node":"c0"},{"Node":"c2"}]""";
@@ -59,6 +61,27 @@ public sealed class ConsulClusterTests : IDisposable
     private static Uri Unreachable { get; } = new("http://127.0.0.1:1/");
 
     private static ReadOnlyMemory<byte> Value { get; } = "v"u8.ToArray();
+
+    private static async ValueTask<string?> ReadRpcHandshakeTimeoutAsync(
+        string release,
+        CancellationToken cancellationToken
+    )
+    {
+        var image = ConsulImages.Of(release);
+        await using var cluster = await ConsulCluster.StartAsync(
+            image,
+            SingleServerCount,
+            cancellationToken
+        );
+        using var client = new HttpClient();
+        var requestUri = new Uri(cluster.Address, AgentSelfPath);
+
+        var body = await client.GetStringAsync(requestUri, cancellationToken);
+        var agent = JsonSerializer.Deserialize<JsonElement>(body);
+        var debug = agent.GetProperty(DebugConfigProperty);
+
+        return debug.GetProperty(HandshakeTimeoutProperty).GetString();
+    }
 
     private ConsulTestScope Scope { get; } = new();
 
@@ -261,21 +284,21 @@ public sealed class ConsulClusterTests : IDisposable
     public async Task StartAsync_OnRelease20_TurnsOffTheRpcHandshakeTimeout(string release)
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var image = ConsulImages.Of(release);
-        await using var cluster = await ConsulCluster.StartAsync(
-            image,
-            SingleServerCount,
-            cancellationToken
-        );
-        using var client = new HttpClient();
-        var requestUri = new Uri(cluster.Address, AgentSelfPath);
 
-        var body = await client.GetStringAsync(requestUri, cancellationToken);
-        var agent = JsonSerializer.Deserialize<JsonElement>(body);
-        var debug = agent.GetProperty(DebugConfigProperty);
-        var timeout = debug.GetProperty(HandshakeTimeoutProperty).GetString();
+        var timeout = await ReadRpcHandshakeTimeoutAsync(release, cancellationToken);
 
         Assert.Equal(NoHandshakeTimeout, timeout);
+    }
+
+    [ConsulServerTheory]
+    [InlineData(ConsulImages.Release21)]
+    public async Task StartAsync_OnRelease21_KeepsTheDefaultRpcHandshakeTimeout(string release)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        var timeout = await ReadRpcHandshakeTimeoutAsync(release, cancellationToken);
+
+        Assert.Equal(DefaultHandshakeTimeout, timeout);
     }
 
     #endregion
