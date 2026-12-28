@@ -1,0 +1,57 @@
+---
+title: Tell every node something changed
+description: A notification tells the nodes that are listening that something changed, so they can reload what they hold.
+sidebar:
+  label: 'Notification: a signal'
+---
+
+import { Pitfalls } from '@ncodegroup/docs/components';
+
+A notification is a short signal that tells the listening nodes something changed. It works like a tap on the shoulder: it says "look", and the node that was tapped goes and looks.
+
+## When to use it
+
+- Drop a cached price when it changes.
+- Reload settings when they change.
+- Wake idle workers when there is work for them.
+
+**Reach for something else when** a message must not be lost: use a message broker, a service that keeps each message until someone takes it. When you need the latest value, use a record, a value kept under a key, with a record watch.
+
+## How it works
+
+- A topic is a key, a name in a keyspace, which is a named area of the shared store that keeps one application's state apart from another's. The provider is the store that keeps the state.
+- `INotificationService.PublishAsync` sends up to 4,096 bytes on a topic. The bytes name what changed, never the state itself.
+- `SubscribeAsync` streams `Notification`s until it is cancelled or the provider fails.
+- Delivery is at most once and in order. Nothing is kept for a node that is not listening.
+- The first notification is a resync, a signal to reload what the topic covers. So is the one after a gap or a reconnection.
+- With every provider built so far, a missed message is followed by a resync.
+
+The [notifications and watches](https://github.com/NCodeGroup/Coordination/blob/main/docs/architecture/notifications-and-watches.md) page of the architecture tells the whole design.
+
+## Use it
+
+The sample subscribes to the topic `prices-changed` in the keyspace `shop` through `notifications`, the `INotificationService` from the host's services, and `cancellationToken`.
+
+```cs snippet=NotificationGuide
+```
+
+- `SubscribeAsync` streams the topic's notifications, and the first one is a resync.
+- On the resync, the sample counts a reload and calls `PublishAsync` to stand in for another node announcing a change.
+- The next notification carries the payload `lamp`, and the loop ends at that first message.
+
+The [notification example](/examples/notification/) drops a cached price when it changes.
+
+## Pitfalls
+
+<Pitfalls>
+
+- **Sending the data or the work.**
+  - *You write* a notification that carries the new data, or the job to run.
+  - *What happens:* a node that was not listening misses the message, and the data or the job is lost.
+  - *Write instead:* store the state somewhere the nodes can read, and publish only what changed.
+- **Ignoring a resync.**
+  - *You write* a subscribe loop that handles each payload and skips the first notification.
+  - *What happens:* after a gap or a reconnection, the node keeps what it held, and it never learns what it missed.
+  - *Write instead:* when `IsResync` is true, reload what the topic covers.
+
+</Pitfalls>
