@@ -17,7 +17,7 @@ A session is a node's sign that it is alive: it lasts as long as the node keeps 
 
 ## How it works
 
-- `ISessionService.OpenAsync` opens a session in a keyspace with a time to live, and returns a `SessionGrant`: its `Id` and the time to live the provider granted, never shorter than the one asked for.
+- `ISessionService.OpenAsync` opens a session in a keyspace, a named area of the shared store that keeps one application's state apart from another's, with a time to live, how long the session lasts without a renewal, and returns a `SessionGrant`: its `Id` and the time to live the provider, the store that keeps the state, granted, never shorter than the one asked for.
 - `KeepAliveAsync` renews the session for its time to live. Its result's `IsRenewed` is false once the session has ended.
 - `CloseAsync` ends the session and everything tied to it. Closing a session that has already ended succeeds.
 - `WaitForEndAsync` completes when the session ends, by a close or by expiry.
