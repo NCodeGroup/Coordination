@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Text.RegularExpressions;
+using Xunit.Sdk;
 
 namespace NCode.Coordination.Site.Tests;
 
@@ -12,6 +13,7 @@ public sealed partial class SitePagesTests
     private const char LabelCharacter = 'x';
     private const string SampleLabel = "Send the digest once";
     private const string SampleTitle = "Choose a provider";
+    private const string SamplePageFile = "docs/site/sample.mdx";
 
     private static readonly string[] SkippedFolders = ["bin", "obj", "TestResults"];
 
@@ -127,7 +129,7 @@ public sealed partial class SitePagesTests
         foreach (var file in files)
         {
             var page = File.ReadAllText(file);
-            var label = GetPageSidebarLabel(page);
+            var label = GetPageSidebarLabel(file, page);
             if (IsTooLong(label))
                 tooLong.Add($"{file}: {label}");
         }
@@ -145,7 +147,7 @@ public sealed partial class SitePagesTests
         const string page =
             $"---\ntitle: Send the daily digest once\nsidebar:\n  label: '{SampleLabel}'\n---\n\nText.\n";
 
-        var label = GetPageSidebarLabel(page);
+        var label = GetPageSidebarLabel(SamplePageFile, page);
 
         Assert.Equal(SampleLabel, label);
     }
@@ -155,9 +157,55 @@ public sealed partial class SitePagesTests
     {
         const string page = $"---\ntitle: {SampleTitle}\ndescription: Pick one.\n---\n\nText.\n";
 
-        var label = GetPageSidebarLabel(page);
+        var label = GetPageSidebarLabel(SamplePageFile, page);
 
         Assert.Equal(SampleTitle, label);
+    }
+
+    [Fact]
+    public void GetPageSidebarLabel_WhenTheLabelIsDoubleQuoted_ReturnsTheLabel()
+    {
+        const string page =
+            $"---\ntitle: {SampleTitle}\nsidebar:\n  label: \"{SampleLabel}\"\n---\n\nText.\n";
+
+        var label = GetPageSidebarLabel(SamplePageFile, page);
+
+        Assert.Equal(SampleLabel, label);
+    }
+
+    [Fact]
+    public void GetPageSidebarLabel_WhenAPageWithCrlfLineEndingsSetsALabel_ReturnsTheLabel()
+    {
+        const string page =
+            $"---\r\ntitle: {SampleTitle}\r\nsidebar:\r\n  label: '{SampleLabel}'\r\n---\r\n\r\nText.\r\n";
+
+        var label = GetPageSidebarLabel(SamplePageFile, page);
+
+        Assert.Equal(SampleLabel, label);
+    }
+
+    [Fact]
+    public void GetPageSidebarLabel_WhenAPageWithCrlfLineEndingsSetsNoLabel_ReturnsTheTitle()
+    {
+        const string page =
+            $"---\r\ntitle: {SampleTitle}\r\ndescription: Pick one.\r\n---\r\n\r\nText.\r\n";
+
+        var label = GetPageSidebarLabel(SamplePageFile, page);
+
+        Assert.Equal(SampleTitle, label);
+    }
+
+    [Fact]
+    public void GetPageSidebarLabel_WhenSidebarHasAValueOnItsLine_FailsNamingThePage()
+    {
+        const string page =
+            $"---\ntitle: {SampleTitle}\nsidebar: {{ label: '{SampleLabel}' }}\n---\n\nText.\n";
+
+        var exception = Assert.Throws<FalseException>(() =>
+            GetPageSidebarLabel(SamplePageFile, page)
+        );
+
+        Assert.Contains(SamplePageFile, exception.Message, StringComparison.Ordinal);
     }
 
     #endregion
@@ -214,6 +262,9 @@ public sealed partial class SitePagesTests
         RegexOptions.Multiline
     )]
     private static partial Regex SidebarLabelRegex();
+
+    [GeneratedRegex(@"^sidebar:[ \t]*[^ \t\r\n#]", RegexOptions.Multiline)]
+    private static partial Regex InlineSidebarRegex();
 
     private static List<string> GetPrimitiveNames()
     {
@@ -281,12 +332,19 @@ public sealed partial class SitePagesTests
         return sorted.ToList();
     }
 
-    private static string GetPageSidebarLabel(string page)
+    private static string GetPageSidebarLabel(string file, string page)
     {
         var frontMatterRegex = FrontMatterRegex();
         var frontMatterMatch = frontMatterRegex.Match(page);
-        Assert.True(frontMatterMatch.Success, "The page has no front matter.");
+        Assert.True(frontMatterMatch.Success, $"{file} has no front matter.");
         var frontMatter = frontMatterMatch.Groups[1].Value;
+
+        var inlineRegex = InlineSidebarRegex();
+        var inlineMatch = inlineRegex.Match(frontMatter);
+        Assert.False(
+            inlineMatch.Success,
+            $"{file} sets sidebar: on one line, which this test can't read; put label: on a line of its own under it."
+        );
 
         var labelRegex = SidebarLabelRegex();
         var labelMatch = labelRegex.Match(frontMatter);
@@ -295,7 +353,7 @@ public sealed partial class SitePagesTests
 
         var titleRegex = TitleRegex();
         var titleMatch = titleRegex.Match(frontMatter);
-        Assert.True(titleMatch.Success, "The page has no title.");
+        Assert.True(titleMatch.Success, $"{file} has no title.");
         return Unquote(titleMatch.Groups[1].Value);
     }
 
