@@ -38,8 +38,11 @@ requires it like any other ([guarantees](guarantees.md)):
 - `expiry.caller-clock`: the provider measures every duration on the clock of the calling node, because its server has
   no expiry of its own. A feature that requires the server's clock refuses such a provider at startup.
 
-Every built provider declares the server's clock for every primitive that expires. The in-process provider is its own
-server and measures on the host's `TimeProvider`, which a test controls.
+The in-process, RESP, PostgreSQL and etcd providers declare the server's clock for every primitive that expires. The
+Consul provider declares the caller's clock for records, occurrences, sets, counters, leases, semaphores, elections and
+claims, because Consul's key-value store has no expiry of its own, and the server's clock for sessions and membership,
+whose expiry Consul measures ([guarantees](guarantees.md#what-the-providers-declare)). The in-process provider is its
+own server and measures on the host's `TimeProvider`, which a test controls.
 
 ## Time Windows
 
@@ -78,7 +81,8 @@ deadline ([sessions-and-ownership](sessions-and-ownership.md)). The hosting's de
 
 ## Sliding Expiry
 
-Extending a lifetime is a write that carries a new duration, measured from when the server applies it:
+Extending a lifetime is a write that carries a new duration, measured from when the server applies it, or, on the
+caller's clock, from when the caller sends it:
 
 - a record's compare-and-swap carries a lifetime that replaces the record's;
 - a set's add replaces the expiry of a member that is present;
@@ -92,3 +96,4 @@ its window.
 - [ADR-1008](../decisions/1008-expiry-is-a-duration-on-the-providers-declared-clock-and-an-instant-becomes-one-at-the-caller-with-an-allowance-for-skew.md): Expiry is a duration on the provider's declared clock, and an instant becomes one at the caller with an allowance for skew
 - [ADR-1015](../decisions/1015-occurrences-fail-closed-windows-align-to-the-epoch-and-notifications-number-each-topics-messages.md): Occurrences fail closed, windows align to the epoch, and notifications number each topic's messages
 - [ADR-1018](../decisions/1018-a-holders-local-deadline-starts-before-its-request-and-ends-an-allowance-for-drift-before-the-time-to-live.md): A holder's local deadline starts before its request and ends an allowance for drift before the time to live
+- [ADR-1041](../decisions/1041-consul-state-lives-in-kv-paths-of-escaped-segments-revised-by-consuls-index-and-expired-on-the-callers-clock.md): Consul state lives in KV paths of escaped segments, revised by Consul's index and expired on the caller's clock

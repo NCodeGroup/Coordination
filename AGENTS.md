@@ -16,6 +16,7 @@ For an agent working for someone without write access to this repository. First 
 - `.github/instructions/csharp.instructions.md` — C# conventions, from the project template; read it before editing `.cs` files.
 - `.github/instructions/csharp-tests.instructions.md` — C# test conventions, from the project template; read it too before editing a test project's `.cs` files.
 - @.github/instructions/project-csharp-tests.instructions.md — this project's own C# test conventions, which add to the template's; read it too before editing a test project's `.cs` files.
+- @.github/instructions/project-site.instructions.md — this project's own rules for the documentation site's pages, samples and tests, and for the plans that write them; read it before editing `docs/site/` or `tests/NCode.Coordination.Site.Tests/`, or planning such a change.
 - `docs/decisions/` — this project's architecture decision records, and in `project-template/` the template's; read the ones a change touches before deciding otherwise.
 - @ORIGINALITY.md — the hard requirement that no part of this product is a derivative work of another project, and the
   method that meets it. It binds every agent and every instruction an agent gives a subagent, workflow or other
