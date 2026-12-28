@@ -33,7 +33,7 @@ public sealed class RecordWatchSamples
         if (created.Revision is { } revision)
         {
             // Stands in for another node changing the theme after this node's write.
-            await records.CompareAndSwapAsync(
+            var changed = await records.CompareAndSwapAsync(
                 key,
                 revision,
                 dark,
@@ -41,6 +41,8 @@ public sealed class RecordWatchSamples
                 null,
                 cancellationToken
             );
+            if (!changed.IsWritten)
+                throw new InvalidOperationException("Another node changed the theme first.");
 
             // Follow the changes after this node's write, so none in between is missed.
             await foreach (
@@ -75,8 +77,7 @@ public sealed class RecordWatchSamples
         var records = services.GetRequiredService<IRecordService>();
         var watches = services.GetRequiredService<IRecordWatchService>();
         var cancellationToken = TestContext.Current.CancellationToken;
-        var shop = new Keyspace("shop");
-        var checkout = shop.CreateKey("flags", "checkout");
+        var checkout = new Keyspace("shop").CreateKey("flags", "checkout");
         var enabled = "on"u8.ToArray();
         var lifetime = RecordLifetime.Persistent;
         await records.CreateAsync(checkout, enabled, lifetime, null, cancellationToken);
@@ -121,8 +122,13 @@ public sealed class RecordWatchSamples
         // end-snippet
 
         var searchValue = flags[search].Value.ToArray();
-        Assert.Contains(checkout, flags.Keys);
+        HashSet<CoordinationKey> expectedKeys = [checkout, search];
+        var keys = flags.Keys.ToHashSet();
+        Assert.Equal(expectedKeys, keys);
         Assert.Equal(on, searchValue);
+
+        // A resync would have listed again and found both flags, so the watch replayed the write.
+        Assert.Single(page.Records);
     }
 
     #endregion

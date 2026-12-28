@@ -11,7 +11,7 @@ public sealed class OccurrenceSamples
     #region TryRecordAsync Tests
 
     [Fact]
-    public async Task TryRecordAsync_WhenTheMessageIsNew_RecordsItAndThenReportsADuplicate()
+    public async Task TryRecordAsync_WhenTheMessageIsNew_ReportsRecorded()
     {
         await using var services = SampleHost.Create(TimeProvider.System);
         var occurrences = services.GetRequiredService<IOccurrenceService>();
@@ -29,8 +29,23 @@ public sealed class OccurrenceSamples
         // end-snippet
 
         Assert.Equal(OccurrenceStatus.Recorded, status);
-        var again = await occurrences.TryRecordAsync(key, timeToLive, null, cancellationToken);
-        Assert.Equal(OccurrenceStatus.Duplicate, again);
+    }
+
+    [Fact]
+    public async Task TryRecordAsync_WhenTheMessageWasRecorded_ReportsDuplicate()
+    {
+        await using var services = SampleHost.Create(TimeProvider.System);
+        var occurrences = services.GetRequiredService<IOccurrenceService>();
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var messageId = Guid.NewGuid();
+        var key = new Keyspace("shop").CreateKey("webhook", messageId);
+        var oneDay = TimeSpan.FromDays(1);
+        var timeToLive = new TimeToLive(oneDay);
+        await occurrences.TryRecordAsync(key, timeToLive, null, cancellationToken);
+
+        var status = await occurrences.TryRecordAsync(key, timeToLive, null, cancellationToken);
+
+        Assert.Equal(OccurrenceStatus.Duplicate, status);
     }
 
     [Fact]

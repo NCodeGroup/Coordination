@@ -24,6 +24,8 @@ public sealed class RecordSamples
         var light = "light"u8.ToArray();
         var dark = "dark"u8.ToArray();
         var persistent = RecordLifetime.Persistent;
+
+        // The key is new here, so this first write can't conflict.
         await records.CreateAsync(key, light, persistent, null, cancellationToken);
 
         // Read the record, then write it only if nobody has changed it since.
