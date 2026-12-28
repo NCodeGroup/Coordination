@@ -62,6 +62,15 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
     /// </summary>
     private const string KeepDownServers = "-hcl=autopilot { cleanup_dead_servers = false }";
 
+    // Consul 2.0.4 applies the handshake timeout, 5 seconds by default, also to the wait between two requests on a
+    // reused RPC stream of another server: it closes a stream that waits longer, and a write that a follower then
+    // forwards to the leader on it fails with "rpc error making call: EOF", which the follower's HTTP API answers
+    // with 500. Consul 2.1.1 closes no such stream, so only a server of 2.0 turns the timeout off (#221).
+    /// <summary>
+    /// The configuration that keeps a Consul 2.0 server from closing another server's idle RPC stream.
+    /// </summary>
+    private const string KeepIdleStreams = "-hcl=limits { rpc_handshake_timeout = \"0s\" }";
+
     /// <summary>
     /// The name of the policy that lets the token of the tests read and write the keys of the provider.
     /// </summary>
@@ -267,6 +276,11 @@ internal sealed class ConsulCluster(INetwork network, ImmutableArray<IContainer>
             $"-data-dir={DataPath}",
             Elections,
         ];
+
+        if (string.Equals(shape.Image, ConsulImages.Image20, StringComparison.Ordinal))
+        {
+            command.Add(KeepIdleStreams);
+        }
 
         if (serverCount > 1)
         {
