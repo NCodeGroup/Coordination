@@ -5,7 +5,28 @@
 <!-- /template:package-header -->
 
 The PostgreSQL provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over
-PostgreSQL 15 or later, through Npgsql, in tables of one schema that it migrates.
+PostgreSQL 15 or later, through Npgsql, in tables of one schema that it migrates. State survives a restart of the
+server, and no other server is needed where the application already uses PostgreSQL.
+
+```sh
+dotnet add package NCode.Coordination.PostgreSql
+```
+
+It adds to `NCode.Coordination`, which composes the providers and has the primitives' recipes. The primitives' interfaces
+are the same on every provider, so a host can change providers without changing the code that uses them.
+
+**Choose it when**
+
+- Your application already uses PostgreSQL 15 or later.
+- State must survive a restart, and you don't want to run another server for coordination.
+
+**Choose another when**
+
+- Latency matters most, and losing state at a failover is acceptable: choose RESP.
+- An acknowledged write must survive a failover: choose etcd.
+
+The [documentation site](https://coordination.ncode.io/providers/postgresql/) has the guide to this provider, and its
+[provider comparison](https://coordination.ncode.io/providers/choose-a-provider/) helps to pick one. The rest of this readme is the reference.
 
 ## Adding it
 

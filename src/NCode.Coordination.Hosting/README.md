@@ -7,6 +7,12 @@
 The hosting of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): a node that holds a session for as
 long as its host runs and joins its cluster's membership with it.
 
+```sh
+dotnet add package NCode.Coordination.Hosting
+```
+
+It adds to `NCode.Coordination` and a provider's package, which a host installs besides it.
+
 ## Adding it
 
 ```csharp
@@ -37,5 +43,8 @@ var terms = LeaseTerms.ForSession(session.Id);
 
 A lease bound to the session ends with it; `session.Ended` is a token that is cancelled when it does.
 
-The repository's [README](https://github.com/NCodeGroup/Coordination#readme) has a quick start and the usage of each
-part.
+## Learn more
+
+- [Session guide](https://coordination.ncode.io/guides/session/): what a session is and what ends with it.
+- [Membership guide](https://coordination.ncode.io/guides/membership/): how a node joins its group and how the others see it.
+- [Quick start](https://coordination.ncode.io/start/quick-start/): coordination in a host, in a few lines.

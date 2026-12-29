@@ -8,6 +8,25 @@ The composition, recipes and in-process provider of [NCode.Coordination](https:/
 coordination for the nodes of a cluster, for .NET, over interchangeable providers that each declare the guarantees they
 keep.
 
+```sh
+dotnet add package NCode.Coordination
+```
+
+## What it gives you
+
+Fourteen small building blocks, called primitives, each answering one question a cluster can't answer with a `lock`
+statement or an in-memory counter:
+
+- **Liveness**: sessions, which free what a node held when it stops or crashes, and membership, which tells which nodes
+  of a group are alive.
+- **Ownership**: leases, semaphores, elections and claims, which decide which node owns a resource, leads a role or
+  runs a job.
+- **State**: records, record watches, transactions, occurrences, which handle a message once, and sets.
+- **Numbers and signals**: counters, sequences and notifications.
+
+Each provider declares the guarantees it keeps, such as linearizable or durable, and a host fails to start when a
+feature it uses needs more than its provider gives, instead of failing under load.
+
 ## Adding it
 
 ```csharp
@@ -31,8 +50,14 @@ Locks, read-write locks, barriers, singletons, partition ownership, single-fligh
 token-bucket rate limiters, and cache invalidation, each built only on the primitives' contracts and required with
 `RequireRecipe`, which checks what it relies on when the host starts.
 
-The repository's [README](https://github.com/NCodeGroup/Coordination#readme) has a quick start and the usage of each
-part.
+## Learn more
+
+- [Quick start](https://coordination.ncode.io/start/quick-start/): a host that takes a lease, in a few lines.
+- [Why coordination](https://coordination.ncode.io/start/why-coordination/): the questions a cluster has to answer, and what goes wrong without
+  them.
+- [The primitives](https://coordination.ncode.io/start/primitives/): each building block, with a guide and an example.
+- [Choose a provider](https://coordination.ncode.io/providers/choose-a-provider/): in-process, Valkey or Garnet, PostgreSQL, etcd or Consul.
+- [Recipes](https://coordination.ncode.io/concepts/recipes/): locks, rate limiters, singletons and the rest, built on the primitives.
 
 ## Logging
 

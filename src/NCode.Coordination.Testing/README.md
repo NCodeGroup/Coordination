@@ -7,6 +7,13 @@
 The conformance kit of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): a contract suite per primitive
 that a provider's xUnit tests derive from.
 
+```sh
+dotnet add package NCode.Coordination.Testing
+```
+
+Reference it from a test project of a provider, whether one of the packages of NCode.Coordination or a provider of your
+own, and the suites check the provider against the guarantees it declares.
+
 ## Using it
 
 Derive a sealed class from each suite the provider keeps and give it the provider under test, and, where the tests can,
@@ -31,5 +38,7 @@ each key's history for a linearization against the primitive's sequential specif
 notifications and record watches to at most once with gap detection, and fault runs pause a lease holder and drop
 connections. Each run checks only the guarantees the provider declares.
 
-The repository's [README](https://github.com/NCodeGroup/Coordination#readme) has a quick start and the usage of each
-part.
+## Learn more
+
+- [Guarantees](https://coordination.ncode.io/concepts/guarantees/): what a provider declares and the suites check.
+- [Choose a provider](https://coordination.ncode.io/providers/choose-a-provider/): the providers the kit already verifies.

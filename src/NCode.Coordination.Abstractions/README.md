@@ -8,6 +8,13 @@ The contracts of [NCode.Coordination](https://github.com/NCodeGroup/Coordination
 operations, outcomes and failures, structured keys and keyspaces, the guarantee vocabulary, expiry, and the
 declarations and requirements the composition checks.
 
+```sh
+dotnet add package NCode.Coordination.Abstractions
+```
+
+Most applications install `NCode.Coordination` instead, which brings this package with it. Reference this one alone to
+write code that takes a primitive's interface without choosing a provider, or to write a provider.
+
 ## Using it
 
 A provider implements these interfaces and declares the guarantees it keeps, and its configurator needs only this
@@ -24,5 +31,9 @@ var result = await leases.TryAcquireAsync(resource, terms, null, cancellationTok
 An expected outcome, such as a resource another owner holds, is a result; a failure throws a `CoordinationException`
 with a code and whether the operation may have taken effect.
 
-The repository's [README](https://github.com/NCodeGroup/Coordination#readme) has a quick start and the usage of each
-part.
+## Learn more
+
+- [Quick start](https://coordination.ncode.io/start/quick-start/): install the package, start a host and take a lease.
+- [The primitives](https://coordination.ncode.io/start/primitives/): the fourteen building blocks, each with a guide and an example.
+- [Guarantees](https://coordination.ncode.io/concepts/guarantees/): the vocabulary a provider declares and a host requires.
+- [API reference](https://coordination.ncode.io/reference/api/): every public type and member.
