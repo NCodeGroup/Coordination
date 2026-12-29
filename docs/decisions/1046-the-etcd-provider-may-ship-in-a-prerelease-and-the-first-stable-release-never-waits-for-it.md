@@ -1,6 +1,6 @@
 # 1046. The etcd provider may ship in a prerelease, and the first stable release never waits for it
 
-- **Status:** Proposed
+- **Status:** Proposed (amended by 1068)
 - **Date:** 2026-11-29
 - **Deciders:** NCode Group
 - **Amends:** 1007
