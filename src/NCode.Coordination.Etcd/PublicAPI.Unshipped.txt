@@ -14,6 +14,8 @@ NCode.Coordination.EtcdProfiles
 NCode.Coordination.EtcdProviderOptions
 NCode.Coordination.EtcdProviderOptions.AllowUnencryptedConnections.get -> bool
 NCode.Coordination.EtcdProviderOptions.AllowUnencryptedConnections.set -> void
+NCode.Coordination.EtcdProviderOptions.CheckInterval.get -> System.TimeSpan
+NCode.Coordination.EtcdProviderOptions.CheckInterval.set -> void
 NCode.Coordination.EtcdProviderOptions.Endpoints.get -> System.Collections.Generic.List<System.Uri!>!
 NCode.Coordination.EtcdProviderOptions.EtcdProviderOptions() -> void
 NCode.Coordination.EtcdProviderOptions.HttpClient.get -> System.Func<System.IServiceProvider!, System.Net.Http.HttpClient!>?
@@ -34,8 +36,6 @@ NCode.Coordination.EtcdProviderOptions.RequestTimeout.get -> System.TimeSpan
 NCode.Coordination.EtcdProviderOptions.RequestTimeout.set -> void
 NCode.Coordination.EtcdProviderOptions.UserName.get -> string?
 NCode.Coordination.EtcdProviderOptions.UserName.set -> void
-NCode.Coordination.EtcdProviderOptions.WatchCheckInterval.get -> System.TimeSpan
-NCode.Coordination.EtcdProviderOptions.WatchCheckInterval.set -> void
 override NCode.Coordination.EtcdProfile.Equals(object? obj) -> bool
 override NCode.Coordination.EtcdProfile.GetHashCode() -> int
 override NCode.Coordination.EtcdProfile.ToString() -> string!

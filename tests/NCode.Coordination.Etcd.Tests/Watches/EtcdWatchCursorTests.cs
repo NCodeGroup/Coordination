@@ -67,7 +67,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         var transport = EtcdTransport.FromHostClient(client);
         var settings = new EtcdSettings([First, Second], EtcdTestScope.KeyPrefix)
         {
-            WatchCheckInterval = CheckInterval,
+            CheckInterval = CheckInterval,
             MaxResponseBytes = maxResponseBytes,
         };
         var server = new EtcdServer(transport, settings, null);
@@ -390,7 +390,7 @@ public sealed class EtcdWatchCursorTests(EtcdServers servers) : IDisposable
         await server.PutAsync(putOutside, cancellationToken);
         var revision = written.Header?.Revision ?? 0;
         var range = new EtcdWatchRange(prefix, end);
-        var interval = server.Settings.WatchCheckInterval;
+        var interval = server.Settings.CheckInterval;
         await using var cursor = new EtcdWatchCursor(server, time, Logger, range, revision + 1);
 
         var next = cursor.NextAsync(cancellationToken).AsTask();

@@ -344,8 +344,7 @@ internal class EtcdWatchCursor(
         {
             while (true)
             {
-                await Task.Delay(Server.Settings.WatchCheckInterval, Time, token)
-                    .ConfigureAwait(false);
+                await Task.Delay(Server.Settings.CheckInterval, Time, token).ConfigureAwait(false);
 
                 var delivered = Next;
                 if (owed is { } revision && delivered <= revision)

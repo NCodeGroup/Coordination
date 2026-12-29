@@ -90,5 +90,5 @@ public sealed class EtcdProviderOptions
     /// when the read fails or the stream missed one. It is at least one second and less than one hour, and 30 seconds
     /// by default.
     /// </summary>
-    public TimeSpan WatchCheckInterval { get; set; } = EtcdSettings.DefaultWatchCheckInterval;
+    public TimeSpan CheckInterval { get; set; } = EtcdSettings.DefaultCheckInterval;
 }
