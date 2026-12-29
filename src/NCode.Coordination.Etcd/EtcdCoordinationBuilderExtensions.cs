@@ -54,14 +54,14 @@ public static class EtcdCoordinationBuilderExtensions
     private static TimeSpan MaxRequestTimeout { get; } = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Gets the least value of <see cref="EtcdProviderOptions.WatchCheckInterval"/>, which is included.
+    /// Gets the least value of <see cref="EtcdProviderOptions.CheckInterval"/>, which is included.
     /// </summary>
-    private static TimeSpan MinWatchCheckInterval { get; } = TimeSpan.FromSeconds(1);
+    private static TimeSpan MinCheckInterval { get; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
-    /// Gets the greatest value of <see cref="EtcdProviderOptions.WatchCheckInterval"/>, which is excluded.
+    /// Gets the greatest value of <see cref="EtcdProviderOptions.CheckInterval"/>, which is excluded.
     /// </summary>
-    private static TimeSpan MaxWatchCheckInterval { get; } = TimeSpan.FromHours(1);
+    private static TimeSpan MaxCheckInterval { get; } = TimeSpan.FromHours(1);
 
     // The messages follow the bounds they name, since static properties are set in the order they are written.
     /// <summary>
@@ -103,10 +103,10 @@ public static class EtcdCoordinationBuilderExtensions
     /// <summary>
     /// Gets the message that refuses a check interval of watches outside its range.
     /// </summary>
-    internal static string WatchCheckIntervalMessage { get; } =
+    internal static string CheckIntervalMessage { get; } =
         string.Create(
             CultureInfo.InvariantCulture,
-            $"EtcdProviderOptions.WatchCheckInterval is at least {MinWatchCheckInterval.TotalSeconds} second and less than {MaxWatchCheckInterval.TotalHours} hour."
+            $"EtcdProviderOptions.CheckInterval is at least {MinCheckInterval.TotalSeconds} second and less than {MaxCheckInterval.TotalHours} hour."
         );
 
     extension(ICoordinationBuilder builder)
@@ -165,10 +165,7 @@ public static class EtcdCoordinationBuilderExtensions
                     options.MaxConflictAttempts,
                     nameof(configure)
                 ),
-                WatchCheckInterval = CheckWatchCheckInterval(
-                    options.WatchCheckInterval,
-                    nameof(configure)
-                ),
+                CheckInterval = CheckCheckInterval(options.CheckInterval, nameof(configure)),
                 AllowUnencryptedConnections = options.AllowUnencryptedConnections,
             };
             var httpClientFactory = options.HttpClient;
@@ -264,11 +261,11 @@ public static class EtcdCoordinationBuilderExtensions
     /// <param name="paramName">The name of the argument to report.</param>
     /// <returns>The interval.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The interval is out of range.</exception>
-    private static TimeSpan CheckWatchCheckInterval(TimeSpan value, string paramName)
+    private static TimeSpan CheckCheckInterval(TimeSpan value, string paramName)
     {
-        if (value < MinWatchCheckInterval || value >= MaxWatchCheckInterval)
+        if (value < MinCheckInterval || value >= MaxCheckInterval)
         {
-            throw new ArgumentOutOfRangeException(paramName, value, WatchCheckIntervalMessage);
+            throw new ArgumentOutOfRangeException(paramName, value, CheckIntervalMessage);
         }
 
         return value;

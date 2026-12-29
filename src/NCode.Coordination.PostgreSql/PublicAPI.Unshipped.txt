@@ -62,4 +62,4 @@ static NCode.Coordination.PostgreSqlProfile.operator ==(NCode.Coordination.Postg
 static NCode.Coordination.PostgreSqlProfiles.Asynchronous.get -> NCode.Coordination.PostgreSqlProfile!
 static NCode.Coordination.PostgreSqlProfiles.Standalone.get -> NCode.Coordination.PostgreSqlProfile!
 static NCode.Coordination.PostgreSqlProfiles.Synchronous.get -> NCode.Coordination.PostgreSqlProfile!
-static NCode.Coordination.PostgreSqlSchema.GetMigrations(string! schema) -> System.Collections.Generic.IReadOnlyList<NCode.Coordination.PostgreSqlMigration!>!
+static NCode.Coordination.PostgreSqlSchema.GetMigrations(string! schema) -> System.Collections.Immutable.ImmutableArray<NCode.Coordination.PostgreSqlMigration!>

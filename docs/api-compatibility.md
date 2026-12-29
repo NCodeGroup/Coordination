@@ -11,6 +11,10 @@ and [ADR-0150](decisions/project-template/0150-a-workflow-raises-the-package-val
 - Deprecate with `[Obsolete]`, then remove in the next major version.
 - Nullability is part of the signature: changing `string` to `string?` or back is a change to the API.
 
+## The rules of this surface
+
+The public API follows the rules of [ADR-1069](decisions/1069-the-public-api-follows-one-set-of-rules-before-the-first-stable-release-freezes-it.md) when the first stable release freezes it, and each addition after it follows them too: one name for each concept across the packages, `ImmutableArray<T>` for each collection a member returns or a value holds, sealed types and sealed record classes for values, result flags named `Is` and a participle, options as classes with settable properties that a configuration section binds, and public constructors for an open vocabulary such as a provider's profiles.
+
 ## What checks it
 
 1. The PublicAPI analyzer, on every build: `RS0016` for a public symbol that is not listed and `RS0017` for a listed symbol that is gone, against `PublicAPI.Shipped.txt` and `PublicAPI.Unshipped.txt`.

@@ -133,7 +133,7 @@ its own. The subscriptions and the record, membership and election watches of on
 etcd's watch while it hasn't passed their revision; a watch from an earlier revision, or one that leaves 256 of the
 stream's responses unread, reads a stream of its own from the revision after the last change it read. Each stream opens
 again on the next endpoint from the revision after the last change it delivered when it breaks, and so misses nothing
-etcd's history still holds; every `WatchCheckInterval`, 30 seconds by default, it reads from its member whether the
+etcd's history still holds; every `CheckInterval`, 30 seconds by default, it reads from its member whether the
 stream missed a change, and moves the stream to the next endpoint when that read fails or the stream missed one. A
 response longer than `MaxResponseBytes`, which a long replay may give, makes each watch of the stream read its keys
 again and resync. A time to live is an etcd lease of whole seconds, at least 2, which etcd ends; writes whose times to

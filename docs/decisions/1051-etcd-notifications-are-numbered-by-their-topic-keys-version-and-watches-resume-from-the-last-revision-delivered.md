@@ -1,6 +1,6 @@
 # 1051. etcd notifications are numbered by their topic key's version, and watches resume from the last revision delivered
 
-- **Status:** Proposed (amended by 1056)
+- **Status:** Proposed (amended by 1056 and 1069)
 - **Date:** 2026-11-29
 - **Deciders:** NCode Group
 

@@ -36,7 +36,7 @@ internal sealed record EtcdSettings(ImmutableArray<Uri> Endpoints, string KeyPre
     /// <summary>
     /// Gets the default time between two checks of a watch.
     /// </summary>
-    public static TimeSpan DefaultWatchCheckInterval { get; } = TimeSpan.FromSeconds(30);
+    public static TimeSpan DefaultCheckInterval { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// Gets the time a request may take, from its start to the end of its answer.
@@ -48,7 +48,7 @@ internal sealed record EtcdSettings(ImmutableArray<Uri> Endpoints, string KeyPre
     /// change up to the last check's revision.
     /// </summary>
     // ADR-1051 rule 9.
-    public TimeSpan WatchCheckInterval { get; init; } = DefaultWatchCheckInterval;
+    public TimeSpan CheckInterval { get; init; } = DefaultCheckInterval;
 
     /// <summary>
     /// Gets the largest request the seam sends, in bytes of keys and values.

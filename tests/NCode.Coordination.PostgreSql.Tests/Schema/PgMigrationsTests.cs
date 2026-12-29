@@ -60,7 +60,7 @@ public sealed partial class PgMigrationsTests
     {
         var migrations = PostgreSqlSchema.GetMigrations("ncode");
 
-        Assert.Equal(PgMigrations.All.Length, migrations.Count);
+        Assert.Equal(PgMigrations.All.Length, migrations.Length);
         foreach (var migration in migrations)
         {
             Assert.Contains("\"ncode\".schema_version", migration.Script, StringComparison.Ordinal);

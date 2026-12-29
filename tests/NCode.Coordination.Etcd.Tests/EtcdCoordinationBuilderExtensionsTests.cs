@@ -194,7 +194,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
     [InlineData(0L)]
     [InlineData(9_999_999L)]
     [InlineData(36_000_000_000L)]
-    public void AddEtcdProvider_WatchCheckIntervalOutOfRange_Throws(long ticks)
+    public void AddEtcdProvider_CheckIntervalOutOfRange_Throws(long ticks)
     {
         var builder = CreateBuilder();
         var value = TimeSpan.FromTicks(ticks);
@@ -203,14 +203,14 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
             builder.Object.AddEtcdProvider(options =>
             {
                 options.Endpoints.Add(Endpoint);
-                options.WatchCheckInterval = value;
+                options.CheckInterval = value;
             })
         );
 
         Assert.Equal("configure", exception.ParamName);
         Assert.Equal(value, exception.ActualValue);
         Assert.StartsWith(
-            EtcdCoordinationBuilderExtensions.WatchCheckIntervalMessage,
+            EtcdCoordinationBuilderExtensions.CheckIntervalMessage,
             exception.Message,
             StringComparison.Ordinal
         );
@@ -351,7 +351,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
     [Theory]
     [InlineData(10_000_000L)]
     [InlineData(35_999_999_999L)]
-    public async Task AddEtcdProvider_WatchCheckIntervalAtTheEndsOfItsRange_ReachesTheProvider(
+    public async Task AddEtcdProvider_CheckIntervalAtTheEndsOfItsRange_ReachesTheProvider(
         long ticks
     )
     {
@@ -363,13 +363,13 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         builder.Object.AddEtcdProvider(options =>
         {
             options.Endpoints.Add(Endpoint);
-            options.WatchCheckInterval = value;
+            options.CheckInterval = value;
         });
 
         Assert.NotNull(factory);
         var created = factory(services);
         using var provider = Assert.IsType<EtcdProvider>(created);
-        Assert.Equal(value, provider.Server.Settings.WatchCheckInterval);
+        Assert.Equal(value, provider.Server.Settings.CheckInterval);
     }
 
     [Fact]
@@ -417,7 +417,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal(16_777_216, settings.MaxResponseBytes);
         Assert.Equal(8, settings.MaxConflictAttempts);
         var expectedInterval = TimeSpan.FromSeconds(30);
-        Assert.Equal(expectedInterval, settings.WatchCheckInterval);
+        Assert.Equal(expectedInterval, settings.CheckInterval);
         Assert.False(settings.AllowUnencryptedConnections);
     }
 
@@ -468,7 +468,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         var endpointA = new Uri("https://etcd-a.invalid:2379");
         var endpointB = new Uri("https://etcd-b.invalid:2379/");
         var requestTimeout = TimeSpan.FromSeconds(3);
-        var watchCheckInterval = TimeSpan.FromSeconds(5);
+        var checkInterval = TimeSpan.FromSeconds(5);
 
         builder.Object.AddEtcdProvider(options =>
         {
@@ -487,7 +487,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
             options.RequestTimeout = requestTimeout;
             options.MaxRequestBytes = 10 << 20;
             options.MaxResponseBytes = 20 << 20;
-            options.WatchCheckInterval = watchCheckInterval;
+            options.CheckInterval = checkInterval;
         });
 
         Assert.NotNull(factory);
@@ -506,7 +506,7 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
         Assert.Equal(requestTimeout, settings.RequestTimeout);
         Assert.Equal(10 << 20, settings.MaxRequestBytes);
         Assert.Equal(20 << 20, settings.MaxResponseBytes);
-        Assert.Equal(watchCheckInterval, settings.WatchCheckInterval);
+        Assert.Equal(checkInterval, settings.CheckInterval);
         Assert.True(settings.AllowUnencryptedConnections);
     }
 
@@ -647,15 +647,15 @@ public sealed class EtcdCoordinationBuilderExtensionsTests : IDisposable
 
     #endregion
 
-    #region WatchCheckIntervalMessage Property Tests
+    #region CheckIntervalMessage Property Tests
 
     [Fact]
-    public void WatchCheckIntervalMessage_Always_NamesTheBoundsOfTheInterval()
+    public void CheckIntervalMessage_Always_NamesTheBoundsOfTheInterval()
     {
-        var message = EtcdCoordinationBuilderExtensions.WatchCheckIntervalMessage;
+        var message = EtcdCoordinationBuilderExtensions.CheckIntervalMessage;
 
         Assert.Equal(
-            "EtcdProviderOptions.WatchCheckInterval is at least 1 second and less than 1 hour.",
+            "EtcdProviderOptions.CheckInterval is at least 1 second and less than 1 hour.",
             message
         );
     }
