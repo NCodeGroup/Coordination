@@ -103,8 +103,10 @@ each other but sequences, record watches and notifications `expiry.caller-clock`
 - **Occurrences**: one transaction that creates the key only when it is absent; a key past its deadline is replaced.
 - **Counters**: an increment reads the counter, then writes the sum in a transaction that holds only while no other
   writer changed it; its time to live applies when it creates the counter. A batch of up to 16 reads its counters at
-  once and writes them in one transaction.
-- **Sequences**: next and reserve read, then write the last number handed out the same way; a sequence never expires.
+  once and writes them in one transaction. The increments and batches of one provider instance that wait for counters
+  go together in its next transaction, up to 20 counters, each call with a count, a limit and an outcome of its own.
+- **Sequences**: next and reserve read, then write the last number handed out the same way, and those of one provider
+  instance share its next transaction too, up to 20 sequences; a sequence never expires.
 - **Sets**: each member is a key of its own with its own time to live, and the set's key holds its number of members,
   so a set holds at most 10,000 live members. An add to a set of 10,000 members reads every member, which
   `MaxResponseBytes` must hold, and makes room by deleting one past its deadline.
@@ -124,8 +126,10 @@ each other but sequences, record watches and notifications `expiry.caller-clock`
   65,536 bytes; the index at which Consul created the key is its term, and a renewal keeps the value.
 - **Notifications**: a topic is one key that holds its last message's number and its most recent messages,
   `MessagesPerTopic`, 16 by default and 1 to 64, of up to 4,096 bytes each. A publish reads the topic, then writes it
-  with the next message in a transaction that holds only while no other publisher changed it. A subscriber more than
-  `MessagesPerTopic` messages behind resyncs.
+  with the next message in a transaction that holds only while no other publisher changed it. The publishes of one
+  provider instance that wait for topics go together in its next transaction, numbered in the order they came, up to
+  `MessagesPerTopic` messages a topic and 64 for all its topics. A subscriber more than `MessagesPerTopic` messages
+  behind resyncs.
 - **Watches**: a subscription, a record watch, a membership watch and an election watch each start from one
   consistent read, then take the answers of the one loop of blocking reads that the provider's watches of their key or
   prefix share, paced to 2 in a burst and then one each 250 ms when values churn, and deliver what each answer changed.
@@ -140,12 +144,19 @@ An operation that reads, then writes, tries again when another writer changed wh
 `MaxConflictAttempts` times, 8 by default, each time after a random delay of up to 10 ms, doubled after each try, at
 most 200 ms; then it fails as `unavailable`, with nothing written.
 
-A counter, a sequence or a topic that many callers write at once runs out of those tries: in the [benchmark's
-run](https://github.com/NCodeGroup/Coordination/blob/main/docs/benchmarks/consul.md) of 2026-12-24, 32 callers on one
-counter failed about 300 increments in 10 seconds, and 8 callers about 40.
+A counter, a sequence or a topic that several provider instances write takes turns: a transaction that lost three
+tries locks a turn key with a session of the provider's own, of 10 seconds, with the `delete` behavior and no lock
+delay, and writes, while the other instances' transactions, which hold only while nobody holds the turn, wait for it.
+So a hot counter, sequence or topic neither fails its callers for contention alone nor starves a node. A wait for a
+turn lasts at most `RequestTimeout`, then fails as `unavailable`, with nothing written, and an instance that dies
+holding a turn holds the others up for about 20 seconds, until Consul ends its session. `MaxConflictAttempts` of 3 or
+less turns this off.
 [ADR-1064](https://github.com/NCodeGroup/Coordination/blob/main/docs/decisions/1064-the-consul-providers-counters-sequences-and-topics-share-a-transaction-per-provider-and-providers-that-contend-take-turns.md)
-gives them the etcd provider's shared transactions and turns, which the provider doesn't have yet; until then a caller
-retries an `unavailable` failure, which wrote nothing.
+says why.
+
+An increment, a sequence's next number or reservation, or a publish canceled while it waits writes nothing. One
+canceled while its transaction runs ends its own wait only, since the transaction carries other callers' calls too, so
+it may have been written.
 
 A time to live is a deadline on the host's clock, and a sweep deletes what is past it every `SweepInterval`, 5 seconds
 by default, or never with `Timeout.InfiniteTimeSpan`, which a large cluster sets on most nodes. Each sweep reads which
