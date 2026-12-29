@@ -281,7 +281,7 @@ The workflow files come from a Copier template, which owns them: never edit `.te
 - [docs/architecture.md](docs/architecture.md) and [docs/assurance-case.md](docs/assurance-case.md): how the project is built, and why it meets its security requirements.
 - [docs/decisions/](docs/decisions/README.md): the decisions behind the design, the project's and the template's.
 - [docs/replies.md](docs/replies.md): the replies the maintainers post to people outside the project.
-- [CHANGELOG.md](CHANGELOG.md): in the Keep a Changelog format, what the product does until its first stable release, and what changed in each release from then on.
+- [CHANGELOG.md](CHANGELOG.md): in the Keep a Changelog format, what changed in each release.
 - [LICENSE.txt](LICENSE.txt): the license.
 <!-- /template:readme-project -->
 
