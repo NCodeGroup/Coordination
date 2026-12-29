@@ -1,6 +1,7 @@
 // Copyright © NCode Group
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Collections.Immutable;
 using NCode.Coordination.PostgreSql.Schema;
 
 namespace NCode.Coordination;
@@ -25,13 +26,13 @@ public static class PostgreSqlSchema
     /// <returns>The migrations in order of their versions, each script with the schema's name applied.</returns>
     /// <exception cref="ArgumentNullException">The schema is null.</exception>
     /// <exception cref="ArgumentException">The schema is not a name the provider takes.</exception>
-    public static IReadOnlyList<PostgreSqlMigration> GetMigrations(string schema)
+    public static ImmutableArray<PostgreSqlMigration> GetMigrations(string schema)
     {
         ArgumentNullException.ThrowIfNull(schema);
 
         var name = PgSchemaName.Create(schema, nameof(schema));
 
-        var migrations = new List<PostgreSqlMigration>(PgMigrations.All.Length);
+        var migrations = ImmutableArray.CreateBuilder<PostgreSqlMigration>(PgMigrations.All.Length);
         foreach (var migration in PgMigrations.All)
         {
             var statements = migration.Statements.Select(statement =>
@@ -48,6 +49,6 @@ public static class PostgreSqlSchema
             migrations.Add(published);
         }
 
-        return migrations;
+        return migrations.MoveToImmutable();
     }
 }
