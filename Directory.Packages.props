@@ -32,6 +32,7 @@
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.4" />
+    <PackageVersion Include="FsCheck.Xunit.v3" Version="3.6.1" />
   </ItemGroup>
 
   <!-- The conformance kit (NCode.Coordination.Testing): xUnit.net v3's extensibility core and assertions, which a library of tests references instead of xunit.v3. -->
