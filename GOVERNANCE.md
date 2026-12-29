@@ -36,6 +36,19 @@ branch whose rulesets require a pull request and refuse force pushes and deletio
 through the `nuget` environment, which takes release tags only and waits for no approval. [SECURITY.md](SECURITY.md)
 says how to verify a package.
 
+## Support
+
+From 1.0.0 every change is tracked: a public contract changes only through a deprecation and a major version, as the
+decision record on the first stable release,
+[ADR-1007](docs/decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
+records. A deprecated member stays, marked with `[Obsolete]` and a pointer to its replacement, for the rest of the
+major version that deprecates it, and a major version removes it.
+
+[SECURITY.md](SECURITY.md) lists which versions get security fixes and for how long: the latest minor of the current
+major, and the latest minor of the previous major for 12 months after the next major's first release. The maintainers
+change that window only through a pull request to that file, and a shorter window applies from the next major version,
+never to one already released.
+
 ## Continuity
 
 The repository, its issues, decision records, build, release automation and documentation are all in the

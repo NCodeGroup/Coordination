@@ -22,12 +22,20 @@ Include:
 
 ## Supported Versions
 
-Fixes ship as a patch of the latest minor version of the current major version. Before 1.0.0, only the latest release gets fixes.
+From 1.0.0, security fixes ship as a patch of each supported version, and a supported version is one of these:
 
-| Version | Fixes |
-| --- | --- |
-| The latest minor of the current major, such as 2.3.x while 2.3 is the newest minor | Yes |
-| Every older version | No |
+| Version | Security fixes | Until |
+| --- | --- | --- |
+| The latest minor of the current major, such as 2.3.x while 2.3 is the newest minor | Yes | A newer minor of the same major replaces it, or a newer major replaces the major |
+| The latest minor of the previous major, such as 1.9.x once 2.0.0 is released | Yes | 12 months after the first release of the next major |
+| Every older version | No | |
+
+- A fix for a vulnerability also reaches the older supported major when the vulnerability affects it.
+- A bug that isn't a vulnerability is fixed in the latest minor of the current major only.
+- A version that stops being supported keeps its packages on nuget.org. Move to a supported version to get fixes.
+- A public contract is removed only in a new major version, after a deprecation, as [GOVERNANCE.md](GOVERNANCE.md) says.
+
+Before 1.0.0, only the latest release gets fixes.
 
 ## Verify a Package
 
