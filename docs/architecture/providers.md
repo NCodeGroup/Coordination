@@ -140,4 +140,5 @@ The [README of NCode.Coordination.Testing](../../src/NCode.Coordination.Testing/
 - [ADR-1035](../decisions/1035-the-providers-log-every-failure-their-background-work-catches-with-event-ids-of-their-own.md): The providers log every failure their background work catches, with event ids of their own
 - [ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md): The Consul provider may ship in a prerelease, and the first stable release never waits for it
 - [ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md): The etcd provider may ship in a prerelease, and the first stable release never waits for it
+- [ADR-1068](../decisions/1068-the-etcd-and-consul-providers-ship-in-the-first-stable-release-as-stable-packages.md): The etcd and Consul providers ship in the first stable release as stable packages
 - [ADR-1054](../decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md): A provider refuses a connection without TLS unless its endpoints are local or the host allows it
