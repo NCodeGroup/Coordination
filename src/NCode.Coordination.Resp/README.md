@@ -5,7 +5,28 @@
 <!-- /template:package-header -->
 
 The RESP provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over Valkey or
-Garnet, through StackExchange.Redis.
+Garnet, through StackExchange.Redis. State lives in the server's memory, so it is fast, and a failover or a restart of
+the server can lose it.
+
+```sh
+dotnet add package NCode.Coordination.Resp
+```
+
+It adds to `NCode.Coordination`, which composes the providers and has the primitives' recipes. The primitives' interfaces
+are the same on every provider, so a host can change providers without changing the code that uses them.
+
+**Choose it when**
+
+- Your cluster already runs Valkey or Garnet.
+- Low latency matters more than keeping every acknowledged write through a failover.
+
+**Choose another when**
+
+- A failover must never lose a lease or a record: choose etcd or Consul.
+- State must survive a restart of the server: choose PostgreSQL.
+
+The [documentation site](https://coordination.ncode.io/providers/resp/) has the guide to this provider, and its
+[provider comparison](https://coordination.ncode.io/providers/choose-a-provider/) helps to pick one. The rest of this readme is the reference.
 
 ## Adding it
 

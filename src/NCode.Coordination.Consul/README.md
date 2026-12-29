@@ -5,7 +5,27 @@
 <!-- /template:package-header -->
 
 The Consul provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over Consul
-2.0 or later, through requests of its own to Consul's HTTP API.
+2.0 or later, through requests of its own to Consul's HTTP API. A failover doesn't lose what Consul acknowledged.
+
+```sh
+dotnet add package NCode.Coordination.Consul
+```
+
+It adds to `NCode.Coordination`, which composes the providers and has the primitives' recipes. The primitives' interfaces
+are the same on every provider, so a host can change providers without changing the code that uses them.
+
+**Choose it when**
+
+- Your platform already runs Consul, such as for service discovery.
+- A failover must never lose a lease, a leader election or a record the server acknowledged.
+
+**Choose another when**
+
+- You need transactions, which Consul can't give: choose etcd.
+- You need sessions that last less than 10 seconds: choose RESP, PostgreSQL or etcd.
+
+The [documentation site](https://coordination.ncode.io/providers/consul/) has the guide to this provider, and its
+[provider comparison](https://coordination.ncode.io/providers/choose-a-provider/) helps to pick one. The rest of this readme is the reference.
 
 ## Adding it
 

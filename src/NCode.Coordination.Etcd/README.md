@@ -5,7 +5,28 @@
 <!-- /template:package-header -->
 
 The etcd provider of [NCode.Coordination](https://github.com/NCodeGroup/Coordination): coordination over etcd 3.5 or
-later, through requests of its own to etcd's JSON gateway.
+later, through requests of its own to etcd's JSON gateway. A failover doesn't lose what etcd acknowledged, and every
+primitive is supported, transactions included.
+
+```sh
+dotnet add package NCode.Coordination.Etcd
+```
+
+It adds to `NCode.Coordination`, which composes the providers and has the primitives' recipes. The primitives' interfaces
+are the same on every provider, so a host can change providers without changing the code that uses them.
+
+**Choose it when**
+
+- A failover must never lose a lease, a leader election or a record the server acknowledged.
+- You need every primitive, and your platform already runs etcd.
+
+**Choose another when**
+
+- No etcd runs and the team doesn't want one: choose PostgreSQL, or Consul if it already runs.
+- Latency matters most, and losing state at a failover is acceptable: choose RESP.
+
+The [documentation site](https://coordination.ncode.io/providers/etcd/) has the guide to this provider, and its
+[provider comparison](https://coordination.ncode.io/providers/choose-a-provider/) helps to pick one. The rest of this readme is the reference.
 
 ## Adding it
 
