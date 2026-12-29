@@ -10,7 +10,7 @@ maintainers say whether it fits.
 
 ## Next Twelve Months
 
-- **The first stable release.** NCode.Coordination 1.0.0, the first stable release, ships every primitive and recipe, the conformance kit, and the
+- **The first stable release.** NCode.Coordination 1.0.0 ships every primitive and recipe, the conformance kit, and the
   in-process, RESP, PostgreSQL, etcd and Consul providers as stable packages
   ([ADR-1007](docs/decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
   [ADR-1068](docs/decisions/1068-the-etcd-and-consul-providers-ship-in-the-first-stable-release-as-stable-packages.md),
