@@ -246,11 +246,11 @@ The first stable release carries every primitive and recipe of the design, imple
 PostgreSQL providers and verified by the conformance kit, and is cut after NCode.Identity runs on prerelease packages.
 Further vendor profiles and the native server follow as additive minor releases, and each contract is checked against
 etcd's and Consul's public API documentation while it is designed, so both providers fit it. The etcd and Consul
-providers may ship in a prerelease before the first stable release, which carries each once its foundation has landed
-and never waits for it.
+providers ship in the first stable release as stable packages.
 [ADR-1007](../decisions/1007-the-first-stable-release-carries-the-whole-model-proven-on-three-providers-and-by-its-first-consumer.md),
 [ADR-1038](../decisions/1038-the-consul-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md),
-[ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md)
+[ADR-1046](../decisions/1046-the-etcd-provider-may-ship-in-a-prerelease-and-the-first-stable-release-never-waits-for-it.md),
+[ADR-1068](../decisions/1068-the-etcd-and-consul-providers-ship-in-the-first-stable-release-as-stable-packages.md)
 
 ### D9. Expiry clock
 
