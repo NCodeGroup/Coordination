@@ -7,14 +7,14 @@
 
 ## Context
 
-The first stable release, 1.0.0, freezes the public API of the eight packages: from it on, the surface evolves
-additively, a removal or a changed signature waits for the next major version, and package validation compares each
-release with the one before it ([Public API compatibility](../api-compatibility.md)). Until then, each package lists
-its whole surface in its `PublicAPI.Unshipped.txt`, 1,278 lines across NCode.Coordination.Abstractions,
-NCode.Coordination, NCode.Coordination.Hosting, NCode.Coordination.Testing and the RESP, PostgreSQL, etcd and Consul
-providers, and a break costs a caller of the prereleases only the change itself. A name that differs from one package
-to the next for one concept, or a type that differs from its neighbors for one kind of value, is cheap to fix before
-the freeze and is carried through a whole major version after it.
+The first stable release, 1.0.0, carries the whole model (ADR-1007) and ships the etcd and Consul providers as stable
+packages (ADR-1068). It freezes the public API of the eight packages: from it on, the surface evolves additively, a
+removal or a changed signature waits for the next major version (ADR-0131, ADR-0136), and package validation compares
+each release with the one before it (ADR-0147; [Public API compatibility](../api-compatibility.md)). Until then, no
+package validation baseline is set (ADR-0157), each package lists its whole surface in its
+`PublicAPI.Unshipped.txt`, and a break costs a caller of the prereleases only the change itself. A name that differs
+from one package to the next for one concept, or a type that differs from its neighbors for one kind of value, is
+cheap to fix before the freeze and is carried through a whole major version after it.
 
 ## Decision
 
@@ -24,8 +24,7 @@ from then on, the surface grows by additions that follow the same rules.**
 
 1. **One name per concept.** A concept that several packages expose has one name in all of them. The time between
    two checks of each watch and subscription is `CheckInterval` on `RespProviderOptions`,
-   `PostgreSqlProviderOptions` and `EtcdProviderOptions`; ADR-1051 rule 9 names the etcd option
-   `WatchCheckInterval`, and this record names it `CheckInterval`. Where two words name two concepts, such as the
+   `PostgreSqlProviderOptions` and `EtcdProviderOptions`. Where two words name two concepts, such as the
    skew between clocks (ADR-1008) and a holder's drift (ADR-1018), both stay.
 2. **Immutable arrays for collections.** A member that returns a collection, and a value that holds one, use
    `ImmutableArray<T>`, as `CoordinationKey.Segments`, `CounterBatchResult.Counts` and
@@ -51,7 +50,7 @@ from then on, the surface grows by additions that follow the same rules.**
 
 1. **Freeze the surface as it stands.** It costs nothing before the release, and every inconsistency stays for the
    whole major version: a caller learns two names for one option, and a later fix adds an alias that is frozen too.
-2. **Fix with obsolete aliases.** Keeping each old name beside the new one, marked `[Obsolete]`, protects callers of
+2. **Fix with obsolete aliases.** Keeping a second name beside each fixed one, marked `[Obsolete]`, protects callers of
    a stable release; before 1.0.0 nothing is stable, so the aliases protect no one and become part of the frozen
    surface.
 3. **`IReadOnlyList<T>` for every collection.** An interface lets a member return any list, but the values already
