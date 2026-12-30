@@ -14,6 +14,8 @@ namespace NCode.Coordination.Resp.Tests.Conformance;
 // An existing server's target drops none, since a managed cache can refuse CLIENT LIST and CLIENT KILL.
 internal static class RespConformance
 {
+    private const string ClientNamePrefix = "conformance-";
+
     /// <summary>
     /// Creates the target of one conformance test: a provider connected to the servers at an endpoint under a client
     /// name of its own, so the target's drop kills only its own connections, and a clock that advances by waiting.
@@ -33,7 +35,7 @@ internal static class RespConformance
             $"Set {RespServers.EnvironmentVariable}=docker to run the tests against Valkey and Garnet in Docker."
         );
 
-        var clientName = "conformance-" + Guid.NewGuid().ToString("N");
+        var clientName = ClientNamePrefix + Guid.NewGuid().ToString("N");
         var provider = await ConnectAsync(endpoint, clientName, profile, cancellationToken);
 
         return new ConformanceTarget(provider)
@@ -62,7 +64,7 @@ internal static class RespConformance
             throw new UnreachableException();
         }
 
-        var clientName = "conformance-" + Guid.NewGuid().ToString("N");
+        var clientName = ClientNamePrefix + Guid.NewGuid().ToString("N");
         var provider = await ConnectAsync(
             configuration,
             clientName,

@@ -33,7 +33,7 @@ Once in each clone, run `git config core.hooksPath .githooks`. It turns on `.git
 | Benchmark the PostgreSQL provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.PostgreSql.Benchmarks` |
 | Benchmark the etcd provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.Etcd.Benchmarks` |
 | Benchmark the Consul provider, with Docker running | `dotnet run -c Release --project benchmarks/NCode.Coordination.Consul.Benchmarks` |
-| Run the RESP suites against an existing Valkey server | `$env:NCODE_COORDINATION_RESP_SERVERS = 'skip'; $env:NCODE_COORDINATION_RESP_EXISTING_SERVER = '<configuration>'; dotnet test tests/NCode.Coordination.Resp.Tests --filter "FullyQualifiedName~Conformance.ExistingServer"` |
+| Run the RESP suites against an existing Valkey server | `$env:NCODE_COORDINATION_RESP_SERVERS = 'skip'; $env:NCODE_COORDINATION_RESP_EXISTING_SERVER = '<configuration>'; dotnet test tests/NCode.Coordination.Resp.Tests --filter "FullyQualifiedName~Conformance.ExistingServer" -- RunConfiguration.TreatNoTestsAsError=true` |
 
 The Definition of Done checks the decision index, checks the Markdown links as CI's Markdown checks job does when Node.js is on `PATH`, checks the formatting, builds in Release with warnings as errors, runs the tests, packs and ends with `Definition of Done: PASSED`. CI runs `./build/dod.ps1` on every pull request.
 
