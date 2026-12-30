@@ -142,3 +142,4 @@ records are indexed in [project-template/](project-template/README.md).
 | [1068](1068-the-etcd-and-consul-providers-ship-in-the-first-stable-release-as-stable-packages.md) | The etcd and Consul providers ship in the first stable release as stable packages (amends 1038 and 1046) | Proposed |
 | [1069](1069-the-public-api-follows-one-set-of-rules-before-the-first-stable-release-freezes-it.md) | The public API follows one set of rules before the first stable release freezes it (amends 1051) | Proposed |
 | [1070](1070-the-resp-suites-run-against-an-existing-server-that-a-variable-names-and-skip-the-runs-that-drop-connections.md) | The RESP suites run against an existing server that a variable names, and skip the runs that drop connections | Proposed |
+| [1071](1071-every-resp-script-declares-a-key.md) | Every RESP script declares a key | Proposed |
