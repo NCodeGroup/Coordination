@@ -2,7 +2,7 @@
 
 Coordination for the nodes of a cluster: sessions, leases, records, counters and notifications over interchangeable providers with declared guarantees.
 
-Instructions for every coding agent in this repository. This file is an index: read each file it lists, in order, then the sections below. Where the project's instructions differ from the template's, the project's win. Claude Code reads this file through `CLAUDE.md` and imports each `@` file. GitHub Copilot reads it directly and loads every `.github/instructions/*.instructions.md` file on its own.
+Instructions for every coding agent in this repository. This file is an index: read each file it lists, in order, then the sections below. Where the project's instructions differ from the template's, the project's win. Claude Code reads `CLAUDE.md`, and this file through `.claude/rules/agents.md`, which imports it and the template's rules. GitHub Copilot reads it directly and loads every `.github/instructions/*.instructions.md` file on its own.
 
 This file belongs to the project: template updates never change it. Keep it under 200 lines; put anything longer in a listed file.
 
@@ -12,11 +12,11 @@ For an agent working for someone without write access to this repository. First 
 
 ## Instructions
 
-- @.github/instructions/project-template.instructions.md — the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. To change one of its rules, override it below or in a listed file.
+- `.github/instructions/project-template.instructions.md` — the plan-then-execute workflow and base conventions, from the project template. Template updates replace it; never edit it. To change one of its rules, override it below or in a listed file.
 - `.github/instructions/csharp.instructions.md` — C# conventions, from the project template; read it before editing `.cs` files.
 - `.github/instructions/csharp-tests.instructions.md` — C# test conventions, from the project template; read it too before editing a test project's `.cs` files.
-- @.github/instructions/project-csharp-tests.instructions.md — this project's own C# test conventions, which add to the template's; read it too before editing a test project's `.cs` files.
-- @.github/instructions/project-site.instructions.md — this project's own rules for the documentation site's pages, samples and tests, and for the plans that write them; read it before editing `docs/site/` or `tests/NCode.Coordination.Site.Tests/`, or planning such a change.
+- `.github/instructions/project-csharp-tests.instructions.md` — this project's own C# test conventions, which add to the template's; read it too before editing a test project's `.cs` files.
+- `.github/instructions/project-site.instructions.md` — this project's own rules for the documentation site's pages, samples and tests, and for the plans that write them; read it before editing `docs/site/` or `tests/NCode.Coordination.Site.Tests/`, or planning such a change.
 - `docs/decisions/` — this project's architecture decision records, and in `project-template/` the template's; read the ones a change touches before deciding otherwise.
 - @ORIGINALITY.md — the hard requirement that no part of this product is a derivative work of another project, and the
   method that meets it. It binds every agent and every instruction an agent gives a subagent, workflow or other
@@ -25,7 +25,7 @@ For an agent working for someone without write access to this repository. First 
   `docs/provenance.md`.
 - `docs/designs/coordination.md` — the product's design: its scope, primitives, guarantees, packages and phases; read
   it before planning any change.
-- Project instruction files: add one line for each, `@<path> — what it covers`.
+- Project instruction files: add one line for each, `` `<path>` — what it covers ``, never with an `@` for a file in `.github/instructions/`, which Copilot loads on its own and would load twice. Claude Code reads such a file through a `.claude/rules/<name>.md`: for `applyTo: "**"`, one that imports it with a line `@../../.github/instructions/<name>.instructions.md`; for a narrower `applyTo`, one whose `paths:` hold the same globs and that says to read the file before editing a match, as `.claude/rules/project-site.md` does.
 
 ## Commands
 
