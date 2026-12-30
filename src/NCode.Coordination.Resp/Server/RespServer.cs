@@ -58,6 +58,9 @@ internal class RespServer(RespConnection connection)
     /// <param name="cancellationToken">A token that cancels the wait for the reply.</param>
     /// <returns>The result of the script.</returns>
     /// <exception cref="ArgumentNullException">The script, the keys or the arguments are null.</exception>
+    /// <exception cref="ArgumentException">
+    /// The keys are empty: a service such as ElastiCache Serverless refuses a script that declares no key.
+    /// </exception>
     /// <exception cref="CoordinationException">The call failed; the exception says whether it may have taken effect.</exception>
     /// <exception cref="OperationCanceledException">The token was canceled; a call already handed to the client may still take effect.</exception>
     public async ValueTask<RedisResult> EvaluateAsync(
@@ -70,6 +73,13 @@ internal class RespServer(RespConnection connection)
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(keys);
         ArgumentNullException.ThrowIfNull(arguments);
+        if (keys.Length == 0)
+        {
+            throw new ArgumentException(
+                "A script declares at least one key: a service such as ElastiCache Serverless refuses a script that declares none.",
+                nameof(keys)
+            );
+        }
 
         var multiplexer = await Connection.GetAsync(cancellationToken).ConfigureAwait(false);
         try
