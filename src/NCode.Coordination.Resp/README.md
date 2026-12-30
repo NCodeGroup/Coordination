@@ -59,7 +59,10 @@ least a millisecond and less than an hour.
 
 `Profile` names the server, `RespProfiles.Valkey` by default. When the host starts, the provider checks that the
 server is that vendor, at that profile's version or later, runs Lua scripts and lets its user run them and every
-command the provider sends, and fails the start otherwise.
+command the provider sends, and fails the start otherwise. The check's scripts declare the key
+`{ncode-coordination:probe}` and never read or write it, since a service such as ElastiCache Serverless refuses a
+script that declares no key: a user limited by key patterns needs `~{ncode-coordination:probe}`, or the start fails
+as `access-denied`.
 
 - **Valkey** 7.2 or later.
 - **Garnet** 2.2.13 or later, started with `--lua --lua-transaction-mode`: without them Garnet runs no scripts, or

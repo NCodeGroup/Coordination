@@ -47,6 +47,7 @@ Record watches and notifications are delivered at most once, and a subscriber is
 
 - Start Garnet with `--lua --lua-transaction-mode`. Without them it runs no scripts, or runs them without locking their keys, and nothing at the start can tell the second case.
 - The server's command map must keep `EVAL` and `EVALSHA`, or the host's start fails.
+- A server user limited by key patterns needs `~{ncode-coordination:probe}`, or the host's start fails. The start's check declares that key and never reads or writes it, since a service such as ElastiCache Serverless refuses a script without one.
 - A keyspace, a named area of state such as one tenant's, and everything in it live in one cluster slot. A cluster spreads keyspaces across its shards, so a keyspace per tenant is the usual unit.
 - Watches keep no history: a watch that resumes after a revision starts with a resync.
 - Waiting for a release or a session's end reads the server every 100 milliseconds.
