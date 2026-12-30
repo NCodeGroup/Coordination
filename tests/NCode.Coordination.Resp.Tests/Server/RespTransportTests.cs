@@ -121,6 +121,36 @@ public sealed class RespTransportTests
         RespTransport.Check(configuration, allowUnencrypted: true);
     }
 
+    [Theory]
+    [InlineData("127.0.0.1:26379,127.0.0.1:26380,serviceName=coordination")]
+    [InlineData("localhost:26379,serviceName=coordination")]
+    public void Check_LocalSentinels_Passes(string configuration)
+    {
+        RespTransport.Check(configuration, allowUnencrypted: false);
+    }
+
+    [Theory]
+    [InlineData("sentinel.internal:26379,serviceName=coordination,ssl=true")]
+    [InlineData("localhost:26379,sentinel.internal:26380,serviceName=coordination,ssl=true")]
+    public void Check_EncryptedRemoteSentinels_Passes(string configuration)
+    {
+        RespTransport.Check(configuration, allowUnencrypted: false);
+    }
+
+    [Theory]
+    [InlineData("sentinel.internal:26379,serviceName=coordination")]
+    [InlineData("localhost:26379,sentinel.internal:26380,serviceName=coordination")]
+    public void Check_UnencryptedRemoteSentinels_ThrowsUnsupported(string configuration)
+    {
+        var exception = Assert.Throws<CoordinationException>(() =>
+            RespTransport.Check(configuration, allowUnencrypted: false)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.False(exception.OutcomeUnknown);
+        Assert.Equal(RespTransport.UnencryptedMessage, exception.Message);
+    }
+
     [Fact]
     public void Check_NullConfiguration_ThrowsArgumentNullException()
     {

@@ -167,3 +167,15 @@ connection.
 Without Sentinel or a cluster to announce a failover, StackExchange.Redis learns of a Valkey replica's promotion only at
 its next check of each server's role, every `configCheckSeconds`, 60 seconds by default; until then a write fails as
 `unavailable`. Lower it in the configuration string to shorten that outage.
+
+Through Sentinel, name the Sentinels and the service they monitor, such as
+`sentinel1:26379,sentinel2:26379,sentinel3:26379,serviceName=coordination`, and StackExchange.Redis follows a failover
+by itself. The provider's tests, run on 2026-12-30 against Valkey `9.2.0`, kill a Valkey primary that three Sentinels
+monitor, with a quorum of 2, `down-after-milliseconds` 1000 and the default `configCheckSeconds`: writes fail as
+`unavailable` for about 2 to 7 seconds, a call that fails as not applied never applies, a record the replica holds
+survives, and writes resume on the promoted replica; every subscription and watch resyncs and goes on delivering. The
+outage grows with the Sentinels' `down-after-milliseconds`. A primary that hangs instead of dying, which the provider's
+suite doesn't reproduce, was measured by hand to hold each call that reaches it until the client's `asyncTimeout`, 5
+seconds by default, which then fails as `unavailable`, and to delay the first write after the failover by
+12 to 22 seconds. The check for TLS covers the Sentinels the configuration string names, not the primary they
+announce, so keep a remote primary behind encrypted Sentinels or set `ssl=true`.
