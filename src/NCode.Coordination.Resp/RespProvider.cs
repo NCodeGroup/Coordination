@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NCode.Coordination.Resp.Claims;
 using NCode.Coordination.Resp.Counters;
 using NCode.Coordination.Resp.Elections;
+using NCode.Coordination.Resp.Keys;
 using NCode.Coordination.Resp.Leases;
 using NCode.Coordination.Resp.Membership;
 using NCode.Coordination.Resp.Notifications;
@@ -300,7 +301,7 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
         try
         {
             reply = await Server
-                .EvaluateAsync(RespScript.Probe, [], [], cancellationToken)
+                .EvaluateAsync(RespScript.Probe, [RespKeys.Probe], [], cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (CoordinationException e)
@@ -308,10 +309,17 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
                 && !RespFailures.IsKnownReply(inner)
             )
         {
+            var advice = string.Equals(
+                Profile.ServerName,
+                RespProfiles.Garnet.ServerName,
+                StringComparison.Ordinal
+            )
+                ? " Garnet runs scripts only when started with --lua --lua-transaction-mode."
+                : "";
             throw new CoordinationException(
                 CoordinationErrorCodes.Unsupported,
                 false,
-                $"The RESP server refused the provider's probe script: {inner.Message}. The provider runs Lua scripts; Garnet runs them only when started with --lua --lua-transaction-mode.",
+                $"The RESP server refused the provider's probe script: {inner.Message.TrimEnd('.')}.{advice}",
                 inner
             );
         }
@@ -354,7 +362,12 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
         try
         {
             permissions = await Server
-                .EvaluateAsync(RespScript.ProbeCommands, [], commands, cancellationToken)
+                .EvaluateAsync(
+                    RespScript.ProbeCommands,
+                    [RespKeys.Probe],
+                    commands,
+                    cancellationToken
+                )
                 .ConfigureAwait(false);
         }
         catch (CoordinationException e)
@@ -365,7 +378,7 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
             throw new CoordinationException(
                 CoordinationErrorCodes.Unsupported,
                 false,
-                $"The RESP server refused the provider's permission check: {inner.Message}.",
+                $"The RESP server refused the provider's permission check: {inner.Message.TrimEnd('.')}.",
                 inner
             );
         }
