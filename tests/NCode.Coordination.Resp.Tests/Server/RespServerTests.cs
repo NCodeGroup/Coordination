@@ -61,6 +61,26 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
     #region EvaluateAsync Tests
 
     [Fact]
+    public async Task EvaluateAsync_NoKeys_ThrowsArgumentException()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var connection = new RespConnection(
+            _ =>
+                ValueTask.FromException<IConnectionMultiplexer>(
+                    new InvalidOperationException("The test reaches no server.")
+                ),
+            owned: false
+        );
+        var server = new RespServer(connection);
+
+        var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>
+            await server.EvaluateAsync(RespScript.Probe, [], [], cancellationToken)
+        );
+
+        Assert.Equal("keys", exception.ParamName);
+    }
+
+    [Fact]
     public async Task EvaluateAsync_ServerRefusesWithNoperm_ThrowsAccessDenied()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -83,7 +103,12 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
             .Verifiable();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await server.EvaluateAsync(RespScript.Probe, [], [], cancellationToken)
+            await server.EvaluateAsync(
+                RespScript.Probe,
+                ["resp-tests:probe"],
+                [],
+                cancellationToken
+            )
         );
 
         Assert.Equal(CoordinationErrorCodes.AccessDenied, exception.Code);
@@ -114,7 +139,12 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
             .Verifiable();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await server.EvaluateAsync(RespScript.Probe, [], [], cancellationToken)
+            await server.EvaluateAsync(
+                RespScript.Probe,
+                ["resp-tests:probe"],
+                [],
+                cancellationToken
+            )
         );
 
         Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
@@ -143,7 +173,7 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
             .Verifiable();
 
         var evaluating = server
-            .EvaluateAsync(RespScript.Probe, [], [], cancellation.Token)
+            .EvaluateAsync(RespScript.Probe, ["resp-tests:probe"], [], cancellation.Token)
             .AsTask();
         await cancellation.CancelAsync();
 
