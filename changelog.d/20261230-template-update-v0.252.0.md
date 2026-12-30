@@ -1,0 +1,3 @@
+### Changed
+
+- Copilot CLI and Claude Code load each of this repository's instruction files once, and Copilot CLI runs on the long context window, so a session no longer stops with "Static system messages and tool definitions exceed the model's usable context budget": the repository takes project-template v0.252.0, `AGENTS.md` names the files in `.github/instructions/` without importing them, and `.claude/rules/` points Claude Code at the project's own ([ADR-0970](docs/decisions/project-template/0970-each-agent-tool-loads-each-instruction-file-once.md), [ADR-0972](docs/decisions/project-template/0972-a-repository-that-names-copilot-clis-model-names-its-context-tier-too.md)).
