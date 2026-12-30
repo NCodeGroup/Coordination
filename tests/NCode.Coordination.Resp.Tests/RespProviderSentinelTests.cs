@@ -250,7 +250,9 @@ public sealed class RespProviderSentinelTests : IDisposable
         var provider = CreateRegisteredProvider(server.Endpoint, services);
         await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
 
-        var failure = await Record.ExceptionAsync(() => provider.ProbeAsync(cancellationToken).AsTask());
+        var failure = await Record.ExceptionAsync(() =>
+            provider.ProbeAsync(cancellationToken).AsTask()
+        );
 
         Assert.Null(failure);
     }
