@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Diagnostics;
-using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using NCode.Coordination.Resp.Tests.Conformance;
@@ -203,7 +202,7 @@ public sealed class RespProviderSentinelTests : IDisposable
         var changeStart = await RespTestSupport.NextAsync(changeEnumerator, cancellationToken);
         Assert.True(changeStart.IsResync);
 
-        var beforePayload = Encoding.UTF8.GetBytes(BeforeName);
+        var beforePayload = "before"u8.ToArray();
         await notifications.PublishAsync(topic, beforePayload, null, cancellationToken);
         var beforeKey = keyspace.CreateKey(RespTestSupport.WatchedName, BeforeName);
         await records.CreateAsync(
@@ -216,6 +215,8 @@ public sealed class RespProviderSentinelTests : IDisposable
 
         var beforeMessage = await RespTestSupport.NextAsync(messageEnumerator, cancellationToken);
         Assert.Equal(NotificationKind.Message, beforeMessage.Kind);
+        var beforeReceived = beforeMessage.Payload.ToArray();
+        Assert.Equal(beforePayload, beforeReceived);
         var beforeChange = await RespTestSupport.NextAsync(changeEnumerator, cancellationToken);
         Assert.Equal(RecordChangeKind.Written, beforeChange.Kind);
 
@@ -249,7 +250,9 @@ public sealed class RespProviderSentinelTests : IDisposable
         var provider = CreateRegisteredProvider(server.Endpoint, services);
         await using var disposable = Assert.IsAssignableFrom<IAsyncDisposable>(provider);
 
-        await provider.ProbeAsync(cancellationToken);
+        var failure = await Record.ExceptionAsync(() => provider.ProbeAsync(cancellationToken).AsTask());
+
+        Assert.Null(failure);
     }
 
     [RespServerFact]
