@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-30
+
+### Changed
+
+- The package readmes on nuget.org each open with the install command and link to the documentation site: the providers say when to choose them and when to choose another, and `NCode.Coordination` lists the primitives.
+- The RESP provider's readme gives the outage of a Valkey failover through Sentinel, which its tests now measure: writes fail as `unavailable` for a few seconds and resume, and subscriptions and watches resync ([#242](https://github.com/NCodeGroup/Coordination/issues/242)).
+
 ## [1.0.0] - 2026-12-29
 
 ### Added
@@ -113,5 +120,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Consul provider fails the host's start when its address uses plain http to a host other than `localhost`, an address in 127.0.0.0/8 or `::1`, unless the host sets `AllowUnencryptedConnections`; it sends its ACL token only in a header, reads each answer under `MaxResponseBytes`, and its own `HttpClient` allows only TLS 1.2 and 1.3 and follows no redirect ([#79](https://github.com/NCodeGroup/Coordination/issues/79), [ADR-1054](docs/decisions/1054-a-provider-refuses-a-connection-without-tls-unless-its-endpoints-are-local-or-the-host-allows-it.md)).
 - `System.Text.Json` is pinned at 10.0.16, which fixes GHSA-jhxf-6qff-p2jg, for every project that targets `net10.0` ([#197](https://github.com/NCodeGroup/Coordination/issues/197)).
 
-[Unreleased]: https://github.com/NCodeGroup/Coordination/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/NCodeGroup/Coordination/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/NCodeGroup/Coordination/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/NCodeGroup/Coordination/releases/tag/v1.0.0
