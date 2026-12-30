@@ -51,4 +51,5 @@ Record watches and notifications are delivered at most once, and a subscriber is
 - Watches keep no history: a watch that resumes after a revision starts with a resync.
 - Waiting for a release or a session's end reads the server every 100 milliseconds.
 - A counter holds at most 9,007,199,254,740,991 (2^53 − 1). A set holds at most 10,000 live members. A notification's payload is at most 4,096 bytes.
+- With Sentinel, the configuration string names the Sentinels and their service, such as `sentinel1:26379,sentinel2:26379,serviceName=coordination`, and the client follows a failover by itself. When a primary dies, writes fail as `unavailable` for a few seconds, about 2 to 7 in the tests with `down-after-milliseconds` at 1000, and then go on; subscriptions and watches resync. The check for TLS covers the Sentinels the string names.
 - The [package's readme](https://github.com/NCodeGroup/Coordination/blob/main/src/NCode.Coordination.Resp/README.md) gives every option and how each primitive is stored, and the [benchmark](https://github.com/NCodeGroup/Coordination/blob/main/docs/benchmarks/resp.md) measures the provider under load.
