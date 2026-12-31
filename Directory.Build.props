@@ -7,7 +7,8 @@
   <PropertyGroup>
     <!-- dotnet test reads coverage.runsettings, so build/dod.ps1's Coverage stage measures this repository's assemblies only. -->
     <RunSettingsFilePath>$(MSBuildThisFileDirectory)coverage.runsettings</RunSettingsFilePath>
-    <PackageValidationBaselineVersion>1.0.3</PackageValidationBaselineVersion>
+    <!-- Package validation compares each pack with this release on nuget.org; raise-baseline.yml raises it. -->
+    <PackageValidationBaselineVersion>1.0.2</PackageValidationBaselineVersion>
   </PropertyGroup>
   <!-- The .NET band (ADR-1066): a project that targets .NET compiles only against the Microsoft.Extensions,
        System.Threading.RateLimiting and System.Text.Json packages of its target framework's major, so each package
