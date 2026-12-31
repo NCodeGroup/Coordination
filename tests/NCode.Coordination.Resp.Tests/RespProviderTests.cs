@@ -43,7 +43,10 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         return new RespProvider(connection, RespProfiles.Valkey);
     }
 
-    private RespProvider CreateProvider(Mock<IDatabase> database)
+    private RespProvider CreateProvider(Mock<IDatabase> database) =>
+        CreateProvider(database, RespProfiles.Valkey);
+
+    private RespProvider CreateProvider(Mock<IDatabase> database, RespProfile profile)
     {
         var multiplexer = Mocks.Create<IConnectionMultiplexer>();
         multiplexer
@@ -55,7 +58,7 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
             owned: false
         );
 
-        return new RespProvider(connection, RespProfiles.Valkey);
+        return new RespProvider(connection, profile);
     }
 
     #region Declaration Property Tests
@@ -283,6 +286,128 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
     #endregion
 
     #region ProbeAsync Tests
+
+    [Fact]
+    public async Task ProbeAsync_Always_DeclaresTheProbeKey()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var database = Mocks.Create<IDatabase>();
+        await using var provider = CreateProvider(database);
+        var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
+        var infoReply = RedisResult.Create(info);
+        RedisResult[] noPermissions = [];
+        var permissionsReply = RedisResult.Create(noPermissions);
+        var declared = new List<RedisKey[]?>();
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.Is<string>(s => s == RespScript.Probe.Text),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    It.IsAny<CommandFlags>()
+                )
+            )
+            .Callback<string, RedisKey[]?, RedisValue[]?, CommandFlags>(
+                (_, keys, _, _) => declared.Add(keys)
+            )
+            .ReturnsAsync(infoReply)
+            .Verifiable();
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.Is<string>(s => s == RespScript.ProbeCommands.Text),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    It.IsAny<CommandFlags>()
+                )
+            )
+            .Callback<string, RedisKey[]?, RedisValue[]?, CommandFlags>(
+                (_, keys, _, _) => declared.Add(keys)
+            )
+            .ReturnsAsync(permissionsReply)
+            .Verifiable();
+
+        await provider.ProbeAsync(cancellationToken);
+
+        RedisKey[] expected = ["{ncode-coordination:probe}"];
+        var declaredTheKey =
+            declared.Count == 2
+            && declared.TrueForAll(keys => keys is not null && keys.SequenceEqual(expected));
+        Assert.True(
+            declaredTheKey,
+            "The probe's scripts declare no key, which a service such as ElastiCache Serverless refuses."
+        );
+    }
+
+    [Fact]
+    public async Task ProbeAsync_ValkeyRefusesScript_ThrowsUnsupportedWithoutGarnetAdvice()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var database = Mocks.Create<IDatabase>();
+        await using var provider = CreateProvider(database);
+        var failure = new RedisServerException(
+            RedisErrorKind.Unknown,
+            CommandFlags.None,
+            "ERR Lua scripts without any input keys are not supported."
+        );
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    It.IsAny<CommandFlags>()
+                )
+            )
+            .ThrowsAsync(failure)
+            .Verifiable();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(cancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Same(failure, exception.InnerException);
+        Assert.Equal(
+            "The RESP server refused the provider's probe script: ERR Lua scripts without any input keys are not supported.",
+            exception.Message
+        );
+    }
+
+    [Fact]
+    public async Task ProbeAsync_GarnetRefusesScript_ThrowsUnsupportedNamingGarnetFlags()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var database = Mocks.Create<IDatabase>();
+        await using var provider = CreateProvider(database, RespProfiles.Garnet);
+        var failure = new RedisServerException(
+            RedisErrorKind.Unknown,
+            CommandFlags.None,
+            "ERR unknown command"
+        );
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    It.IsAny<CommandFlags>()
+                )
+            )
+            .ThrowsAsync(failure)
+            .Verifiable();
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await provider.ProbeAsync(cancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
+        Assert.Same(failure, exception.InnerException);
+        Assert.Equal(
+            "The RESP server refused the provider's probe script: ERR unknown command. Garnet runs scripts only when started with --lua --lua-transaction-mode.",
+            exception.Message
+        );
+    }
 
     [Fact]
     public async Task ProbeAsync_OtherServerName_ThrowsUnsupported()

@@ -33,6 +33,13 @@ internal static class RespKeys
         new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>
+    /// Gets the key the startup probe's scripts declare and never read or write, since a service such as ElastiCache
+    /// Serverless refuses a script that declares no key. Its hash tag holds a ":", which no cluster name holds, so no
+    /// keyspace's key has this name.
+    /// </summary>
+    public static RedisKey Probe { get; } = "{ncode-coordination:probe}";
+
+    /// <summary>
     /// Returns the hash tag of a keyspace: its cluster and each segment joined by "/", in braces.
     /// </summary>
     /// <param name="keyspace">The keyspace.</param>
