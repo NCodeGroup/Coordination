@@ -11,9 +11,9 @@ The RESP provider runs each multi-step operation as one Lua script, and names ev
 `INFO`, and one asks `redis.acl_check_cmd` which of the provider's commands the server's user may not run (ADR-1023
 rules 9 and 10).
 
-Amazon ElastiCache Serverless for Valkey refuses a script that declares no key, with the error `ERR Lua scripts
-without any input keys are not supported.` A probe that declares none fails there, and the host never starts. Valkey
-and Garnet run such a script, so the suites in Docker never show the refusal.
+Amazon ElastiCache Serverless for Valkey refuses a script that declares no key, with the error
+`ERR Lua scripts without any input keys are not supported.` A probe that declares none fails there, and the
+host never starts. Valkey and Garnet run such a script, so the suites in Docker never show the refusal.
 
 A cluster routes a script by the slot of its keys, and refuses one whose keys lie in more than one slot with
 `CROSSSLOT`. A server's access control list checks each key a script declares against its user's key patterns
