@@ -74,7 +74,7 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
         var server = new RespServer(connection);
 
         var exception = await Assert.ThrowsAsync<ArgumentException>(async () =>
-            await server.EvaluateAsync(RespScript.Probe, [], [], cancellationToken)
+            await server.EvaluateAsync(RespScript.ProbeCommands, [], [], cancellationToken)
         );
 
         Assert.Equal("keys", exception.ParamName);
@@ -104,7 +104,7 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
             await server.EvaluateAsync(
-                RespScript.Probe,
+                RespScript.ProbeCommands,
                 ["resp-tests:probe"],
                 [],
                 cancellationToken
@@ -140,7 +140,7 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
             await server.EvaluateAsync(
-                RespScript.Probe,
+                RespScript.ProbeCommands,
                 ["resp-tests:probe"],
                 [],
                 cancellationToken
@@ -173,7 +173,7 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
             .Verifiable();
 
         var evaluating = server
-            .EvaluateAsync(RespScript.Probe, ["resp-tests:probe"], [], cancellation.Token)
+            .EvaluateAsync(RespScript.ProbeCommands, ["resp-tests:probe"], [], cancellation.Token)
             .AsTask();
         await cancellation.CancelAsync();
 

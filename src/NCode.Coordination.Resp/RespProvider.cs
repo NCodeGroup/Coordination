@@ -300,8 +300,9 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
         RedisResult reply;
         try
         {
+            // INFO runs as a command: a service such as ElastiCache Serverless refuses it inside a script.
             reply = await Server
-                .EvaluateAsync(RespScript.Probe, [RespKeys.Probe], [], cancellationToken)
+                .ExecuteAsync("INFO", ["server"], cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (CoordinationException e)
@@ -309,18 +310,11 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
                 && !RespFailures.IsKnownReply(inner)
             )
         {
-            var advice = string.Equals(
-                Profile.ServerName,
-                RespProfiles.Garnet.ServerName,
-                StringComparison.Ordinal
-            )
-                ? " Garnet runs scripts only when started with --lua --lua-transaction-mode."
-                : "";
             var refusal = inner.Message.TrimEnd('.');
             throw new CoordinationException(
                 CoordinationErrorCodes.Unsupported,
                 false,
-                $"The RESP server refused the provider's probe script: {refusal}.{advice}",
+                $"The RESP server refused the provider's INFO command: {refusal}.",
                 inner
             );
         }
@@ -332,7 +326,7 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
         if (text is null)
         {
             throw Unsupported(
-                $"The RESP server answered the probe script with a reply of type {type}, not text."
+                $"The RESP server answered INFO with a reply of type {type}, not text."
             );
         }
 
@@ -376,11 +370,18 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
                 && !RespFailures.IsKnownReply(inner)
             )
         {
+            var advice = string.Equals(
+                Profile.ServerName,
+                RespProfiles.Garnet.ServerName,
+                StringComparison.Ordinal
+            )
+                ? " Garnet runs scripts only when started with --lua --lua-transaction-mode."
+                : "";
             var refusal = inner.Message.TrimEnd('.');
             throw new CoordinationException(
                 CoordinationErrorCodes.Unsupported,
                 false,
-                $"The RESP server refused the provider's permission check: {refusal}.",
+                $"The RESP server refused the provider's permission check: {refusal}.{advice}",
                 inner
             );
         }

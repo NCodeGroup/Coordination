@@ -29,14 +29,7 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
         var permissions = RedisResult.Create(noDenied);
         var database = Mocks.Create<IDatabase>();
         database
-            .Setup(x =>
-                x.ScriptEvaluateAsync(
-                    It.Is<string>(s => s == RespScript.Probe.Text),
-                    It.IsAny<RedisKey[]?>(),
-                    It.IsAny<RedisValue[]?>(),
-                    It.IsAny<CommandFlags>()
-                )
-            )
+            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
             .ReturnsAsync(reply)
             .Verifiable();
         database
