@@ -295,7 +295,8 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
         var infoReply = RedisResult.Create(info);
-        var permissionsReply = RedisResult.Create(Array.Empty<RedisResult>());
+        RedisResult[] noPermissions = [];
+        var permissionsReply = RedisResult.Create(noPermissions);
         var declared = new List<RedisKey[]?>();
         database
             .Setup(x =>
@@ -329,9 +330,11 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         await provider.ProbeAsync(cancellationToken);
 
         RedisKey[] expected = ["{ncode-coordination:probe}"];
-        Assert.True(
+        var declaredTheKey =
             declared.Count == 2
-                && declared.TrueForAll(keys => keys is not null && keys.SequenceEqual(expected)),
+            && declared.TrueForAll(keys => keys is not null && keys.SequenceEqual(expected));
+        Assert.True(
+            declaredTheKey,
             "The probe's scripts declare no key, which a service such as ElastiCache Serverless refuses."
         );
     }

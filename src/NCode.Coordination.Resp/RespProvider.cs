@@ -316,10 +316,11 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
             )
                 ? " Garnet runs scripts only when started with --lua --lua-transaction-mode."
                 : "";
+            var refusal = inner.Message.TrimEnd('.');
             throw new CoordinationException(
                 CoordinationErrorCodes.Unsupported,
                 false,
-                $"The RESP server refused the provider's probe script: {inner.Message.TrimEnd('.')}.{advice}",
+                $"The RESP server refused the provider's probe script: {refusal}.{advice}",
                 inner
             );
         }
@@ -375,10 +376,11 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
                 && !RespFailures.IsKnownReply(inner)
             )
         {
+            var refusal = inner.Message.TrimEnd('.');
             throw new CoordinationException(
                 CoordinationErrorCodes.Unsupported,
                 false,
-                $"The RESP server refused the provider's permission check: {inner.Message.TrimEnd('.')}.",
+                $"The RESP server refused the provider's permission check: {refusal}.",
                 inner
             );
         }
