@@ -27,7 +27,8 @@ internal sealed class RespScript(string name, string text)
 
     /// <summary>
     /// Gets the startup probe: it proves the server runs Lua and lets the user run scripts,
-    /// and returns the server section of INFO.
+    /// and returns the server's name and version, from the server section of INFO when a script may run it
+    /// and from the constants that a script reads of its own server otherwise.
     /// </summary>
     public static RespScript Probe { get; } = Load("probe");
 

@@ -8,12 +8,12 @@ public sealed class RespScriptTests
     #region Load Tests
 
     [Fact]
-    public void Load_Probe_ReadsServerInfo()
+    public void Load_Probe_ReadsServerInfoWhenAScriptMayRunIt()
     {
         var script = RespScript.Load("probe");
 
         Assert.Equal("probe", script.Name);
-        Assert.Contains("redis.call('INFO', 'server')", script.Text);
+        Assert.Contains("redis.pcall('INFO', 'server')", script.Text);
     }
 
     [Fact]

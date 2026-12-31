@@ -690,6 +690,34 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         Assert.False(exception.OutcomeUnknown);
     }
 
+    [RespServerFact]
+    public async Task ProbeAsync_ScriptsMayNotRunInfo_ReadsTheServerFromTheScriptsOwnConstants()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await using var admin = await ConnectionMultiplexer.ConnectAsync(servers.Valkey);
+        await admin
+            .GetDatabase()
+            .ExecuteAsync(
+                "ACL",
+                "SETUSER",
+                "probe-no-info",
+                "on",
+                ">probe-no-info-pass",
+                "~*",
+                "&*",
+                "+@all",
+                "-info"
+            );
+        await using var provider = CreateProvider(
+            $"{servers.Valkey},user=probe-no-info,password=probe-no-info-pass",
+            RespProfiles.Valkey
+        );
+
+        await provider.ProbeAsync(cancellationToken);
+
+        Assert.Equal("valkey", provider.Declaration.Profile);
+    }
+
     [Fact]
     public async Task ProbeAsync_UserMayNotRunCommands_ThrowsAccessDeniedNamingThem()
     {

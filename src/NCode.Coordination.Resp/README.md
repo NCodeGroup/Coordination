@@ -161,12 +161,16 @@ subscription and watch resyncs when the failover takes its numbers back. On a cl
 the keyspace's slot; on Valkey its sharded channel is subscribed on that slot's node, and on Garnet a message published
 on any node reaches its plain channel's subscriber.
 
-No managed service is verified yet ([#243](https://github.com/NCodeGroup/Coordination/issues/243)). A run of the suites
-against one, such as Amazon ElastiCache Serverless for Valkey, records here the service, its Valkey version, the date of
-the run, and each run that skipped or failed, with its cause. There the runs that drop connections skip, since a managed
-service can refuse `CLIENT LIST` and `CLIENT KILL`, as ElastiCache Serverless does as of 2026-12-30 ([supported
+Amazon ElastiCache Serverless for Valkey is verified. The suites that run against an existing server
+([#243](https://github.com/NCodeGroup/Coordination/issues/243)) were run on 2026-12-30 against a serverless cache on
+Valkey `9.0` with TLS and the default user, from a host in the same VPC: 237 tests passed, none failed and 5 skipped.
+Three skipped runs are the ones that drop connections, which skip on every existing server, since a serverless cache
+refuses `CLIENT LIST` and `CLIENT KILL` as of 2026-12-30 ([supported
 commands](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/SupportedCommands.html)); the runs against Valkey and
-Garnet in Docker prove the recovery from a dropped connection.
+Garnet in Docker prove the recovery from a dropped connection. The other two skip because the provider declares
+atomicity across partitions, not within a partition only. As of 2026-12-30 the cache refuses `INFO` inside a script, so
+the startup probe reads the server's name and Valkey version from the constants that a script reads of its own server.
+A failover of a serverless cache is not covered.
 
 Without Sentinel or a cluster to announce a failover, StackExchange.Redis learns of a Valkey replica's promotion only at
 its next check of each server's role, every `configCheckSeconds`, 60 seconds by default; until then a write fails as
