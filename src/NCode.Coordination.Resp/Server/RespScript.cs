@@ -26,8 +26,14 @@ internal sealed class RespScript(string name, string text)
     private const string KeyspacePrelude = "keyspace-prelude";
 
     /// <summary>
-    /// Gets the startup probe's script: it proves the server runs Lua and lets the user run scripts, and returns the
-    /// commands among its arguments that the server's user may not run, without running any of them.
+    /// Gets the startup probe: it proves the server runs Lua and lets the user run scripts,
+    /// and returns the server section of INFO.
+    /// </summary>
+    public static RespScript Probe { get; } = Load("probe");
+
+    /// <summary>
+    /// Gets the startup probe's permission check: it returns the commands among its arguments
+    /// that the server's user may not run, without running any of them.
     /// </summary>
     public static RespScript ProbeCommands { get; } = Load("probe-commands");
 

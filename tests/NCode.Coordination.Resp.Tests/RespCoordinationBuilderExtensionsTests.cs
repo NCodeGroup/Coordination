@@ -24,9 +24,21 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
     private Mock<IConnectionMultiplexer> CreateProbedMultiplexer(string configuration)
     {
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
+        var reply = RedisResult.Create(info);
         RedisResult[] noDenied = [];
         var permissions = RedisResult.Create(noDenied);
         var database = Mocks.Create<IDatabase>();
+        database
+            .Setup(x =>
+                x.ScriptEvaluateAsync(
+                    It.Is<string>(s => s == RespScript.Probe.Text),
+                    It.IsAny<RedisKey[]?>(),
+                    It.IsAny<RedisValue[]?>(),
+                    It.IsAny<CommandFlags>()
+                )
+            )
+            .ReturnsAsync(reply)
+            .Verifiable();
         database
             .Setup(x =>
                 x.ScriptEvaluateAsync(
@@ -38,14 +50,7 @@ public sealed class RespCoordinationBuilderExtensionsTests : IDisposable
             )
             .ReturnsAsync(permissions)
             .Verifiable();
-        var server = Mocks.Create<IServer>();
-        server.Setup(x => x.IsConnected).Returns(true);
-        server
-            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
-            .ReturnsAsync((string?)info)
-            .Verifiable();
         var multiplexer = Mocks.Create<IConnectionMultiplexer>();
-        multiplexer.Setup(x => x.GetServers()).Returns([server.Object]);
         multiplexer
             .Setup(x => x.GetDatabase(It.IsAny<int>(), It.IsAny<object?>()))
             .Returns(database.Object)
