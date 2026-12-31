@@ -46,13 +46,18 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
     private RespProvider CreateProvider(Mock<IDatabase> database) =>
         CreateProvider(database, RespProfiles.Valkey);
 
+    private Mock<IServer>? infoServer;
+
+    private Mock<IServer> InfoServer => infoServer ??= Mocks.Create<IServer>();
+
     private RespProvider CreateProvider(Mock<IDatabase> database, RespProfile profile)
     {
         var multiplexer = Mocks.Create<IConnectionMultiplexer>();
+        InfoServer.Setup(x => x.IsConnected).Returns(true);
+        multiplexer.Setup(x => x.GetServers()).Returns([InfoServer.Object]);
         multiplexer
             .Setup(x => x.GetDatabase(It.IsAny<int>(), It.IsAny<object?>()))
-            .Returns(database.Object)
-            .Verifiable();
+            .Returns(database.Object);
         var connection = new RespConnection(
             _ => ValueTask.FromResult(multiplexer.Object),
             owned: false
@@ -294,13 +299,12 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var infoReply = RedisResult.Create(info);
         RedisResult[] noPermissions = [];
         var permissionsReply = RedisResult.Create(noPermissions);
         var declared = new List<RedisKey[]?>();
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>
@@ -340,8 +344,8 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
             CommandFlags.None,
             "ERR unknown command 'INFO'."
         );
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
             .ThrowsAsync(failure)
             .Verifiable();
 
@@ -364,15 +368,14 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database, RespProfiles.Garnet);
         var info = new RedisValue("# Server\r\nserver_name:garnet\r\ngarnet_version:2.2.13\r\n");
-        var infoReply = RedisResult.Create(info);
         var failure = new RedisServerException(
             RedisErrorKind.Unknown,
             CommandFlags.None,
             "ERR unknown command"
         );
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>
@@ -404,10 +407,9 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:garnet\r\ngarnet_version:2.2.13\r\n");
-        var reply = RedisResult.Create(info);
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(reply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
@@ -426,10 +428,9 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:7.0.0\r\n");
-        var reply = RedisResult.Create(info);
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(reply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
@@ -442,16 +443,14 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
     }
 
     [Fact]
-    public async Task ProbeAsync_IntegerReply_ThrowsUnsupportedNamingItsType()
+    public async Task ProbeAsync_NoInfoText_ThrowsUnsupported()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
-        RedisValue value = 42;
-        var reply = RedisResult.Create(value, ResultType.Integer);
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(reply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)null)
             .Verifiable();
 
         var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
@@ -460,34 +459,7 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
 
         Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
         Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(
-            "The RESP server answered INFO with a reply of type Integer, not text.",
-            exception.Message
-        );
-    }
-
-    [Fact]
-    public async Task ProbeAsync_NullReply_ThrowsUnsupportedNamingNull()
-    {
-        var cancellationToken = TestContext.Current.CancellationToken;
-        var database = Mocks.Create<IDatabase>();
-        await using var provider = CreateProvider(database);
-        var reply = RedisResult.Create(RedisValue.Null);
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(reply)
-            .Verifiable();
-
-        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
-            await provider.ProbeAsync(cancellationToken)
-        );
-
-        Assert.Equal(CoordinationErrorCodes.Unsupported, exception.Code);
-        Assert.False(exception.OutcomeUnknown);
-        Assert.Equal(
-            "The RESP server answered INFO with a reply of type null, not text.",
-            exception.Message
-        );
+        Assert.Equal("The RESP server answered INFO with no text.", exception.Message);
     }
 
     [Fact]
@@ -501,8 +473,8 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
             CommandFlags.None,
             "LOADING the server is loading the dataset in memory"
         );
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
             .ThrowsAsync(failure)
             .Verifiable();
 
@@ -522,15 +494,14 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var infoReply = RedisResult.Create(info);
         var failure = new RedisServerException(
             RedisErrorKind.Unknown,
             CommandFlags.None,
             "ERR This instance has Lua scripting support disabled"
         );
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>
@@ -655,15 +626,14 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var infoReply = RedisResult.Create(info);
         var hset = RedisResult.Create((RedisValue)"HSET");
         var zrangebylex = RedisResult.Create((RedisValue)"ZRANGEBYLEX");
         RedisResult[] denied = [hset, zrangebylex];
         var deniedReply = RedisResult.Create(denied);
         RedisValue[]? values = null;
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>
@@ -705,16 +675,15 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var infoReply = RedisResult.Create(info);
         var failure = new RedisServerException(
             RedisErrorKind.Unknown,
             CommandFlags.None,
             "ERR user_script:1: Script attempted to access nonexistent global variable 'acl_check_cmd'"
         );
         var probeCommandsText = RespScript.ProbeCommands.Text;
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>
@@ -749,16 +718,15 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var infoReply = RedisResult.Create(info);
         var failure = new RedisServerException(
             RedisErrorKind.Unknown,
             CommandFlags.None,
             "LOADING the server is loading the dataset in memory"
         );
         var probeCommandsText = RespScript.ProbeCommands.Text;
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>
@@ -788,13 +756,12 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var infoReply = RedisResult.Create(info);
         RedisValue value = 42;
         var permissionReply = RedisResult.Create(value, ResultType.Integer);
         var probeCommandsText = RespScript.ProbeCommands.Text;
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>
@@ -827,12 +794,11 @@ public sealed partial class RespProviderTests(RespServers servers) : IDisposable
         var database = Mocks.Create<IDatabase>();
         await using var provider = CreateProvider(database);
         var info = new RedisValue("# Server\r\nserver_name:valkey\r\nvalkey_version:9.2.0\r\n");
-        var infoReply = RedisResult.Create(info);
         var permissionReply = RedisResult.Create(RedisValue.Null);
         var probeCommandsText = RespScript.ProbeCommands.Text;
-        database
-            .Setup(x => x.ExecuteAsync("INFO", It.IsAny<object[]>()))
-            .ReturnsAsync(infoReply)
+        InfoServer
+            .Setup(x => x.InfoRawAsync(It.IsAny<RedisValue>(), It.IsAny<CommandFlags>()))
+            .ReturnsAsync((string?)info)
             .Verifiable();
         database
             .Setup(x =>

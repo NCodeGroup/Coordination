@@ -99,6 +99,44 @@ internal class RespServer(RespConnection connection)
     }
 
     /// <summary>
+    /// Reads a section of the server's <c>INFO</c>, which the client sends as a command of its own: a service such as
+    /// ElastiCache Serverless refuses <c>INFO</c> inside a script, and the client refuses it as a raw command unless
+    /// it is in admin mode.
+    /// </summary>
+    /// <param name="section">The name of the section, such as <c>server</c>.</param>
+    /// <param name="cancellationToken">A token that cancels the wait for the reply.</param>
+    /// <returns>The text of the section, or null when the server sends none.</returns>
+    /// <exception cref="ArgumentException">The section is empty or white space.</exception>
+    /// <exception cref="CoordinationException">The call failed; the exception says whether it may have taken effect.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled.</exception>
+    public async ValueTask<string?> InfoAsync(string section, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(section);
+
+        var multiplexer = await Connection.GetAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // A cluster answers INFO from any node, and a server it already reaches answers fastest.
+            var servers = multiplexer.GetServers();
+            var server = Array.Find(servers, candidate => candidate.IsConnected);
+            server ??= servers.Length > 0 ? servers[0] : null;
+            if (server is null)
+            {
+                return null;
+            }
+
+            return await server
+                .InfoRawAsync(section)
+                .WaitAsync(cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception e) when (RespFailures.IsClientFailure(e))
+        {
+            throw RespFailures.Translate(e, isScript: false);
+        }
+    }
+
+    /// <summary>
     /// Runs a single command on the server.
     /// </summary>
     /// <param name="command">The name of the command.</param>

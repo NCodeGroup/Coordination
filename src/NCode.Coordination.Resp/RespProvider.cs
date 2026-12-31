@@ -297,13 +297,10 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        RedisResult reply;
+        string? text;
         try
         {
-            // INFO runs as a command: a service such as ElastiCache Serverless refuses it inside a script.
-            reply = await Server
-                .ExecuteAsync("INFO", ["server"], cancellationToken)
-                .ConfigureAwait(false);
+            text = await Server.InfoAsync("server", cancellationToken).ConfigureAwait(false);
         }
         catch (CoordinationException e)
             when (e.InnerException is RedisServerException inner
@@ -319,15 +316,9 @@ internal class RespProvider : ICoordinationProvider, IAsyncDisposable, IDisposab
             );
         }
 
-        var type = reply.IsNull ? "null" : reply.Resp2Type.ToString();
-        var text = reply.Resp2Type is ResultType.BulkString or ResultType.SimpleString
-            ? (string?)reply
-            : null;
-        if (text is null)
+        if (string.IsNullOrEmpty(text))
         {
-            throw Unsupported(
-                $"The RESP server answered INFO with a reply of type {type}, not text."
-            );
+            throw Unsupported("The RESP server answered INFO with no text.");
         }
 
         var info = RespServer.ParseInfo(text);

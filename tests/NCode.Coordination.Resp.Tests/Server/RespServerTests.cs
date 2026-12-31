@@ -212,6 +212,74 @@ public sealed class RespServerTests(RespServers servers) : IDisposable
 
     #endregion
 
+    #region InfoAsync Tests
+
+    [Fact]
+    public async Task InfoAsync_ConnectedServer_ReturnsItsSectionFromTheServerNotTheDatabase()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var idle = Mocks.Create<IServer>();
+        idle.Setup(x => x.IsConnected).Returns(false);
+        var connected = Mocks.Create<IServer>();
+        connected.Setup(x => x.IsConnected).Returns(true);
+        connected
+            .Setup(x => x.InfoRawAsync("server", CommandFlags.None))
+            .ReturnsAsync("# Server\r\nserver_name:valkey\r\n")
+            .Verifiable();
+        var multiplexer = Mocks.Create<IConnectionMultiplexer>();
+        multiplexer.Setup(x => x.GetServers()).Returns([idle.Object, connected.Object]);
+        var server = new RespServer(
+            new RespConnection(_ => ValueTask.FromResult(multiplexer.Object), owned: false)
+        );
+
+        var text = await server.InfoAsync("server", cancellationToken);
+
+        Assert.Equal("# Server\r\nserver_name:valkey\r\n", text);
+    }
+
+    [Fact]
+    public async Task InfoAsync_NoServer_ReturnsNull()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var multiplexer = Mocks.Create<IConnectionMultiplexer>();
+        multiplexer.Setup(x => x.GetServers()).Returns([]);
+        var server = new RespServer(
+            new RespConnection(_ => ValueTask.FromResult(multiplexer.Object), owned: false)
+        );
+
+        var text = await server.InfoAsync("server", cancellationToken);
+
+        Assert.Null(text);
+    }
+
+    [Fact]
+    public async Task InfoAsync_ServerRefuses_ThrowsTranslatedFailure()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var failure = new RedisServerException(
+            RedisErrorKind.Unknown,
+            CommandFlags.None,
+            "LOADING the server is loading the dataset in memory"
+        );
+        var only = Mocks.Create<IServer>();
+        only.Setup(x => x.IsConnected).Returns(true);
+        only.Setup(x => x.InfoRawAsync("server", CommandFlags.None)).ThrowsAsync(failure);
+        var multiplexer = Mocks.Create<IConnectionMultiplexer>();
+        multiplexer.Setup(x => x.GetServers()).Returns([only.Object]);
+        var server = new RespServer(
+            new RespConnection(_ => ValueTask.FromResult(multiplexer.Object), owned: false)
+        );
+
+        var exception = await Assert.ThrowsAsync<CoordinationException>(async () =>
+            await server.InfoAsync("server", cancellationToken)
+        );
+
+        Assert.Equal(CoordinationErrorCodes.Unavailable, exception.Code);
+        Assert.Same(failure, exception.InnerException);
+    }
+
+    #endregion
+
     #region ExecuteAsync Tests
 
     [Fact]
